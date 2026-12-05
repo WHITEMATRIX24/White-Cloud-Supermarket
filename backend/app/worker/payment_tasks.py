@@ -7,6 +7,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.maintenance import LocalPaymentLinkSender, deliver_payment_links
+from app.modules.notifications.providers import SmsPaymentLinkSender, sms_provider
 from app.modules.payments.providers import configured_provider
 from app.modules.payments.reconciliation import reconcile_payments
 from app.modules.payments.refunds import process_refunds
@@ -39,8 +40,13 @@ def maintain() -> dict[str, int]:
     return run(maintain_payments())
 
 
-async def dispatch_local_payment_links() -> int:
-    if not settings.assisted_sms_local_enabled or settings.checkout_payment_provider != "local":
+async def dispatch_payment_links() -> int:
+    sms = sms_provider()
+    if settings.assisted_sms_local_enabled and settings.checkout_payment_provider == "local":
+        sender = LocalPaymentLinkSender()
+    elif sms and settings.msg91_payment_link_template:
+        sender = SmsPaymentLinkSender(sms, settings.msg91_payment_link_template)
+    else:
         return 0
     try:
         provider = configured_provider()
@@ -49,7 +55,7 @@ async def dispatch_local_payment_links() -> int:
     engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
     try:
         sessions = async_sessionmaker(engine, expire_on_commit=False)
-        return await deliver_payment_links(sessions, provider, LocalPaymentLinkSender())
+        return await deliver_payment_links(sessions, provider, sender)
     finally:
         await engine.dispose()
 
@@ -61,4 +67,4 @@ async def dispatch_local_payment_links() -> int:
     reject_on_worker_lost=True,
 )
 def assisted_links() -> int:
-    return run(dispatch_local_payment_links())
+    return run(dispatch_payment_links())

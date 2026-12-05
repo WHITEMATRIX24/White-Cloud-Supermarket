@@ -11,8 +11,12 @@ from app.db.base import Base
 from app.modules.assisted_orders import models as assisted_order_models  # noqa: F401
 from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.authenticity import models as authenticity_models  # noqa: F401
+from app.modules.catalogue import (
+    media_models,  # noqa: F401
+    publication_models,  # noqa: F401
+)
 from app.modules.catalogue import models as catalogue_models  # noqa: F401
-from app.modules.catalogue import publication_models  # noqa: F401
+from app.modules.customer_support import models as support_models  # noqa: F401
 from app.modules.delivery import models as delivery_models  # noqa: F401
 from app.modules.delivery import proof_models as delivery_proof_models  # noqa: F401
 from app.modules.delivery import returns_models as delivery_returns_models  # noqa: F401
@@ -32,6 +36,8 @@ from app.modules.inventory import (
     reservation_models,  # noqa: F401
 )
 from app.modules.inventory import models as inventory_models  # noqa: F401
+from app.modules.invoicing import models as invoice_models  # noqa: F401
+from app.modules.notifications import models as notification_models  # noqa: F401
 from app.modules.orders import models as orders_models  # noqa: F401
 from app.modules.payments import models as payments_models  # noqa: F401
 from app.modules.platform import models as platform_models  # noqa: F401

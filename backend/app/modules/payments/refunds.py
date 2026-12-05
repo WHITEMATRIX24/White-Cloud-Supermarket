@@ -8,6 +8,7 @@ from sqlalchemy.orm import aliased
 
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
+from app.modules.notifications.events import enqueue
 from app.modules.orders.adjustments import cancellation_value
 from app.modules.orders.lifecycle import _exception
 from app.modules.orders.models import Order, OrderItem
@@ -87,6 +88,17 @@ async def request_refund(
         store_id=store_id,
         request_id=key,
         facts={"capture_id": str(capture.id), "amount_paise": str(amount), "reason": reason},
+    )
+    order = await db.get(Order, capture.order_id)
+    enqueue(
+        db,
+        aggregate_type="refund",
+        aggregate_id=refund.id,
+        version=1,
+        event_type="REFUND_INITIATED",
+        customer=order.customer_id,
+        store=order.store_id,
+        public_ref=order.public_ref,
     )
     return refund
 
@@ -272,7 +284,18 @@ async def _record_result(
     elif observation.status == "failed":
         refund.state = "REVIEW"
     order = await db.get(Order, capture.order_id)
-    if refund.state == "REVIEW":
+    if refund.state == "SETTLED":
+        enqueue(
+            db,
+            aggregate_type="refund",
+            aggregate_id=refund.id,
+            version=2,
+            event_type="REFUND_SETTLED",
+            customer=order.customer_id,
+            store=order.store_id,
+            public_ref=order.public_ref,
+        )
+    elif refund.state == "REVIEW":
         await _exception(db, order, "PAYMENT_REFUND_FAILED", refund.id, refund.request_id)
     record_event(
         db,

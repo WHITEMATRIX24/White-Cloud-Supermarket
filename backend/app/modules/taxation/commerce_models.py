@@ -12,6 +12,7 @@ class ProductTaxProfile(Base):
     __tablename__ = "product_tax_profiles"
     __table_args__ = (
         UniqueConstraint("classification_id", "revision", name="uq_product_tax_revision"),
+        CheckConstraint("cess_bps BETWEEN 0 AND 10000", name="ck_product_tax_cess"),
         CheckConstraint(
             "hsn ~ '^[0-9]{4,8}$' AND cgst_bps BETWEEN 0 AND 10000"
             " AND sgst_bps BETWEEN 0 AND 10000 AND cgst_bps + sgst_bps <= 10000"
@@ -31,6 +32,7 @@ class ProductTaxProfile(Base):
     cgst_bps: Mapped[int]
     sgst_bps: Mapped[int]
     igst_bps: Mapped[int]
+    cess_bps: Mapped[int] = mapped_column(server_default="0")
     tax_inclusive: Mapped[bool]
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

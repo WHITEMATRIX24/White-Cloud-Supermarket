@@ -333,4 +333,6 @@ async def unsafe_dispatched_stock(
         .join(DispatchLine, DispatchLine.pick_scan_id == PickScan.id)
         .where(ReservationLine.order_id == order.id)
     )
-    return await unsafe_stock(db, order.store_id, list(result.tuples()), at, fulfil_at=at)
+    return await unsafe_stock(
+        db, order.store_id, [(line, allocation) for line, allocation in result], at, fulfil_at=at
+    )

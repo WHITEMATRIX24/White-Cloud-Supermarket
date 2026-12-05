@@ -28,6 +28,7 @@ class ProductTaxInput(EffectiveConfig):
     cgst_bps: Bps
     sgst_bps: Bps
     igst_bps: Bps
+    cess_bps: Bps = 0
     tax_inclusive: bool = Field(strict=True)
     review_reference: Reference
 
@@ -71,6 +72,8 @@ class TaxAmounts(BaseModel):
     rate_basis_points: int
     central_allocation_numerator: int
     central_allocation_denominator: int
+    cess_basis_points: int = 0
+    cess_paise: int = 0
 
 
 class TaxSupply(BaseModel):
@@ -99,10 +102,14 @@ def compute_tax(
     profile_revision: int,
     classification_id: UUID,
     hsn: str | None = None,
+    cess_bps: int = 0,
 ) -> TaxAmounts:
-    divisor = BASIS + rate_bps if inclusive else BASIS
-    tax = _nearest(sticker_paise * rate_bps, divisor)
-    central = 0 if interstate else _nearest(tax * central_numerator, central_denominator)
+    combined = rate_bps + cess_bps
+    divisor = BASIS + combined if inclusive else BASIS
+    tax = _nearest(sticker_paise * combined, divisor)
+    cess = _nearest(tax * cess_bps, combined) if cess_bps else 0
+    gst = tax - cess
+    central = 0 if interstate else _nearest(gst * central_numerator, central_denominator)
     added = 0 if inclusive else tax
     return TaxAmounts(
         profile_id=profile_id,
@@ -115,11 +122,13 @@ def compute_tax(
         added_paise=added,
         gross_paise=sticker_paise + added,
         cgst_paise=central,
-        sgst_paise=0 if interstate else tax - central,
-        igst_paise=tax if interstate else 0,
+        sgst_paise=0 if interstate else gst - central,
+        igst_paise=gst if interstate else 0,
         rate_basis_points=rate_bps,
         central_allocation_numerator=central_numerator,
         central_allocation_denominator=central_denominator,
+        cess_basis_points=cess_bps,
+        cess_paise=cess,
     )
 
 
@@ -179,6 +188,7 @@ async def product_tax(
         profile_revision=profile.revision,
         classification_id=profile.classification_id,
         hsn=profile.hsn,
+        cess_bps=profile.cess_bps,
     )
 
 

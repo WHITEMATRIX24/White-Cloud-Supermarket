@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.audit.service import record_event
+from app.modules.customer_support.models import OfflineRefund
 from app.modules.delivery.dispatch import (
     active_attempt,
     audit_assignment,
@@ -30,6 +31,7 @@ from app.modules.delivery.returns_models import ReturnReceipt
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
 from app.modules.identity.customer_models import CustomerProfile
 from app.modules.identity.customer_otp import OtpSender
+from app.modules.notifications.providers import otp_sender
 from app.modules.orders.adjustments import adjusted_payable
 from app.modules.orders.carts import Body
 from app.modules.orders.checkout import OrderRef, append_history
@@ -78,7 +80,7 @@ class Reattempt(Body):
 
 
 def get_delivery_otp_sender() -> OtpSender | None:
-    return None
+    return otp_sender(settings.msg91_delivery_otp_template)
 
 
 def otp_secret() -> bytes:
@@ -162,8 +164,15 @@ async def _require_paid(db: AsyncSession, order: Order) -> None:
     collection = await db.get(DoorCollection, order.id)
     if collection:
         payment = await db.get(DoorPayment, order.id)
+        refunded = await db.scalar(
+            select(func.coalesce(func.sum(OfflineRefund.amount_paise), 0)).where(
+                OfflineRefund.order_id == order.id
+            )
+        )
         paid = (
-            collection.state == "PAID" and payment is not None and payment.amount_paise == payable
+            collection.state == "PAID"
+            and payment is not None
+            and payment.amount_paise - refunded == payable
         )
     else:
         capture = await db.scalar(

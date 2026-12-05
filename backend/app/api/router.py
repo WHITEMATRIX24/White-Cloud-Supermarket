@@ -4,7 +4,9 @@ from app.api.routes.delivery_operations import router as delivery_operations_rou
 from app.api.routes.health import router as health_router
 from app.core.config import settings
 from app.modules.assisted_orders.router import router as assisted_orders_router
+from app.modules.catalogue.media_router import router as media_router
 from app.modules.catalogue.router import router as catalogue_router
+from app.modules.customer_support.router import router as support_router
 from app.modules.delivery.router import manager_router as cash_settlement_router
 from app.modules.delivery.router import router as delivery_router
 from app.modules.fulfilment.router import router as fulfilment_router
@@ -14,6 +16,8 @@ from app.modules.identity.router import router as staff_auth_router
 from app.modules.ingestion.router import router as ingestion_router
 from app.modules.inventory.integrity_router import router as inventory_integrity_router
 from app.modules.inventory.router import router as inventory_router
+from app.modules.invoicing.router import router as invoicing_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.orders.router import router as orders_router
 from app.modules.payments.router import router as payments_router
 from app.modules.platform.router import router as platform_router
@@ -35,3 +39,7 @@ api_router.include_router(assisted_orders_router, prefix=settings.api_v1_prefix)
 api_router.include_router(fulfilment_router, prefix=settings.api_v1_prefix)
 api_router.include_router(delivery_router, prefix=settings.api_v1_prefix)
 api_router.include_router(cash_settlement_router, prefix=settings.api_v1_prefix)
+api_router.include_router(notifications_router, prefix=settings.api_v1_prefix)
+api_router.include_router(invoicing_router, prefix=settings.api_v1_prefix)
+api_router.include_router(support_router, prefix=settings.api_v1_prefix)
+api_router.include_router(media_router, prefix=settings.api_v1_prefix)

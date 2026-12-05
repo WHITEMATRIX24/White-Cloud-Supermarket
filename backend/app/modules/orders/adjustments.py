@@ -9,9 +9,14 @@ from app.modules.taxation.commerce import TaxAmounts, compute_tax
 
 
 def cancellation_value(order: Order, item: OrderItem, cancelled_quantity: int) -> int:
+    revised = tax_for_quantity(order, item, item.quantity - cancelled_quantity)
+    return item.gross_paise - revised.gross_paise
+
+
+def tax_for_quantity(order: Order, item: OrderItem, quantity: int) -> TaxAmounts:
     tax = TaxAmounts.model_validate(item.tax_snapshot)
-    revised = compute_tax(
-        item.unit_price_paise * (item.quantity - cancelled_quantity),
+    return compute_tax(
+        item.unit_price_paise * quantity,
         rate_bps=tax.rate_basis_points,
         inclusive=tax.tax_inclusive,
         interstate=order.delivery_tax_snapshot["supply"]["interstate"],
@@ -21,8 +26,8 @@ def cancellation_value(order: Order, item: OrderItem, cancelled_quantity: int) -
         profile_revision=tax.profile_revision,
         classification_id=tax.classification_id,
         hsn=tax.hsn,
+        cess_bps=tax.cess_basis_points,
     )
-    return item.gross_paise - revised.gross_paise
 
 
 async def adjusted_payable(db: AsyncSession, order: Order) -> int:

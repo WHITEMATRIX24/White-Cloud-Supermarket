@@ -120,7 +120,16 @@ async def _deliver_one(
         message.attempt_id = attempt_id
     try:
         await sender.submit(phone, hosted_url, message_id)
-    except CommandProblem:
+    except CommandProblem as error:
+        if error.code not in {
+            "SMS_RATE_LIMITED",
+            "SMS_CONNECTION_FAILED",
+            "LOCAL_NOTIFICATION_FAILURE",
+        }:
+            async with session_factory.begin() as db:
+                message = await _claimed_message(db, order_id, at)
+                if message:
+                    message.state = "REVIEW"
         return False
     async with session_factory.begin() as db:
         message = await _claimed_message(db, order_id, at)

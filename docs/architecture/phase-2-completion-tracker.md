@@ -12,7 +12,7 @@ The implementation audit covered identity, catalogue, authenticity, ingestion, i
 | --- | --- | --- |
 | 1. Commerce, payments and assisted orders | Verified | Hosted checkout, atomic verified capture and late reacquisition, refund accounting and reconciliation, scoped call-desk ordering, queued payment links, and pay-at-door. |
 | 2. Fulfilment and delivery | Verified | Picking, packing, dispatch, delivery evidence, failed delivery, returns and cash settlement. Verified custody and dispatch races. |
-| 3. Support, invoicing and integrations | Pending Batch 2 | Support actions, cess, invoices and credit notes, transactional outbox, notifications and media access. |
+| 3. Support, invoicing and integrations | Verified | Support actions, cess, invoices and credit notes, transactional outbox, notifications and media access. |
 | 4. Architecture and client contracts | Pending Batch 3 | Master ERD, state and lock contracts, permissions, OpenAPI coverage and client integration instructions. |
 | 5. Final validation | Pending Batch 4 | End-to-end scenarios A–H, migration validation, infrastructure and security checks, reconciliation and final report. |
 
@@ -40,6 +40,12 @@ The user does not currently have SMS provider configuration. Live SMS and paymen
 
 Migrations `0016_fulfilment_picking` through `0020_fulfilment_resolution` add picking and bagging, rider task assignment and dispatch, verified delivery and collection, return receipts and cash settlements, and short-pick or cancellation resolution. All 13 fulfilment tests passed against PostgreSQL and Redis. The upgrade, downgrade to `0015_payment_accounting`, and re-upgrade passed on the dedicated verification database with no Alembic drift.
 
-The local API is ready at `0020_fulfilment_resolution` and the OpenAPI snapshot covers 147 operations across 138 paths. Celery Beat dispatched commerce safety maintenance and the local worker completed it successfully. The full PostgreSQL and Redis regression suite passed 184 tests. Ruff lint and formatting passed. The local Git checkpoint records the verified Batch 2 files.
+The local API is ready at `0020_fulfilment_resolution` and the OpenAPI snapshot covers 147 operations across 138 paths. Celery Beat dispatched commerce safety maintenance and the local worker completed it successfully. The full PostgreSQL and Redis regression suite passed 184 tests. Ruff lint and formatting passed. Git checkpoint `be624e8` records the verified Batch 2 files.
 
 The short-pick adjustment stores the difference computed from the original tax inputs. Order checkout amounts remain available for audit. Confirmed cancellations queue any remaining online refund. Picked cancellations wait for physical unpick and Manager approval. The delivery OTP uses a separate secret and a test sender in verification. Failed deliveries with door payments stay open for approved offline refund evidence in Batch 3.
+
+## Batch 3 implementation
+
+Migrations `0021_notification_outbox` and `0022_business_operations` add the transactional outbox, notification history, store-scoped support, independently reviewed offline refunds, reviewed invoice policies and immutable documents, cess rate configuration, and approved public product-media metadata. All seven targeted tests passed using deterministic providers and a mocked MSG91 request. Both migrations passed downgrade and re-upgrade in the disposable test database. The local database is at `0022_business_operations` and the ready API matches the 173-operation OpenAPI snapshot.
+
+The full backend regression suite passed 191 tests with PostgreSQL and Redis. Ruff lint and formatting passed. The migrated database contains 131 application tables matching the registered models. The local Beat scheduler dispatched notifications and the worker completed the jobs with SMS disabled. Real SMS and professional fiscal sign-off remain launch dependencies.

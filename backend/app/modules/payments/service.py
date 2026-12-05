@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.identity.addresses import lock_address_owner
+from app.modules.notifications.events import enqueue
 from app.modules.orders.confirmation import confirm_capture
 from app.modules.orders.lifecycle import _exception, lock_order, owner_order
 from app.modules.orders.models import Order
@@ -180,10 +181,23 @@ async def _record_capture(
     await db.flush()
     event.capture_id = capture.id
     event.outcome = outcome
-    if outcome != "CONFIRMED":
+    if outcome == "CONFIRMED":
+        enqueue(
+            db,
+            aggregate_type="payment_capture",
+            aggregate_id=capture.id,
+            version=1,
+            event_type="PAYMENT_PAID",
+            customer=order.customer_id,
+            store=order.store_id,
+            public_ref=order.public_ref,
+        )
+    else:
         await _exception(db, order, "PAYMENT_CAPTURE_REVIEW", capture.id, event.id)
+        refund_id = uuid4()
         db.add(
             RefundRequest(
+                id=refund_id,
                 capture_id=capture.id,
                 request_id=event.id,
                 amount_paise=capture.amount_paise,
@@ -191,6 +205,17 @@ async def _record_capture(
                 state="REQUESTED" if notice.currency == "INR" else "REVIEW",
             )
         )
+        if notice.currency == "INR":
+            enqueue(
+                db,
+                aggregate_type="refund",
+                aggregate_id=refund_id,
+                version=1,
+                event_type="REFUND_INITIATED",
+                customer=order.customer_id,
+                store=order.store_id,
+                public_ref=order.public_ref,
+            )
 
 
 async def _record_attempt_state(

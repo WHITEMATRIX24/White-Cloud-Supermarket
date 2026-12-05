@@ -11,6 +11,8 @@ from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
+from app.modules.customer_support.models import OfflineRefund
+from app.modules.delivery.proof_models import DoorPayment
 from app.modules.identity.address_router import Customer, private_address_response
 from app.modules.identity.authorization import PermissionCode, has_permission
 from app.modules.orders.adjustments import adjusted_payable
@@ -101,6 +103,7 @@ class PaymentView(BaseModel):
     ]
     captures: list[CaptureView]
     attempts: list[AttemptState]
+    offline_refunded_paise: int = 0
 
 
 @router.post("/orders/{order_id}/payment-attempts", status_code=201)
@@ -190,6 +193,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
     accounted = accepted or related
     refunds = [refund for capture in accounted for refund in capture.refunds]
     settled = sum(refund.amount_paise for refund in refunds if refund.state == "SETTLED")
+    offline_settled = 0
     if any(refund.state == "REVIEW" for refund in refunds):
         state = "REFUND_FAILED"
     elif any(refund.state in {"REQUESTED", "PROCESSING"} for refund in refunds):
@@ -215,6 +219,22 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
             and all(attempt.state in {"FAILED", "EXPIRED"} for attempt in attempts)
         ):
             state = "FAILED"
+        if collection and collection.state == "PAID":
+            payment = await db.get(DoorPayment, order.id)
+            offline = list(
+                await db.scalars(select(OfflineRefund).where(OfflineRefund.order_id == order.id))
+            )
+            offline_settled = sum(
+                row.amount_paise for row in offline if row.confirmed_at is not None
+            )
+            if any(row.confirmed_at is None for row in offline):
+                state = "REFUND_PENDING"
+            elif offline_settled > 0:
+                state = (
+                    "REFUNDED"
+                    if payment and offline_settled == payment.amount_paise
+                    else "PARTIALLY_REFUNDED"
+                )
     return PaymentView(
         order_id=order.id,
         payable_paise=order.payable_paise,
@@ -222,6 +242,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
         status=state,
         captures=related,
         attempts=attempts,
+        offline_refunded_paise=offline_settled,
     )
 
 

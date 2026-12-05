@@ -11,6 +11,7 @@ from app.modules.audit.service import record_event
 from app.modules.delivery_capacity.allocations import hold_capacity, locked_window
 from app.modules.identity.addresses import AddressView, lock_address_owner, owned_address
 from app.modules.inventory.reservations import Demand, establish_reservation, lock_reservation_skus
+from app.modules.notifications.events import ORDER_EVENTS, enqueue
 from app.modules.orders.carts import (
     CartChannel,
     EditRevision,
@@ -78,6 +79,18 @@ def append_history(
         request_id=key,
         facts={"previous": previous or "", "state": order.status, "reason": reason},
     )
+    event_type = ORDER_EVENTS.get(order.status)
+    if event_type and previous != order.status:
+        enqueue(
+            db,
+            aggregate_type="order",
+            aggregate_id=order.id,
+            version=order.revision,
+            event_type=event_type,
+            customer=order.customer_id,
+            store=order.store_id,
+            public_ref=order.public_ref,
+        )
 
 
 async def place_order(
@@ -127,7 +140,7 @@ async def place_order(
         delivery_tax_snapshot={
             "delivery": accepted.delivery.model_dump(mode="json"),
             "supply": accepted.supply.model_dump(mode="json"),
-            "calculation_version": 1,
+            "calculation_version": 2,
         },
         window_start=quote.window_start,
         window_end=quote.window_end,

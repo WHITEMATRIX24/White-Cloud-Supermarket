@@ -29,7 +29,9 @@ class OtpSender(Protocol):
 
 
 def get_otp_sender() -> OtpSender | None:
-    return None
+    from app.modules.notifications.providers import otp_sender
+
+    return otp_sender(settings.msg91_login_otp_template)
 
 
 def otp_secret() -> bytes | None:

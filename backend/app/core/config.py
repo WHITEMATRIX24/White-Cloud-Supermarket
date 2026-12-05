@@ -73,6 +73,15 @@ class Settings(BaseSettings):
     assisted_pay_at_door_store_ids: list[UUID] = Field(default_factory=list)
     delivery_otp_secret: SecretStr | None = None
     delivery_max_attempts: int = Field(default=2, ge=1, le=5)
+    notification_sms_provider: Literal["disabled", "local", "msg91"] = "disabled"
+    notification_max_attempts: int = Field(default=5, ge=1, le=10)
+    msg91_auth_key: SecretStr | None = None
+    msg91_callback_token: SecretStr | None = None
+    msg91_sender_header: str | None = None
+    msg91_login_otp_template: str | None = None
+    msg91_delivery_otp_template: str | None = None
+    msg91_payment_link_template: str | None = None
+    msg91_timeout_seconds: float = Field(default=4, gt=0, le=10)
     checkout_quote_minutes: int = Field(default=5, ge=1, le=15)
     checkout_hold_minutes: int = Field(default=10, ge=1, le=30)
     checkout_late_payment_grace_minutes: int = Field(default=5, ge=0, le=15)

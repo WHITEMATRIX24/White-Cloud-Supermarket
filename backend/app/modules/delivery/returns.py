@@ -10,6 +10,7 @@ from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.audit.service import record_event
 from app.modules.catalogue.models import ProductLabelVersion
+from app.modules.customer_support.models import OfflineRefund, SupportCase
 from app.modules.delivery.dispatch import locked_delivery
 from app.modules.delivery.models import DispatchLine
 from app.modules.delivery.proof_models import DoorPayment
@@ -278,12 +279,26 @@ async def close_return(
     )
     if pending:
         raise CommandProblem(409, "RETURN_DISPOSITION_REQUIRED")
-    if await db.get(DoorPayment, order.id):
-        raise CommandProblem(409, "DOOR_PAYMENT_REFUND_REVIEW_REQUIRED")
+    open_case = await db.scalar(
+        select(SupportCase.id)
+        .where(SupportCase.order_id == order.id, SupportCase.state.not_in(("RESOLVED", "CLOSED")))
+        .limit(1)
+    )
+    if open_case:
+        raise CommandProblem(409, "RETURN_SUPPORT_CASE_OPEN")
+    door = await db.get(DoorPayment, order.id)
+    if door:
+        refunded = await db.scalar(
+            select(func.coalesce(func.sum(OfflineRefund.amount_paise), 0)).where(
+                OfflineRefund.order_id == order.id, OfflineRefund.confirmed_at.is_not(None)
+            )
+        )
+        if refunded != door.amount_paise:
+            raise CommandProblem(409, "DOOR_PAYMENT_REFUND_REVIEW_REQUIRED")
     collection = await db.get(DoorCollection, order.id)
-    if collection:
+    if collection and not door:
         collection.state = "VOIDED"
-    else:
+    elif not collection:
         capture = await db.scalar(
             select(PaymentCapture).where(
                 PaymentCapture.order_id == order.id, PaymentCapture.outcome == "CONFIRMED"
