@@ -10,12 +10,12 @@
 
 ## First setup
 
-1. Run the starter import script from the repo root.
+1. Open the repository root. The committed client starters are ready to install.
 2. Copy `.env.example` to `.env`.
 3. Run `docker compose up --build`.
 4. Confirm `/health/live` returns `{"status":"ok"}`.
 5. Confirm `/health/ready` reports database readiness.
-6. Add the first Alembic migration only after the initial domain schema is agreed.
+6. Apply the existing Alembic history with `docker compose exec -T api alembic upgrade head`. Confirm the current revision with `docker compose exec -T api alembic current` and use the [migration map](../database/migration-dependency-map.md) for dependencies.
 
 ## Inventory worker and isolated tests
 

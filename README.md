@@ -100,6 +100,6 @@ pytest
 9. Order, payment and reservation states remain separate state machines.
 10. Do not add the deferred Reviews & Feedback module to the MVP.
 
-## Next milestone
+## Phase 2 development
 
-Complete Phase 0: verify Docker startup, database connectivity, Alembic baseline, CI, app starter imports and the first health-check integration test. Do not build inventory or checkout before the core transaction and module boundaries are agreed.
+The local backend uses migration `0022_business_operations`. See the [implementation tracker](docs/architecture/phase-2-completion-tracker.md), [architecture](docs/architecture/OVERVIEW.md), [client contracts](docs/clients/api-integration-guide.md) and [local development runbook](docs/runbooks/local-development.md).

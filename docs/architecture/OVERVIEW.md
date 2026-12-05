@@ -8,6 +8,12 @@ Identity + Platform; Catalogue; Ingestion; Authenticity; Inventory; Orders + Car
 
 Reviews & Feedback is deferred and must not be added to MVP modules, roles, APIs or migrations.
 
+## Implemented contracts
+
+- [Master ERD](../database/master-erd.md), [physical data dictionary](../database/master-data-dictionary.md) and [domain relationships](../database/domain-relationships.md) describe the applied schema.
+- [Transaction contracts](transaction-contracts.md), [state machines](state-machines.md) and [permissions](security-and-permissions.md) describe enforcement.
+- The [client integration guide](../clients/api-integration-guide.md) links the three application specifications and [OpenAPI](../../contracts/openapi/v1.json).
+
 ## Invariants
 
 - `physical_on_hand = sellable_on_hand + picked_for_orders + blocked_on_hand`.

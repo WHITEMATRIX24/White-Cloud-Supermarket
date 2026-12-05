@@ -1,6 +1,6 @@
 # White Cloud Supermarket — Phase 2 implementation contracts
 
-**Stage** — Working design baseline. The running FastAPI OpenAPI document is authoritative for implemented routes.
+**Stage** — Historical design and implementation baseline through migration 0012. Use the [current architecture](OVERVIEW.md), [master ERD](../database/master-erd.md), [client integration guide](../clients/api-integration-guide.md) and [OpenAPI](../../contracts/openapi/v1.json) for the implemented contracts through 0022.
 
 ## Master domain and migration map
 
@@ -89,9 +89,6 @@ Clients use the server’s selected store and role context. API requests carry a
 
 Use generated clients for server DTOs. Flutter presentation uses explicit loading, ready, pending sync, conflict and terminal states. Admin queries distinguish empty results from permission and stale-data failures. Device state is a cache of server decisions. Offline permissions allow only configured capture operations, and conflicts require review before stock changes.
 
-## Remaining Phase 2 acceptance evidence
+## Current verification
 
-- Review the draft entity packages and physical constraints against launch policy, then implement the remaining linked models, migrations and test data in dependency order.
-- Publish and validate machine-readable OpenAPI for the remaining operations. The proposed endpoint matrix is the input to that work.
-- Connect the three client starters to the agreed screens and states, with role isolation, error and offline reconciliation tests as appropriate.
-- Run database concurrency and lifecycle tests for the inventory, reservation, capacity, payment and dispatch invariants before marking Phase 2 complete.
+See the [Phase 2 completion tracker](phase-2-completion-tracker.md) for the completed migrations, local evidence and external launch dependencies.
