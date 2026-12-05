@@ -1,10 +1,10 @@
-﻿import 'package:white_cloud_staff/core/error/failure.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:white_cloud_staff/core/error/failure.dart';
 import 'package:white_cloud_staff/core/utils/result.dart';
 import 'package:white_cloud_staff/features/posts/domain/entities/post.dart';
 import 'package:white_cloud_staff/features/posts/domain/repositories/post_repository.dart';
 import 'package:white_cloud_staff/features/posts/presentation/pages/post_detail_page.dart';
 import 'package:white_cloud_staff/features/posts/presentation/providers/posts_providers.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/pump_app.dart';
 

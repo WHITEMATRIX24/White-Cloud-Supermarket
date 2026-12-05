@@ -1,4 +1,4 @@
-﻿import 'package:dio/dio.dart';
+import 'package:dio/dio.dart';
 import 'package:white_cloud_staff/core/config/app_config.dart';
 import 'package:white_cloud_staff/core/network/logging_interceptor.dart';
 
@@ -26,7 +26,7 @@ abstract final class DioClient {
     );
 
     dio.interceptors.addAll([
-      if (interceptors != null) ...interceptors,
+      ...?interceptors,
       if (AppConfig.enableLogging) LoggingInterceptor(),
     ]);
 

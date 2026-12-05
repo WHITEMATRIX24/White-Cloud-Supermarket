@@ -1,11 +1,11 @@
-﻿// Smoke test: the app boots to the login screen and, after signing in,
+// Smoke test: the app boots to the login screen and, after signing in,
 // lands on the tabbed home shell.
 //
 // See the `test/` subfolders for focused unit and widget tests of each layer.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:white_cloud_staff/app/app.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:white_cloud_staff/app/app.dart';
 
 void main() {
   testWidgets('boots to login, then signs in to the home shell', (

@@ -1,9 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/features/auth/presentation/login_page.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('signing in flips the auth state to logged in', (tester) async {

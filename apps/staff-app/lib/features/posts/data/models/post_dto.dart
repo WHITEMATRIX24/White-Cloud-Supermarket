@@ -1,5 +1,5 @@
-﻿import 'package:white_cloud_staff/features/posts/domain/entities/post.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:white_cloud_staff/features/posts/domain/entities/post.dart';
 
 part 'post_dto.freezed.dart';
 part 'post_dto.g.dart';

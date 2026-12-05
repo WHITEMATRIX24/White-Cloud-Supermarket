@@ -1,11 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:white_cloud_staff/app/router/app_routes.dart';
 import 'package:white_cloud_staff/core/widgets/async_value_view.dart';
 import 'package:white_cloud_staff/features/posts/presentation/providers/posts_providers.dart';
 import 'package:white_cloud_staff/features/posts/presentation/widgets/post_tile.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
-import 'package:go_router/go_router.dart';
 
 /// Screen that lists posts fetched from the network.
 ///

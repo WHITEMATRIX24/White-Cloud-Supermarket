@@ -1,6 +1,6 @@
-﻿import 'package:flutter/material.dart';
-import 'package:white_cloud_staff/l10n/l10n.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_staff/l10n/l10n.dart';
 
 /// The app shell that hosts the bottom [NavigationBar].
 ///

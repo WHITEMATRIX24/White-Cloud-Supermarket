@@ -1,6 +1,6 @@
-﻿import 'package:white_cloud_customer/core/error/failure.dart';
-import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:white_cloud_customer/core/error/failure.dart';
+import 'package:white_cloud_customer/core/utils/result.dart';
 
 void main() {
   group('Result', () {

@@ -1,9 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:white_cloud_staff/app/router/app_routes.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/core/widgets/widgets.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
-import 'package:go_router/go_router.dart';
 
 /// The "Home" tab: a small dashboard linking to the example screens.
 class HomePage extends StatelessWidget {

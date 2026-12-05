@@ -1,8 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
-import 'package:white_cloud_staff/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:white_cloud_staff/l10n/l10n.dart';
 
 /// Pumps [widget] wrapped in the minimum shell a screen needs: a
 /// [ProviderScope] (with optional [overrides]) and a localized [MaterialApp].

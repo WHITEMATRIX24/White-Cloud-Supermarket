@@ -1,10 +1,10 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:white_cloud_staff/core/error/exceptions.dart';
 import 'package:white_cloud_staff/features/posts/data/datasources/post_remote_data_source.dart';
-import 'package:flutter_test/flutter_test.dart';
 
 /// A minimal fake [HttpClientAdapter] so we can exercise the data source
 /// against canned responses without hitting the network or adding a

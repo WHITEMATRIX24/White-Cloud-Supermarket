@@ -1,10 +1,10 @@
-﻿import 'package:white_cloud_customer/core/error/exceptions.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:white_cloud_customer/core/error/exceptions.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/features/posts/data/datasources/post_remote_data_source.dart';
 import 'package:white_cloud_customer/features/posts/data/models/post_dto.dart';
 import 'package:white_cloud_customer/features/posts/data/repositories/post_repository_impl.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 
 class _MockRemote extends Mock implements PostRemoteDataSource {}
 

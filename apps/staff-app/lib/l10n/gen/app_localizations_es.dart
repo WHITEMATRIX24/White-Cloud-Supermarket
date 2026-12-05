@@ -1,4 +1,4 @@
-﻿// ignore: unused_import
+// ignore: unused_import
 import 'package:intl/intl.dart' as intl;
 import 'app_localizations.dart';
 
@@ -18,10 +18,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get homeWelcome => 'Bienvenido a tu Plantilla Flutter';
 
   @override
-  String get homeSubtitle => 'Un punto de partida listo para producciÃ³n.';
+  String get homeSubtitle => 'Un punto de partida listo para producción.';
 
   @override
-  String get homeCounterSubtitle => 'Un ejemplo simple de estado sÃ­ncrono.';
+  String get homeCounterSubtitle => 'Un ejemplo simple de estado síncrono.';
 
   @override
   String get homeComponentsSubtitle => 'Explora el kit de componentes.';
@@ -38,14 +38,14 @@ class AppLocalizationsEs extends AppLocalizations {
       one: 'una vez',
       zero: 'ninguna vez',
     );
-    return 'Has presionado el botÃ³n $_temp0';
+    return 'Has presionado el botón $_temp0';
   }
 
   @override
   String get postsTitle => 'Publicaciones';
 
   @override
-  String get postDetailTitle => 'Detalle de la publicaciÃ³n';
+  String get postDetailTitle => 'Detalle de la publicación';
 
   @override
   String postAuthor(int userId) {
@@ -59,14 +59,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancel => 'Cancelar';
 
   @override
-  String get comingSoon => 'PrÃ³ximamente.';
+  String get comingSoon => 'Próximamente.';
 
   @override
-  String get emptyPosts => 'AÃºn no hay publicaciones para mostrar.';
+  String get emptyPosts => 'Aún no hay publicaciones para mostrar.';
 
   @override
   String routeNotFound(String location) {
-    return 'PÃ¡gina no encontrada: $location';
+    return 'Página no encontrada: $location';
   }
 
   @override
@@ -82,31 +82,31 @@ class AppLocalizationsEs extends AppLocalizations {
   String get loginTitle => 'Bienvenido de nuevo';
 
   @override
-  String get loginSubtitle => 'Inicia sesiÃ³n para continuar.';
+  String get loginSubtitle => 'Inicia sesión para continuar.';
 
   @override
   String get emailLabel => 'Correo';
 
   @override
-  String get emailInvalid => 'Ingresa un correo vÃ¡lido.';
+  String get emailInvalid => 'Ingresa un correo válido.';
 
   @override
-  String get passwordLabel => 'ContraseÃ±a';
+  String get passwordLabel => 'Contraseña';
 
   @override
-  String get passwordTooShort => 'La contraseÃ±a es demasiado corta.';
+  String get passwordTooShort => 'La contraseña es demasiado corta.';
 
   @override
-  String get loginButton => 'Iniciar sesiÃ³n';
+  String get loginButton => 'Iniciar sesión';
 
   @override
-  String get logout => 'Cerrar sesiÃ³n';
+  String get logout => 'Cerrar sesión';
 
   @override
-  String get logoutConfirmTitle => 'Â¿Cerrar sesiÃ³n?';
+  String get logoutConfirmTitle => '¿Cerrar sesión?';
 
   @override
-  String get logoutConfirmMessage => 'TendrÃ¡s que iniciar sesiÃ³n de nuevo.';
+  String get logoutConfirmMessage => 'Tendrás que iniciar sesión de nuevo.';
 
   @override
   String get guestName => 'Usuario Demo';
@@ -133,28 +133,28 @@ class AppLocalizationsEs extends AppLocalizations {
   String get componentsInputs => 'Entradas';
 
   @override
-  String get componentsFeedback => 'RetroalimentaciÃ³n';
+  String get componentsFeedback => 'Retroalimentación';
 
   @override
-  String get componentsData => 'VisualizaciÃ³n de datos';
+  String get componentsData => 'Visualización de datos';
 
   @override
   String get componentsCardExample =>
       'Las tarjetas agrupan contenido relacionado.';
 
   @override
-  String get errorNetwork => 'Sin conexiÃ³n a internet. IntÃ©ntalo de nuevo.';
+  String get errorNetwork => 'Sin conexión a internet. Inténtalo de nuevo.';
 
   @override
   String get errorServer =>
-      'Algo saliÃ³ mal de nuestro lado. IntÃ©ntalo mÃ¡s tarde.';
+      'Algo salió mal de nuestro lado. Inténtalo más tarde.';
 
   @override
-  String get errorData => 'Recibimos datos inesperados. IntÃ©ntalo de nuevo.';
+  String get errorData => 'Recibimos datos inesperados. Inténtalo de nuevo.';
 
   @override
   String get errorCache => 'No se pudieron leer los datos locales.';
 
   @override
-  String get errorUnknown => 'OcurriÃ³ un error inesperado.';
+  String get errorUnknown => 'Ocurrió un error inesperado.';
 }

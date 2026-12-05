@@ -19,6 +19,9 @@ analyzer:
     - "**/*.freezed.dart"
     - "lib/l10n/gen/**"
     - "build/**"
+    - android/**
+    - ios/**
+    - web/**
 
 linter:
   rules:

@@ -1,6 +1,7 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:white_cloud_staff/app/router/app_routes.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/features/auth/presentation/login_page.dart';
@@ -12,7 +13,6 @@ import 'package:white_cloud_staff/features/profile/presentation/profile_page.dar
 import 'package:white_cloud_staff/features/shell/presentation/scaffold_with_nav_bar.dart';
 import 'package:white_cloud_staff/features/showcase/presentation/components_gallery_page.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
-import 'package:go_router/go_router.dart';
 
 /// The app's [GoRouter], exposed as a provider so routing can depend on the
 /// auth state (for redirects/guards) and be overridden in tests.
