@@ -6,6 +6,8 @@ The transaction creates one lot per line, records a receipt movement and audit e
 
 Revision `0010_inventory_integrity` adds per-bin custody and causes, independent count and disposition workflows, internal bin transfers, expiry processing, and ledger reconciliation. Receipt posting initializes the first bin and its receiving custody. Authenticity releases only receiving and authenticity custody. Safety holds persist an eligibility lock and exception when allocated stock requires reconciliation.
 
-See the [inventory implementation contract](../../../../docs/database/inventory-integrity-implementation.md) for the data dictionary, role checks, API routes, transaction boundaries, and Celery configuration. The [inventory ERD](../../../../docs/database/inventory-reservations-erd.md) also covers future reservation and fulfilment integration.
+See the [inventory implementation contract](../../../../docs/database/inventory-integrity-implementation.md) for role checks, API routes, transaction boundaries and Celery configuration. The [master ERD](../../../../docs/database/master-erd.md) and [physical dictionary](../../../../docs/database/master-data-dictionary.md) include the implemented reservation and fulfilment tables.
 
 Revision `0012` adds order-linked FEFO reservations, bin allocation and reserved-counter reconciliation. The [commerce foundation contract](../../../../docs/database/commerce-foundation-implementation.md) documents the order coordinator and shared lock order.
+
+Reconciliation uses outstanding pick scans, net of unpicked and dispatched units, to check picked balances at the lot and bin level. It records `PICK_CUSTODY_MISMATCH` for discrepancies and leaves the scan history and quantities available for review.

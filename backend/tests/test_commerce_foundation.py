@@ -487,6 +487,28 @@ async def test_late_capture_without_stock_goes_to_refund(shop: Shop, payment_sec
     assert await balances(shop) == (12, 12, 1, 2)
 
 
+async def test_expiry_and_capture_contend_for_the_same_reservation(shop: Shop, payment_secret: str):
+    order, attempt, amount = await hosted_payment(shop)
+    at = datetime.fromisoformat(order["reservation_deadline"]) + timedelta(seconds=1)
+    notice = ProviderNotice.model_validate(capture_notice(attempt, amount))
+
+    async def capture():
+        async with shop.sessions() as db:
+            return await record_notice(
+                db, "local", notice, sha256(notice.model_dump_json().encode()).hexdigest(), at=at
+            )
+
+    expired, event = await gather(shop.sweep(at), capture())
+    assert expired in (0, 1)
+    assert event.outcome == "CONFIRMED"
+    async with shop.sessions() as db:
+        holds = list(await db.scalars(select(Reservation).order_by(Reservation.generation)))
+        assert [(hold.generation, hold.state) for hold in holds] == [(1, "EXPIRED"), (2, "FIRM")]
+        assert (await db.get(Order, UUID(order["id"]))).status == "CONFIRMED"
+        assert await db.scalar(select(func.count()).select_from(RefundRequest)) == 0
+    assert await balances(shop) == (12, 1, 0, 1)
+
+
 async def test_wrong_currency_requires_refund_review(shop: Shop, payment_secret: str):
     order, attempt, total = await hosted_payment(shop)
     event = capture_notice(attempt, total)
@@ -1396,6 +1418,45 @@ async def test_short_store_closure_moves_held_capacity_without_repricing_or_rele
     async with s.sessions() as db:
         states = (await db.scalars(select(CapacityAllocation.state))).all()
         assert sorted(states) == ["HELD", "RELEASED"]
+
+
+async def test_store_closure_reconciles_pending_and_protects_confirmed_orders(
+    shop: Shop, payment_secret: str
+):
+    confirmed, attempt, total = await hosted_payment(shop)
+    good(await payment_webhook(shop, capture_notice(attempt, total), payment_secret), 202)
+    quote = await shop.quote(customer=1)
+    pending = good(await shop.place(quote, customer=1), 201)
+
+    good(await _close(shop, quote, until=shop.at + timedelta(days=8)), 201)
+    await shop.sweep()
+    assert (
+        good(await shop.request("GET", f"/orders/{pending['id']}", customer=1))["status"]
+        == "CANCELLED"
+    )
+    current = good(await shop.request("GET", f"/orders/{confirmed['id']}"))
+    assert current["status"] == "CONFIRMED"
+    async with shop.sessions() as db:
+        saved = await db.get(Order, UUID(confirmed["id"]))
+        assert saved.safety_blocked
+        exceptions = set(
+            await db.scalars(select(OrderException.code).where(OrderException.order_id == saved.id))
+        )
+        assert "CAPACITY_WINDOW_UNAVAILABLE" in exceptions
+    cancelled = good(
+        await shop.request(
+            "POST", f"/orders/{confirmed['id']}/cancel", {"expected_revision": current["revision"]}
+        )
+    )
+    assert cancelled["status"] == "CANCELLED"
+    assert await balances(shop) == (12, 0, 0, 2)
+    async with shop.sessions() as db:
+        refunded_order = await db.scalar(
+            select(PaymentCapture.order_id).join(
+                RefundRequest, RefundRequest.capture_id == PaymentCapture.id
+            )
+        )
+        assert refunded_order == UUID(confirmed["id"])
 
 
 async def test_reconciliation_detects_allocation_and_capacity_drift(shop: Shop):

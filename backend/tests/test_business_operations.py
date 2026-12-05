@@ -1,4 +1,5 @@
 from asyncio import gather
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 from json import loads
 from uuid import UUID, uuid4
@@ -9,19 +10,32 @@ from PIL import Image
 from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
-from test_commerce_foundation import ScopedSessions, Shop, good
+from test_commerce_foundation import ScopedSessions, Shop, _another_lot, good
 from test_commerce_foundation import call_desk as commerce_call_desk
 from test_commerce_foundation import payment_secret as commerce_payment_secret
 from test_commerce_foundation import scenario as commerce_scenario
 from test_commerce_foundation import shop as commerce_shop
+from test_fulfilment import (
+    claim_work,
+    delivery_post,
+    dispatch_bag,
+    door_order,
+    order_to_pick,
+    pack_for_rider,
+    packed_with_rider,
+    path,
+    post,
+)
 from test_fulfilment import delivery_codes as proof_codes
-from test_fulfilment import delivery_post, dispatch_bag, door_order, packed_with_rider
 from test_fulfilment import picker as assigned_picker
 from test_fulfilment import rider as assigned_rider
+from test_ingestion import Data, _attach, _confirm, _review
 from test_publication import assert_problem
 
 from app.core.config import settings
 from app.modules.catalogue import media
+from app.modules.catalogue.models import ProductVersion
+from app.modules.inventory.reconciliation import reconcile
 from app.modules.notifications import providers as channels
 from app.modules.notifications.models import NotificationAttempt, NotificationRecord, OutboxEvent
 from app.modules.notifications.providers import FailingSmsProvider, LocalSmsProvider
@@ -168,12 +182,7 @@ async def test_support_ownership_internal_messages_and_authorized_refund(
     assert good(await delivery_post(shop, store + "/state", resolution))["state"] == "RESOLVED"
 
 
-async def test_issued_invoice_and_credit_note_are_stable(
-    shop: Shop, payment_secret: str, picker: UUID, rider: UUID, delivery_codes
-):
-    path, body, bag = await packed_with_rider(shop, payment_secret, picker, rider)
-    active = await dispatch_bag(shop, path, body, bag)
-    order_id = active["id"]
+async def approve_invoice_policy(shop: Shop) -> None:
     shop.scenario.actor = shop.scenario.admin
     policy_path = f"/v1/admin/stores/{shop.scenario.store}/invoice-policies"
     good(
@@ -193,25 +202,51 @@ async def test_issued_invoice_and_credit_note_are_stable(
         ),
         201,
     )
-    shop.scenario.actor = shop.scenario.checker
-    issue = f"/v1/manager/stores/{shop.scenario.store}/orders/{order_id}/invoice"
-    assert_problem(await delivery_post(shop, issue), 409, "INVOICE_REQUIRES_VERIFIED_DELIVERY")
-    shop.scenario.actor = rider
-    challenge = good(await delivery_post(shop, path + "/otp"), 202)
-    good(
+
+
+async def prove_delivery(shop: Shop, route: str, delivery_codes: dict) -> dict:
+    challenge = good(await delivery_post(shop, route + "/otp"), 202)
+    return good(
         await delivery_post(
             shop,
-            path + "/delivery-proof",
+            route + "/delivery-proof",
             {
                 "challenge_id": challenge["challenge_id"],
                 "code": delivery_codes[challenge["challenge_id"]],
             },
         )
     )
+
+
+async def test_issued_invoice_and_credit_note_are_stable(
+    shop: Shop, payment_secret: str, picker: UUID, rider: UUID, delivery_codes
+):
+    route, body, bag = await packed_with_rider(shop, payment_secret, picker, rider)
+    active = await dispatch_bag(shop, route, body, bag)
+    order_id = active["id"]
+    await approve_invoice_policy(shop)
     shop.scenario.actor = shop.scenario.checker
-    first, retry = await gather(delivery_post(shop, issue), delivery_post(shop, issue))
+    issue = f"/v1/manager/stores/{shop.scenario.store}/orders/{order_id}/invoice"
+    assert_problem(await delivery_post(shop, issue), 409, "INVOICE_REQUIRES_VERIFIED_DELIVERY")
+    shop.scenario.actor = rider
+    await prove_delivery(shop, route, delivery_codes)
+    shop.scenario.actor = shop.scenario.checker
+    second_path, second_body, second_bag = await packed_with_rider(
+        shop, payment_secret, picker, rider
+    )
+    second_order = await dispatch_bag(shop, second_path, second_body, second_bag)
+    await prove_delivery(shop, second_path, delivery_codes)
+    shop.scenario.actor = shop.scenario.checker
+    second_issue = issue.replace(order_id, second_order["id"])
+    first, retry, other = await gather(
+        delivery_post(shop, issue), delivery_post(shop, issue), delivery_post(shop, second_issue)
+    )
     invoice = good(first, 201)
     assert invoice == good(retry, 201)
+    assert sorted(int(row["number"].rsplit("-", 1)[-1]) for row in (invoice, good(other, 201))) == [
+        1,
+        2,
+    ]
     document = good(await shop.request("GET", f"/orders/{order_id}/invoice"))
     assert invoice["total_paise"] == document["total_paise"]
     assert_problem(
@@ -219,12 +254,35 @@ async def test_issued_invoice_and_credit_note_are_stable(
     )
     printable = await shop.request("GET", f"/orders/{order_id}/invoice/print")
     assert printable.status_code == 200 and "&lt;Office&gt;" in printable.text
-    payment = good(await shop.request("GET", f"/orders/{order_id}/payment"))
+    case = good(
+        await shop.request(
+            "POST",
+            f"/orders/{order_id}/support-cases",
+            {"category": "PAYMENT", "message": "Request a reviewed adjustment after delivery"},
+        ),
+        201,
+    )
+    support = f"/v1/manager/stores/{shop.scenario.store}/support-cases/{case['id']}"
+    reviewed = good(
+        await delivery_post(
+            shop,
+            support + "/state",
+            {
+                "expected_revision": case["revision"],
+                "state": "UNDER_REVIEW",
+                "reason": "Verified delivery and requested adjustment",
+            },
+        )
+    )
     refund = good(
         await delivery_post(
             shop,
-            f"/v1/manager/stores/{shop.scenario.store}/payment-captures/{payment['captures'][0]['id']}/refunds",
-            {"amount_paise": 300, "reason": "SUPPORT_APPROVED"},
+            support + "/refund",
+            {
+                "expected_revision": reviewed["revision"],
+                "amount_paise": 300,
+                "reason": "Approved customer adjustment",
+            },
         ),
         201,
     )
@@ -234,7 +292,7 @@ async def test_issued_invoice_and_credit_note_are_stable(
     )
     credits = f"/v1/manager/stores/{shop.scenario.store}/invoices/{invoice['id']}/credit-notes"
     adjustment = {
-        "refund_id": refund["id"],
+        "refund_id": refund["reference"],
         "reason": "Reviewed customer adjustment",
         "review_ref": "CA-TEST-CREDIT",
         "items": [
@@ -250,14 +308,202 @@ async def test_issued_invoice_and_credit_note_are_stable(
     assert_problem(
         await delivery_post(shop, credits, adjustment), 409, "CREDIT_NOTE_ALREADY_ISSUED"
     )
+    resolved = good(
+        await delivery_post(
+            shop,
+            support + "/state",
+            {
+                "expected_revision": reviewed["revision"] + 1,
+                "state": "RESOLVED",
+                "reason": "Refund confirmed and credit note issued",
+            },
+        )
+    )
+    assert resolved["state"] == "RESOLVED"
     assert good(await shop.request("GET", f"/orders/{order_id}/invoice")) == document
     async with shop.sessions() as db:
+        report = await reconcile(
+            db, shop.scenario.store, datetime.now(UTC), "Asia/Kolkata", uuid4()
+        )
+        assert report.findings == []
         with pytest.raises(DBAPIError):
             async with db.begin_nested():
                 await db.execute(
                     text("UPDATE invoices SET total_paise = total_paise + 1 WHERE id = :id"),
                     {"id": UUID(invoice["id"])},
                 )
+
+
+async def test_online_order_from_ingestion_to_invoice_and_reconciliation(
+    shop: Shop, payment_secret: str, picker: UUID, rider: UUID, delivery_codes
+):
+    store = shop.scenario
+    store.actor = store.receiver
+    intake = Data(
+        client=store.client,
+        store=store.store,
+        other=store.other_store,
+        receiver=store.receiver,
+        manager=store.checker,
+        picker=picker,
+        evidence=store.evidence["LABEL"],
+        other_evidence=store.evidence["PRODUCT"],
+        supplier=store.supplier,
+        actor=store.receiver,
+    )
+    async with shop.sessions() as db:
+        original = await db.get(ProductVersion, store.version)
+        tax = str(original.tax_classification_id)
+    draft = good(await intake.request("POST", "/v1/staff/ingestion/drafts", intake.draft_body()))
+    base = f"/v1/staff/ingestion/drafts/{draft['id']}"
+    revision = await _attach(intake, base, draft["revision"])
+    fields = {
+        "name": "Lifecycle cleaner",
+        "brand": "Fixture",
+        "category_id": str(store.category),
+        "tax_classification_id": tax,
+        "net_quantity": "250",
+        "quantity_unit": "ml",
+        "mrp_paise": 5000,
+        "is_packaged_food": False,
+        "manufacturer": {"state": "CAPTURED", "value": "Fixture maker"},
+    }
+    edited = good(
+        await intake.request(
+            "PATCH",
+            base,
+            {
+                "expected_revision": revision,
+                "fields": [{"field": name, "value": value} for name, value in fields.items()],
+            },
+        )
+    )
+    revision = edited["revision"]
+    for candidate in (await intake.comparison(draft["id"]))["observations"]:
+        revision = await _confirm(intake, base, revision, candidate)
+    revision = await _review(intake, base, revision)
+    submission = good(
+        await intake.request("POST", base + "/submit", {"expected_revision": revision})
+    )
+    assert submission["created_version"]
+    store.version = UUID(submission["draft"]["submitted_version_id"])
+    async with shop.sessions() as db:
+        store.sku = (await db.get(ProductVersion, store.version)).sku_id
+    store.actor = store.checker
+    good(await store.approve())
+    good(await store.verify_product())
+    store.actor = store.receiver
+    receipt = good(
+        await delivery_post(
+            shop,
+            "/v1/staff/receipts",
+            {
+                "store_id": str(store.store),
+                "supplier_id": str(store.supplier),
+                "client_event_id": str(uuid4()),
+                "lines": [
+                    {
+                        "product_version_id": str(store.version),
+                        "bin_id": str(store.bin_id),
+                        "batch_no": "LIFECYCLE",
+                        "expires_on": (date.today() + timedelta(days=30)).isoformat(),
+                        "pack_mrp_paise": 5000,
+                        "quantity": 2,
+                    }
+                ],
+            },
+        ),
+        201,
+    )
+    store.lot = UUID(receipt["lot_ids"][0])
+    store.actor = store.checker
+    verified = good(await store.lot_action("verify"))
+    good(await store.lot_action("release", verified["decision_id"]))
+    good(await store.command(f"/manager/prices/{store.version}", store.price_body()))
+    good(await store.command(f"/manager/listings/{store.version}/enable", {"expected_revision": 1}))
+
+    route, body, bag = await packed_with_rider(shop, payment_secret, picker, rider)
+    dispatched = await dispatch_bag(shop, route, body, bag)
+    delivered = await prove_delivery(shop, route, delivery_codes)
+    assert delivered["status"] == "DELIVERED"
+    await approve_invoice_policy(shop)
+    store.actor = store.checker
+    invoice = good(
+        await delivery_post(
+            shop, f"/v1/manager/stores/{store.store}/orders/{dispatched['id']}/invoice"
+        ),
+        201,
+    )
+    saved_order = good(await shop.request("GET", f"/orders/{dispatched['id']}"))
+    assert invoice["total_paise"] == saved_order["payable_paise"]
+    async with shop.sessions() as db:
+        report = await reconcile(db, store.store, datetime.now(UTC), "Asia/Kolkata", uuid4())
+        assert report.findings == []
+
+
+async def test_partial_shortage_finishes_delivery_invoice_and_refund(
+    shop: Shop, payment_secret: str, picker: UUID, rider: UUID, delivery_codes
+):
+    missing = await _another_lot(shop, qty=1)
+    order = await order_to_pick(shop, payment_secret, quantity=13)
+    original = good(await shop.request("GET", f"/orders/{order['id']}"))
+    shop.scenario.actor = picker
+    route, work, body = await claim_work(shop, order)
+    allocation = next(row for row in work["allocations"] if row["lot_id"] == str(missing))
+    report = good(
+        await post(
+            shop,
+            route + "/short-picks",
+            body
+            | {
+                "allocation_id": allocation["id"],
+                "lot_id": allocation["lot_id"],
+                "bin_id": allocation["bin_id"],
+                "reason": "MISSING",
+            },
+        ),
+        201,
+    )
+    shop.scenario.actor = shop.scenario.checker
+    good(
+        await post(
+            shop,
+            route + f"/short-picks/{report['id']}/cancel",
+            {
+                "expected_revision": work["order_revision"] + 1,
+            },
+        )
+    )
+    assert (
+        await process_refunds(ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret))
+        == 1
+    )
+    shop.scenario.actor = picker
+    work = good(await shop.scenario.client.get(path(shop) + route))
+    [remaining] = work["allocations"]
+    route, body, bag = await pack_for_rider(
+        shop,
+        route,
+        work,
+        body
+        | {
+            "expected_revision": work["order_revision"],
+            "allocation_id": remaining["id"],
+            "lot_id": remaining["lot_id"],
+            "bin_id": remaining["bin_id"],
+        },
+        picker,
+        rider,
+    )
+    await dispatch_bag(shop, route, body, bag)
+    await prove_delivery(shop, route, delivery_codes)
+    await approve_invoice_policy(shop)
+    shop.scenario.actor = shop.scenario.checker
+    issue = f"/v1/manager/stores/{shop.scenario.store}/orders/{order['id']}/invoice"
+    invoice = good(await delivery_post(shop, issue), 201)
+    document = good(await shop.request("GET", f"/orders/{order['id']}/invoice"))
+    assert document["lines"][0]["quantity"] == 12
+    assert invoice["total_paise"] == original["payable_paise"] - 4500
 
 
 async def test_public_catalogue_media_requires_approval_and_separate_storage(

@@ -49,6 +49,14 @@ docker compose -f docker-compose.test.yml run --rm test python -m pytest -q test
 
 `commerce.sweep` runs every 60 seconds by default. It releases expired holds and processes pending quarantine and closure cases. Use the scoped Manager exception views to investigate cases requiring manual reconciliation. Keep the checkout gate disabled outside local/test environments.
 
+## Recovery and reconciliation
+
+Confirm the current database and migration before taking any action. Check readiness, one Beat instance, Redis connectivity and worker completion logs. Preserve the named PostgreSQL and storage volumes across restarts. Back up the database and private object metadata before maintenance. Validate restore and migrations together in an isolated environment. Use forwards corrections or restore from a compatible backup where existing financial or stock history must remain available.
+
+Start with the Manager inventory reconciliation run for the affected store. Compare summaries with lots, bins and signed movement deltas. Inspect blocked classification, held allocations, picked custody and capacity allocation findings. A reconciliation result records findings and closes cleared reconciliation exceptions. Inventory corrections require a reviewed movement.
+
+For dispatch and returns, match each scan to its dispatch line and movement. Compare dispatch quantity with negative physical and picked deltas, and returned quantity with positive physical and blocked deltas. Follow disposition records for later blocked stock changes. For cash, compare each cash receipt against its single settlement item and review any variance. For payments, use the scoped order payment view and payment reconciliation history. Compare settled refunds with the original capture, inspect unresolved provider results, and keep individual capture and refund references. Use owned and Manager invoice views to compare the fulfilled-line and delivery totals with issued amounts, and link credit notes to eligible settled refunds. Follow the store notification outbox by order and event when verifying delivery of business messages.
+
 ## Important local-only credentials
 
 The Docker Compose credentials are for local development only. Never expose these ports publicly or reuse these credentials in staging/production.

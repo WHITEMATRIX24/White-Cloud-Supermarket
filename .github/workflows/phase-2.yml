@@ -1,0 +1,95 @@
+name: Phase 2 validation
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build backend test image
+        run: docker build -t white-cloud-api backend
+      - name: Lint, migrate, compare OpenAPI and test with PostgreSQL and Redis
+        run: |
+          docker compose -f docker-compose.test.yml run --rm \
+            -v "$PWD/contracts/openapi:/contracts:ro" test sh -ec '
+              ruff check .
+              ruff format --check .
+              alembic upgrade head
+              alembic check
+              python scripts/check_openapi.py /contracts/v1.json
+              python -m pytest -ra -o cache_dir=/tmp/white-cloud-pytest
+            '
+      - name: Remove isolated test services
+        if: always()
+        run: docker compose -f docker-compose.test.yml down --volumes
+
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/admin-web
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile
+        env:
+          HUSKY: '0'
+      - run: bun run typecheck
+      - run: bun run build
+
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer-app, staff-app]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.4'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Scan tracked files for known secret formats
+        shell: bash
+        run: |
+          if git grep -I -l -E -e '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|rzp_live_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}' -- . ':!.github/workflows/phase-2.yml'; then
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+          fi

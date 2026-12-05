@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The local development stack runs PostgreSQL, Redis, S3-compatible storage, the API, Celery worker and Celery Beat. The database is at `0012_commerce_foundation`, the sole Alembic head. `alembic check` reports no schema drift. The Git baseline is `ff67b78`. The working tree already contains extensive Phase 2 changes, including migrations `0004` through `0012` and their tests. Batch checkpoints must stage reviewed paths explicitly.
+At the start of this work, the local development stack ran PostgreSQL, Redis, S3-compatible storage, the API, Celery worker and Celery Beat. The database was at `0012_commerce_foundation` with no Alembic schema drift. The Git baseline was `ff67b78`. The working tree already contained extensive Phase 2 changes, including migrations `0004` through `0012` and their tests. Batch checkpoints stage reviewed paths explicitly.
 
 The implementation audit covered identity, catalogue, authenticity, ingestion, inventory and custody, addresses, serviceability, operating schedules, delivery charges and tax, capacity, carts, quote snapshots, orders and stock reservations. Customer and staff mobile apps and the Next.js client have scaffolds. The API has 101 operations before this batch. Checkout is opt-in and restricted to local and test environments. The existing commerce sweeper expires reservations and reacts to inventory and capacity changes. The payments, assisted orders, fulfilment, delivery, support, invoicing and notifications modules each require new work.
 
@@ -14,7 +14,7 @@ The implementation audit covered identity, catalogue, authenticity, ingestion, i
 | 2. Fulfilment and delivery | Verified | Picking, packing, dispatch, delivery evidence, failed delivery, returns and cash settlement. Verified custody and dispatch races. |
 | 3. Support, invoicing and integrations | Verified | Support actions, cess, invoices and credit notes, transactional outbox, notifications and media access. |
 | 4. Architecture and client contracts | Verified | Master ERD, state and lock contracts, permissions, OpenAPI coverage and client integration instructions. |
-| 5. Final validation | Next | End-to-end scenarios A–H, migration validation, infrastructure and security checks, reconciliation and final report. |
+| 5. Final validation | Verified | End-to-end scenarios A–H, migration validation, infrastructure and security checks, reconciliation and final report. |
 
 Each batch needs lint and format checks, a dedicated full suite, migration and schema verification, applicable concurrency tests, OpenAPI verification, and a reviewed local Git checkpoint before the next batch starts.
 
@@ -57,3 +57,11 @@ Git checkpoint `688f16d` records Batch 3.
 The [current architecture](OVERVIEW.md) links the implemented database, transaction, state, permission and client contracts. The physical dictionary and diagrams were built from PostgreSQL at `0022_business_operations` and cover 131 tables. The Pydantic OpenAPI model, operation IDs and every local schema reference passed validation. The ready API matched the 173-operation, 164-path snapshot. Customer, Staff and Admin screen specifications identify API dependencies requiring future frontend work.
 
 Ruff and `alembic check` passed. The dedicated PostgreSQL and Redis suite passed 191 tests with 177 warnings in 471.84 seconds. This documentation batch adds no migrations. The last verified application revision is `0022_business_operations`. The next action is the final concurrency, lifecycle, infrastructure and CI verification.
+
+Git checkpoint `4ed5696` records Batch 4.
+
+## Batch 5 implementation
+
+The [final report](phase-2-final-report.md) records the verified lifecycle, security, infrastructure and CI results. The complete final PostgreSQL and Redis regression collected and passed all 196 tests with zero failures, zero skips and 181 reported warnings in 515.70 seconds. Ruff, clean installation, disposable downgrade and re-upgrade, Alembic schema comparison and OpenAPI comparison passed. The local API, worker and scheduler were rebuilt with the audited dependencies and verified at `0022_business_operations`.
+
+Both Flutter analysis runs and 32 tests per app passed. The Admin TypeScript check and build passed. Hosted CI is pending a configured remote. The final local Git checkpoint contains this record. All five Phase 2 batches are verified, and the remaining work is client implementation and external launch preparation under separate authorization.

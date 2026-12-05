@@ -29,7 +29,7 @@ from app.modules.delivery import proof, upi
 from app.modules.delivery import router as delivery_router
 from app.modules.delivery.models import DispatchLine
 from app.modules.delivery.proof_models import DeliveryProof, DoorPayment
-from app.modules.delivery.returns_models import CashSettlementItem, ReturnReceipt
+from app.modules.delivery.returns_models import CashSettlementItem, ReturnReceipt, ReturnReceiptItem
 from app.modules.delivery_capacity.models import CapacityAllocation, CapacityWindow
 from app.modules.fulfilment.models import PickScan, UnpickTask
 from app.modules.identity.assignments import grant_role
@@ -37,7 +37,9 @@ from app.modules.identity.authorization import RoleCode
 from app.modules.identity.models import User
 from app.modules.inventory.custody import lock_custody
 from app.modules.inventory.exceptions import record_safety_hold
+from app.modules.inventory.integrity_models import LotBinBalance
 from app.modules.inventory.models import Lot, StockMovement
+from app.modules.inventory.reconciliation import reconcile
 from app.modules.inventory.reservation_models import ReservationAllocation
 from app.modules.orders.models import OrderException
 from app.modules.payments.models import RefundRequest
@@ -90,8 +92,8 @@ async def order_to_pick(shop: Shop, payment_secret: str, quantity: int = 1) -> d
 
 async def claim_work(shop: Shop, order: dict) -> tuple[str, dict, dict]:
     queue = good(await shop.scenario.client.get(path(shop)))
-    assert len(queue) == 1 and queue[0]["order_id"] == order["id"]
-    route = f"/{queue[0]['id']}"
+    task = next(row for row in queue if row["order_id"] == order["id"])
+    route = f"/{task['id']}"
     good(await post(shop, route + "/claim"))
     work = good(await shop.scenario.client.get(path(shop) + route))
     allocation = work["allocations"][0]
@@ -149,6 +151,24 @@ async def test_pick_scan_moves_only_reserved_custody_then_packs(
         assert await db.scalar(select(func.count()).select_from(PickScan)) == 1
         movement = await db.get(StockMovement, UUID(scan["movement_id"]))
         assert (movement.kind, movement.physical_delta, movement.picked_delta) == ("PICK", 0, 1)
+        report = await reconcile(
+            db, shop.scenario.store, datetime.now(UTC), "Asia/Kolkata", uuid4()
+        )
+        assert report.findings == []
+        async with db.begin_nested() as savepoint:
+            location = await db.get(LotBinBalance, (shop.scenario.lot, shop.scenario.bin_id))
+            location.picked_for_orders -= 1
+            location.sellable_on_hand += 1
+            await db.flush()
+            report = await reconcile(
+                db, shop.scenario.store, datetime.now(UTC), "Asia/Kolkata", uuid4()
+            )
+            assert {item["code"] for item in report.findings} >= {
+                "PICK_CUSTODY_MISMATCH",
+                "LOT_BIN_MISMATCH",
+            }
+            assert location.picked_for_orders == 0
+            await savepoint.rollback()
     pack = {"expected_revision": work["order_revision"] + 1}
     assert_problem(await post(shop, route + "/pack", pack), 409, "ORDER_BAGS_NOT_SEALED")
     bag = good(await post(shop, route + "/bags", {"label_code": "WC-BAG-TEST"}), 201)
@@ -203,11 +223,14 @@ async def rider(shop: Shop):
 
 
 async def packed_with_rider(shop: Shop, payment_secret: str, picker: UUID, rider: UUID, order=None):
-    manager = shop.scenario.checker
     if order is None:
         order = await order_to_pick(shop, payment_secret)
     shop.scenario.actor = picker
     route, work, body = await claim_work(shop, order)
+    return await pack_for_rider(shop, route, work, body, picker, rider)
+
+
+async def pack_for_rider(shop: Shop, route: str, work: dict, body: dict, picker: UUID, rider: UUID):
     quantity = work["allocations"][0]["remaining"]
     scan = good(await post(shop, route + "/scans", body | {"quantity": quantity}), 201)
     bag = good(await post(shop, route + "/bags", {}), 201)
@@ -218,8 +241,12 @@ async def packed_with_rider(shop: Shop, payment_secret: str, picker: UUID, rider
         await post(shop, route + "/pack", {"expected_revision": work["order_revision"] + 1})
     )
     prefix = f"/v1/delivery/stores/{shop.scenario.store}/tasks"
-    shop.scenario.actor = manager
-    task = good(await shop.scenario.client.get(prefix))[0]
+    shop.scenario.actor = shop.scenario.checker
+    task = next(
+        row
+        for row in good(await shop.scenario.client.get(prefix))
+        if row["order_id"] == order["id"]
+    )
     path = prefix + f"/{task['id']}"
     good(await delivery_post(shop, path + "/assignment", {"rider_id": str(rider)}))
     shop.scenario.actor = picker
@@ -280,6 +307,26 @@ async def test_quarantine_wins_against_dispatch_under_same_sku_lock(
     async with shop.sessions() as db:
         unpick = await db.scalar(select(UnpickTask))
         assert unpick.reason == "SAFETY_HOLD" and unpick.quantity == 1
+        scan = await db.get(PickScan, unpick.scan_id)
+        allocation = await db.get(ReservationAllocation, scan.allocation_id)
+        route = f"/{unpick.pick_task_id}"
+        work_id = unpick.id
+        returned = {
+            "sku_id": str(allocation.sku_id),
+            "lot_id": str(allocation.lot_id),
+            "bin_id": str(allocation.bin_id),
+            "quantity": 1,
+            "bag_labels": [bag["label_code"]],
+        }
+    shop.scenario.actor = picker
+    result = good(await post(shop, route + f"/unpick/{work_id}", returned))
+    async with shop.sessions() as db:
+        movement = await db.get(StockMovement, UUID(result["movement_id"]))
+        assert (movement.kind, movement.picked_delta, movement.blocked_delta) == (
+            "UNPICK_TO_BLOCKED",
+            -1,
+            1,
+        )
 
 
 @pytest.fixture
@@ -379,11 +426,13 @@ async def test_cash_and_otp_are_independent(
     shop.scenario.actor = shop.scenario.checker
     settlement_path = f"/v1/manager/stores/{shop.scenario.store}/cash-settlements"
     payload = {"rider_id": str(rider), "order_ids": [active["id"]], "received_paise": due - 100}
-    settlement = good(await delivery_post(shop, settlement_path, payload), 201)
-    assert (settlement["state"], settlement["variance_paise"]) == ("VARIANCE", -100)
-    assert_problem(
-        await delivery_post(shop, settlement_path, payload), 409, "CASH_COLLECTION_ALREADY_SETTLED"
+    results = await gather(
+        delivery_post(shop, settlement_path, payload), delivery_post(shop, settlement_path, payload)
     )
+    created, rejected = sorted(results, key=lambda response: response.status_code)
+    settlement = good(created, 201)
+    assert (settlement["state"], settlement["variance_paise"]) == ("VARIANCE", -100)
+    assert_problem(rejected, 409, "CASH_COLLECTION_ALREADY_SETTLED")
     review = settlement_path + f"/{settlement['id']}/variance-review"
     assert_problem(
         await delivery_post(shop, review, {"reason": "Count discrepancy reviewed"}),
@@ -396,6 +445,10 @@ async def test_cash_and_otp_are_independent(
     async with shop.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(CashSettlementItem)) == 1
         assert (await db.get(DoorPayment, UUID(active["id"]))).amount_paise == due
+        report = await reconcile(
+            db, shop.scenario.store, datetime.now(UTC), "Asia/Kolkata", uuid4()
+        )
+        assert report.findings == []
 
 
 async def test_reattempt_preserves_first_dispatch_custody(
@@ -486,13 +539,24 @@ async def test_return_receipt_is_idempotent_and_blocked(
         "lines": [line],
     }
     key = uuid4()
-    receipt = good(await delivery_post(shop, path + "/returns", payload, key), 201)
-    assert good(await delivery_post(shop, path + "/returns", payload, key), 201) == receipt
+    first, repeated = await gather(
+        delivery_post(shop, path + "/returns", payload, key),
+        delivery_post(shop, path + "/returns", payload, key),
+    )
+    receipt = good(first, 201)
+    assert good(repeated, 201) == receipt
     assert good(await shop.request("GET", f"/orders/{active['id']}"))["status"] == "RETURN_RECEIVED"
     async with shop.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(ReturnReceipt)) == 1
         lot = await db.get(Lot, shop.scenario.lot)
         assert (lot.physical_on_hand, lot.sellable_on_hand, lot.blocked_on_hand) == (12, 11, 1)
+        returned = await db.scalar(select(ReturnReceiptItem))
+        movement = await db.get(StockMovement, returned.movement_id)
+        assert (returned.received, movement.physical_delta, movement.blocked_delta) == (1, 1, 1)
+        report = await reconcile(
+            db, shop.scenario.store, datetime.now(UTC), "Asia/Kolkata", uuid4()
+        )
+        assert report.findings == []
     disposition = path + f"/returns/{receipt['id']}/items/{line['pick_scan_id']}/disposition"
     assert_problem(
         await delivery_post(shop, disposition, {"decision": "SELLABLE", "reason": "Seal damaged"}),
@@ -513,20 +577,56 @@ async def test_return_receipt_is_idempotent_and_blocked(
     )
     payment = good(await shop.request("GET", f"/orders/{active['id']}/payment"))
     capture = payment["captures"][0]
-    refund_path = (
-        f"/v1/manager/stores/{shop.scenario.store}/payment-captures/{capture['id']}/refunds"
+    case = good(
+        await shop.request(
+            "POST",
+            f"/orders/{active['id']}/support-cases",
+            {"category": "PAYMENT", "message": "Please refund my returned order"},
+        ),
+        201,
     )
+    support = f"/v1/manager/stores/{shop.scenario.store}/support-cases/{case['id']}"
+    reviewed = good(
+        await delivery_post(
+            shop,
+            support + "/state",
+            {
+                "expected_revision": case["revision"],
+                "state": "UNDER_REVIEW",
+                "reason": "Verified failed delivery return",
+            },
+        )
+    )
+    shop.scenario.actor = shop.scenario.admin
     good(
         await delivery_post(
             shop,
-            refund_path,
-            {"amount_paise": capture["amount_paise"], "reason": "SUPPORT_APPROVED"},
+            support + "/refund",
+            {
+                "expected_revision": reviewed["revision"],
+                "amount_paise": capture["amount_paise"],
+                "reason": "Approved full refund for returned order",
+            },
         ),
         201,
     )
     assert (
         await process_refunds(ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret))
         == 1
+    )
+    assert (
+        good(
+            await delivery_post(
+                shop,
+                support + "/state",
+                {
+                    "expected_revision": reviewed["revision"] + 1,
+                    "state": "RESOLVED",
+                    "reason": "Confirmed reversal for returned order",
+                },
+            )
+        )["state"]
+        == "RESOLVED"
     )
     assert (
         good(await delivery_post(shop, path + "/returns/close", closure))["status"]
@@ -598,6 +698,42 @@ async def test_cancellation_requires_physical_unpick_before_refund(
     async with shop.sessions() as db:
         assert (await db.scalar(select(CapacityAllocation))).state == "CONSUMED"
         assert (await db.scalar(select(RefundRequest))).state == "REQUESTED"
+
+
+async def test_cancel_and_pick_use_the_same_order_revision(
+    shop: Shop, payment_secret: str, picker: UUID
+):
+    order = await order_to_pick(shop, payment_secret)
+    shop.scenario.actor = picker
+    route, work, body = await claim_work(shop, order)
+    pick, cancel = await gather(
+        post(shop, route + "/scans", body),
+        shop.request(
+            "POST",
+            f"/orders/{order['id']}/cancel",
+            {"expected_revision": work["order_revision"]},
+        ),
+    )
+    assert (pick.status_code, cancel.status_code) in ((201, 409), (409, 200))
+    saved_order = good(await shop.request("GET", f"/orders/{order['id']}"))
+    async with shop.sessions() as db:
+        lot = await db.get(Lot, shop.scenario.lot)
+        scans = await db.scalar(select(func.count()).select_from(PickScan))
+        refunds = await db.scalar(select(func.count()).select_from(RefundRequest))
+        if pick.status_code == 201:
+            assert (saved_order["status"], lot.picked_for_orders, scans, refunds) == (
+                "PICKING",
+                1,
+                1,
+                0,
+            )
+        else:
+            assert (saved_order["status"], lot.picked_for_orders, scans, refunds) == (
+                "CANCELLED",
+                0,
+                0,
+                1,
+            )
 
 
 @pytest.mark.parametrize("quantity", [1, 13])

@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -123,6 +124,21 @@ async def test_staff_login_rotation_replay_and_logout(
     assert (await client.post(f"{STAFF_AUTH}/logout", headers=access)).status_code == 204
     assert (await client.post(f"{STAFF_AUTH}/logout", headers=access)).status_code == 204
     assert (await client.get(f"{STAFF_AUTH}/me", headers=access)).status_code == 401
+    expiring = (await client.post(f"{STAFF_AUTH}/login", json=payload)).json()
+    elapsed = datetime.now(UTC) - timedelta(seconds=1)
+    await database_connection.execute(
+        AuthSession.__table__.update()
+        .where(AuthSession.user_id == enrollment.user_id, AuthSession.revoked_at.is_(None))
+        .values(access_expires_at=elapsed, expires_at=elapsed)
+    )
+    assert (
+        await client.get(f"{STAFF_AUTH}/me", headers=bearer(expiring["access_token"]))
+    ).status_code == 401
+    assert (
+        await client.post(
+            f"{STAFF_AUTH}/refresh", json={"refresh_token": expiring["refresh_token"]}
+        )
+    ).status_code == 401
     actions = (await database_connection.scalars(select(AuditEvent.action))).all()
     assert actions.count("staff.refresh_replay") == 1
     assert actions.count("staff.logout") == 1

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.delivery_capacity.allocations import capacity_mismatches
+from app.modules.fulfilment.picking import picked_totals
 from app.modules.inventory.custody import BUCKET_FIELDS, buckets
 from app.modules.inventory.exceptions import report_issue
 from app.modules.inventory.expiry import assess_expiry
@@ -131,6 +132,7 @@ async def reconcile(
         )
 
     reserved_by_bin = await reserved_totals(db, store_id)
+    picked_by_bin = await picked_totals(db, store_id)
     for detail in await capacity_mismatches(db, store_id):
         await issue(
             "CAPACITY_ALLOCATION_MISMATCH",
@@ -172,13 +174,15 @@ async def reconcile(
         }
         if wrong_reserved:
             await issue("RESERVATION_ALLOCATION_MISMATCH", {"bins": wrong_reserved}, lot=lot)
-        if lot.picked_for_orders:
+        picked_bins = {
+            str(row.bin_id): {"picked": row.picked_for_orders, "scans": expected}
+            for row in bins_by_lot[lot.id]
+            if row.picked_for_orders != (expected := picked_by_bin.get((lot.id, row.bin_id), 0))
+        }
+        if picked_bins:
             await issue(
-                "ALLOCATION_HANDLERS_UNAVAILABLE",
-                {
-                    "reserved": lot.reserved,
-                    "picked": lot.picked_for_orders,
-                },
+                "PICK_CUSTODY_MISMATCH",
+                {"bins": picked_bins},
                 lot=lot,
             )
         if lot.sellable_on_hand:

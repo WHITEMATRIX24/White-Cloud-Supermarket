@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -26,6 +26,20 @@ from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import append_history
 from app.modules.orders.lifecycle import lock_order
 from app.modules.orders.models import Order
+
+
+async def picked_totals(db: AsyncSession, store_id: UUID) -> dict[tuple[UUID, UUID], int]:
+    quantity = func.sum(PickScan.quantity - PickScan.unpicked - PickScan.dispatched)
+    rows = await db.execute(
+        select(ReservationAllocation.lot_id, ReservationAllocation.bin_id, quantity)
+        .select_from(PickScan)
+        .join(PickTask, PickTask.id == PickScan.task_id)
+        .join(ReservationAllocation, ReservationAllocation.id == PickScan.allocation_id)
+        .where(PickTask.store_id == store_id)
+        .group_by(ReservationAllocation.lot_id, ReservationAllocation.bin_id)
+        .having(quantity > 0)
+    )
+    return {(lot_id, bin_id): int(total) for lot_id, bin_id, total in rows}
 
 
 class TaskView(BaseModel):
