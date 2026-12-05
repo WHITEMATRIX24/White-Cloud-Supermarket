@@ -12,8 +12,6 @@ This file provides essential information for AI coding agents working on this pr
 - **Language**: TypeScript 7
 - **Styling**: Tailwind CSS v4
 - **UI Components**: shadcn/ui (base-nova style, Base UI primitives)
-- **Authentication**: Clerk (with Organizations/Billing support)
-- **Error Tracking**: Sentry
 - **Charts**: Recharts
 - **Containerization**: Docker (Node.js & Bun Dockerfiles)
 - **Package Manager**: Bun (preferred) or npm
@@ -51,13 +49,6 @@ The project follows a feature-based folder structure designed for scalability in
 - `useMutation` for writes; the component invalidates in `onSettled`
 - Query client in `src/lib/query-client.ts` (mirrors TanStack's official Next.js example)
 
-### Authentication & Authorization
-
-- Clerk for authentication and user management
-- Clerk Organizations for multi-tenant workspaces
-- Clerk Billing for subscription management (B2B)
-- Client-side RBAC for navigation visibility
-
 ### Data & APIs
 
 - TanStack Table for data tables
@@ -82,18 +73,11 @@ The project follows a feature-based folder structure designed for scalability in
 ```
 /src
 ├── app/                    # Next.js App Router
-│   ├── auth/              # Authentication routes (sign-in, sign-up)
 │   ├── dashboard/         # Dashboard routes
 │   │   ├── overview/      # Parallel routes (@area_stats, @bar_stats, etc.)
 │   │   ├── product/       # Product management pages
 │   │   ├── kanban/        # Kanban board page
-│   │   ├── chat/          # Messaging page
-│   │   ├── ai-chat/       # AI chat streaming demo
 │   │   ├── notifications/ # Notifications page
-│   │   ├── workspaces/    # Organization management
-│   │   ├── billing/       # Subscription billing
-│   │   ├── exclusive/     # Pro plan feature example
-│   │   └── profile/       # User profile
 │   ├── api/               # API routes (if any)
 │   ├── layout.tsx         # Root layout with providers
 │   ├── page.tsx           # Landing page
@@ -110,7 +94,6 @@ The project follows a feature-based folder structure designed for scalability in
 │   └── ...
 │
 ├── features/              # Feature-based modules
-│   ├── auth/              # Authentication components
 │   ├── overview/          # Dashboard analytics
 │   ├── products/          # Product management (React Query + nuqs)
 │   │   ├── api/
@@ -126,10 +109,7 @@ The project follows a feature-based folder structure designed for scalability in
 │   │   └── components/    # Listing, table components
 │   ├── react-query-demo/  # React Query showcase (Pokemon API)
 │   ├── kanban/            # Kanban board with dnd-kit
-│   ├── chat/              # Messaging UI (conversations, bubbles, composer)
-│   ├── ai-chat/           # Scripted useChat streaming demo
 │   ├── notifications/     # Notification center & store
-│   └── profile/           # Profile management
 │
 ├── config/                # Configuration files
 │   ├── nav-config.ts      # Navigation with RBAC
@@ -154,8 +134,6 @@ The project follows a feature-based folder structure designed for scalability in
     └── themes/            # Individual theme files
 
 /docs                      # Documentation
-│   ├── clerk_setup.md     # Clerk configuration guide
-│   ├── nav-rbac.md        # Navigation RBAC documentation
 │   └── themes.md          # Theme customization guide
 
 /scripts                   # Dev tooling
@@ -214,33 +192,6 @@ For an intentional exception, disable the rule next to the code and give a reaso
 ## Environment Configuration
 
 Copy `env.example.txt` to `.env.local` and configure:
-
-### Required for Authentication (Clerk)
-
-```env
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
-CLERK_SECRET_KEY=sk_...
-
-# Redirect URLs
-NEXT_PUBLIC_CLERK_SIGN_IN_URL="/auth/sign-in"
-NEXT_PUBLIC_CLERK_SIGN_UP_URL="/auth/sign-up"
-NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL="/dashboard/overview"
-NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL="/dashboard/overview"
-```
-
-### Optional for Error Tracking (Sentry)
-
-```env
-NEXT_PUBLIC_SENTRY_DSN=https://...@....ingest.sentry.io/...
-NEXT_PUBLIC_SENTRY_ORG=your-org
-NEXT_PUBLIC_SENTRY_PROJECT=your-project
-SENTRY_AUTH_TOKEN=sntrys_...
-NEXT_PUBLIC_SENTRY_DISABLED="false"  # Set to "true" to disable in dev
-```
-
-**Note**: Clerk supports "keyless mode" — run `npx clerk@latest init` to provision a development instance in seconds (no account needed; keys are written to `.env.local`).
-
----
 
 ## Code Style Guidelines
 
@@ -347,71 +298,6 @@ export const navGroups: NavGroup[] = [
 - `role: string` - Requires specific role
 - `plan: string` - Requires specific subscription plan
 - `feature: string` - Requires specific feature
-
-### Client-Side Filtering
-
-The `useFilteredNavItems()` hook in `src/hooks/use-nav.ts` filters navigation client-side using Clerk's `useOrganization()` and `useUser()` hooks. This is for UX only - actual security checks must happen server-side.
-
----
-
-## Authentication Patterns
-
-### Protected Routes
-
-Route protection is resource-based (Clerk's recommended pattern): `src/proxy.ts` runs a bare `clerkMiddleware()` to attach the auth context, and every dashboard `layout`/`page` and API route handler performs its own check.
-
-```tsx
-import { auth } from '@clerk/nextjs/server';
-
-export default async function Page() {
-  await auth.protect(); // redirects signed-out users to sign-in
-  // ...
-}
-```
-
-API route handlers return 401 instead of redirecting:
-
-```tsx
-const { userId } = await auth();
-if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-```
-
-Pages that require an organization:
-
-```tsx
-import { auth } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
-
-export default async function Page() {
-  await auth.protect();
-  const { orgId } = await auth();
-  if (!orgId) redirect('/dashboard/workspaces');
-  // ...
-}
-```
-
-### Plan/Feature Protection
-
-Use Clerk's `<Show>` component for client-side:
-
-```tsx
-import { Show } from '@clerk/nextjs';
-
-<Show when={{ plan: 'pro' }} fallback={<UpgradePrompt />}>
-  <PremiumContent />
-</Show>;
-```
-
-Use `has()` function for server-side checks:
-
-```tsx
-import { auth } from '@clerk/nextjs/server';
-
-const { has } = await auth();
-const hasFeature = has({ feature: 'premium_access' });
-```
-
----
 
 ## Data Fetching Patterns
 
@@ -591,23 +477,8 @@ Tables use TanStack Table v9 (DiceUI data table) with React Query:
 
 ## Error Handling & Monitoring
 
-### Sentry Integration
-
-Sentry is configured for both client and server:
-
-- Client config: `src/instrumentation-client.ts`
-- Server config: `src/instrumentation.ts`
-- Global error: `src/app/global-error.tsx`
-
-To disable Sentry in development:
-
-```env
-NEXT_PUBLIC_SENTRY_DISABLED="true"
-```
-
 ### Error Boundaries
 
-- `global-error.tsx` - Catches all errors, reports to Sentry
 - Parallel route `error.tsx` files for specific sections
 
 ---
@@ -645,10 +516,7 @@ Canonical guide: [docs/deployment.md](./docs/deployment.md) (Vercel, production 
 
 Ensure these are set in your deployment platform:
 
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
-- `CLERK_SECRET_KEY`
 - All `NEXT_PUBLIC_*` variables for client-side access
-- `SENTRY_*` variables if using error tracking
 
 ### Docker
 
@@ -662,8 +530,6 @@ Both use `output: 'standalone'` in `next.config.ts`. Pass `NEXT_PUBLIC_*` vars a
 ### Build Considerations
 
 - Output: `standalone` (optimized for Docker/self-hosting)
-- Images: Configured for `api.slingacademy.com`, `img.clerk.com`, `clerk.com`
-- Sentry source maps uploaded automatically in CI
 
 ---
 
@@ -676,13 +542,9 @@ A single `scripts/cleanup.js` file handles removal of optional features:
 node scripts/cleanup.js --interactive
 
 # Remove specific features
-node scripts/cleanup.js clerk           # Remove auth/org/billing
 node scripts/cleanup.js kanban          # Remove kanban board
-node scripts/cleanup.js chat            # Remove messaging UI
-node scripts/cleanup.js ai-chat         # Remove AI chat demo
 node scripts/cleanup.js notifications   # Remove notification center
 node scripts/cleanup.js themes          # Keep one theme, remove rest
-node scripts/cleanup.js sentry          # Remove error tracking
 
 # Remove multiple at once
 node scripts/cleanup.js kanban chat notifications
@@ -806,31 +668,21 @@ See "Theming System" section above or `docs/themes.md`.
 - Ensure using Tailwind CSS v4 syntax (`@import 'tailwindcss'`)
 - Check `postcss.config.js` uses `@tailwindcss/postcss`
 
-**Clerk keyless mode popup**
-
-- Run `npx clerk@latest init` to provision a dev instance in seconds (no account needed)
-- It writes keys to `.env.local`; later you can claim application or set env variables
 
 **Theme not applying**
 
 - Check theme name matches in CSS `[data-theme]` and `theme.config.ts`
 - Verify theme CSS is imported in `theme.css`
 
-**Navigation items not showing**
-
-- Check `access` property in nav config
-- Verify user has required org/permission/role
 
 ---
 
 ## External Documentation
 
 - [Next.js App Router](https://nextjs.org/docs/app)
-- [Clerk Next.js SDK](https://clerk.com/docs/references/nextjs)
 - [shadcn/ui](https://ui.shadcn.com/docs)
 - [Tailwind CSS v4](https://tailwindcss.com/docs)
 - [TanStack Table](https://tanstack.com/table/latest)
-- [Sentry Next.js](https://docs.sentry.io/platforms/javascript/guides/nextjs/)
 
 ---
 
