@@ -1,0 +1,75 @@
+{
+  "@@locale": "en",
+  "appTitle": "Flutter Template",
+  "@appTitle": {
+    "description": "The application title"
+  },
+  "homeTitle": "Home",
+  "homeWelcome": "Welcome to your Flutter Template",
+  "homeSubtitle": "A production-ready starting point.",
+  "homeCounterSubtitle": "A simple synchronous state example.",
+  "homeComponentsSubtitle": "Browse the shared widget kit.",
+  "counterTitle": "Counter",
+  "counterValue": "You have pushed the button {count, plural, =0{no times} =1{once} other{{count} times}}",
+  "@counterValue": {
+    "description": "Counter value with pluralization",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postsTitle": "Posts",
+  "postDetailTitle": "Post detail",
+  "postAuthor": "Author #{userId}",
+  "@postAuthor": {
+    "description": "Author label on the post detail screen",
+    "placeholders": {
+      "userId": {
+        "type": "int"
+      }
+    }
+  },
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "comingSoon": "Coming soon.",
+  "emptyPosts": "No posts to show yet.",
+  "routeNotFound": "Page not found: {location}",
+  "@routeNotFound": {
+    "description": "Shown when a route cannot be resolved",
+    "placeholders": {
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "tabHome": "Home",
+  "tabPosts": "Posts",
+  "tabProfile": "Profile",
+  "loginTitle": "Welcome back",
+  "loginSubtitle": "Sign in to continue.",
+  "emailLabel": "Email",
+  "emailInvalid": "Enter a valid email address.",
+  "passwordLabel": "Password",
+  "passwordTooShort": "Password is too short.",
+  "loginButton": "Sign in",
+  "logout": "Log out",
+  "logoutConfirmTitle": "Log out?",
+  "logoutConfirmMessage": "You will need to sign in again.",
+  "guestName": "Demo User",
+  "guestEmail": "demo@example.com",
+  "profileAccountSection": "Account",
+  "profileNotifications": "Notifications",
+  "profileAbout": "About",
+  "componentsTitle": "Components",
+  "componentsButtons": "Buttons",
+  "componentsInputs": "Inputs",
+  "componentsFeedback": "Feedback",
+  "componentsData": "Data display",
+  "componentsCardExample": "Cards group related content.",
+  "errorNetwork": "No internet connection. Please try again.",
+  "errorServer": "Something went wrong on our end. Please try again later.",
+  "errorData": "We received unexpected data. Please try again.",
+  "errorCache": "Could not read local data.",
+  "errorUnknown": "An unexpected error occurred."
+}
