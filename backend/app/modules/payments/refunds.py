@@ -8,6 +8,7 @@ from sqlalchemy.orm import aliased
 
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
+from app.modules.orders.adjustments import cancellation_value
 from app.modules.orders.lifecycle import _exception
 from app.modules.orders.models import Order, OrderItem
 from app.modules.payments.models import (
@@ -125,7 +126,7 @@ async def _validate_refund_items(
         item = order_items[item_id]
         limit = item.gross_paise
         if reason == "SHORTAGE":
-            limit = limit * item.cancelled_quantity // item.quantity
+            limit = cancellation_value(order, item, item.cancelled_quantity)
         if value <= 0 or totals.get(item_id, 0) + value > limit:
             raise CommandProblem(409, "REFUND_ITEM_AMOUNT_EXCEEDS_ELIGIBLE")
 

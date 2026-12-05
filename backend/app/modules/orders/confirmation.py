@@ -12,6 +12,7 @@ from app.modules.delivery_capacity.allocations import (
     live_capacity,
     locked_window,
 )
+from app.modules.fulfilment.picking import enqueue_pick_task
 from app.modules.identity.addresses import owned_address
 from app.modules.inventory.reservation_models import Reservation
 from app.modules.inventory.reservations import (
@@ -74,6 +75,7 @@ async def confirm_capture(
     order.revision += 1
     reason = "PAY_AT_DOOR_AUTHORIZED" if collection_by else "PAYMENT_CAPTURED"
     append_history(db, order, previous, reason, key, collection_by)
+    await enqueue_pick_task(db, order, expected)
     await db.flush()
     return "CONFIRMED"
 

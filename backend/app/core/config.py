@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     assisted_session_minutes: int = Field(default=20, ge=5, le=60)
     assisted_max_order_paise: int = Field(default=1_000_000, gt=0)
     assisted_pay_at_door_store_ids: list[UUID] = Field(default_factory=list)
+    delivery_otp_secret: SecretStr | None = None
+    delivery_max_attempts: int = Field(default=2, ge=1, le=5)
     checkout_quote_minutes: int = Field(default=5, ge=1, le=15)
     checkout_hold_minutes: int = Field(default=10, ge=1, le=30)
     checkout_late_payment_grace_minutes: int = Field(default=5, ge=0, le=15)

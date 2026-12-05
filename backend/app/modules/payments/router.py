@@ -13,6 +13,7 @@ from app.modules.assisted_orders.models import DoorCollection
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.identity.address_router import Customer, private_address_response
 from app.modules.identity.authorization import PermissionCode, has_permission
+from app.modules.orders.adjustments import adjusted_payable
 from app.modules.orders.checkout import require_checkout_enabled
 from app.modules.orders.lifecycle import owner_order
 from app.modules.orders.models import Order
@@ -84,6 +85,7 @@ class AttemptState(BaseModel):
 class PaymentView(BaseModel):
     order_id: UUID
     payable_paise: int
+    current_payable_paise: int
     status: Literal[
         "PENDING",
         "FAILED",
@@ -216,6 +218,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
     return PaymentView(
         order_id=order.id,
         payable_paise=order.payable_paise,
+        current_payable_paise=await adjusted_payable(db, order),
         status=state,
         captures=related,
         attempts=attempts,

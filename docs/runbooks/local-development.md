@@ -33,9 +33,11 @@ Revision `0011_delivery_foundation` installs the PostgreSQL `btree_gist` extensi
 
 ## Commerce integration
 
-Apply migrations through `0015_payment_accounting` before restarting API, worker and Beat. Keep one Beat scheduler. Checkout starts disabled. Set `COMMERCE_CHECKOUT_ENABLED=true` for an explicitly enabled local or test exercise. Staff and customer identities, addresses, approved and priced stock, delivery configuration, and reviewed tax profiles are required to exercise the complete flow.
+Apply migrations through `0020_fulfilment_resolution` before restarting API, worker and Beat. Keep one Beat scheduler. Checkout starts disabled. Set `COMMERCE_CHECKOUT_ENABLED=true` for an explicitly enabled local or test exercise. Staff and customer identities, addresses, approved and priced stock, delivery configuration, and reviewed tax profiles are required to exercise the complete flow.
 
 To exercise signed payment processing, use `CHECKOUT_PAYMENT_PROVIDER=local` and an ignored local `CHECKOUT_PAYMENT_WEBHOOK_SECRET` of at least 32 characters. The local adapter supplies a deterministic hosted URL and simulates provider observations. Call-desk ordering also requires `ASSISTED_CHECKOUT_ENABLED=true`. Set `ASSISTED_PAY_AT_DOOR_STORE_IDS` to the JSON list of approved test store IDs to exercise collection due.
+
+The delivery integration suite uses separate Picker/Packer, Rider, and Manager actors. Delivery OTP verification uses an ignored local `DELIVERY_OTP_SECRET` and an injected test sender. The default delivery policy permits two attempts per delivery task.
 
 The isolated suite covers checkout races, quote revalidation, rollbacks, hold expiry, quarantine and closure handling. Run the commerce subset in the dedicated services with the command below. The suite configures the checkout gate inside its test process.
 

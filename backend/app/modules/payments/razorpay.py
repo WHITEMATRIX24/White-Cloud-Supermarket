@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from json import loads
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -10,6 +10,8 @@ from app.core.problems import CommandProblem
 from app.modules.payments.providers import (
     AttemptNotice,
     CaptureNotice,
+    DynamicUpiCapture,
+    DynamicUpiQr,
     HostedLink,
     ProviderNotice,
     RefundObservation,
@@ -168,6 +170,63 @@ class RazorpayTestProvider:
 
     async def lookup_refund(self, payment_id: str, refund_id: str) -> RefundObservation:
         return _refund(await self._request("GET", f"/v1/payments/{payment_id}/refunds/{refund_id}"))
+
+    async def create_fixed_qr(
+        self, collection_reference: UUID, amount_paise: int, expires_at: datetime
+    ) -> DynamicUpiQr:
+        expected_expiry = int(expires_at.timestamp())
+        row = await self._request(
+            "POST",
+            "/v1/payments/qr_codes",
+            json={
+                "type": "upi_qr",
+                "usage": "single_use",
+                "fixed_amount": True,
+                "payment_amount": amount_paise,
+                "close_by": expected_expiry,
+                "notes": {"collection_reference": collection_reference.hex},
+            },
+        )
+        try:
+            remote_id = _remote_id.validate_python(row["id"])
+            image = urlsplit(row["image_url"])
+            valid = (
+                row["payment_amount"] == amount_paise
+                and row["fixed_amount"] is True
+                and row["usage"] == "single_use"
+                and row["close_by"] == expected_expiry
+                and remote_id.startswith("qr_")
+                and image.scheme == "https"
+                and image.netloc in {"cdn.razorpay.com", "rzp.io", "rzp.in"}
+                and len(row["image_url"]) <= 512
+            )
+        except (KeyError, TypeError, ValueError):
+            valid = False
+        if not valid:
+            raise CommandProblem(502, "INVALID_UPI_PROVIDER_RESPONSE")
+        return DynamicUpiQr(
+            remote_id, row["image_url"], datetime.fromtimestamp(expected_expiry, UTC)
+        )
+
+    async def lookup_qr_capture(self, qr_id: str) -> DynamicUpiCapture | None:
+        collection = await self._request("GET", f"/v1/payments/qr_codes/{qr_id}/payments")
+        try:
+            successful = [item for item in collection["items"] if item["status"] == "captured"]
+            if len(successful) > 1:
+                raise CommandProblem(409, "DELIVERY_UPI_RECONCILIATION_REQUIRED")
+            if not successful:
+                return None
+            item = successful[0]
+            if item["captured"] is not True or item["method"] != "upi":
+                raise CommandProblem(409, "DELIVERY_UPI_RECONCILIATION_REQUIRED")
+            return DynamicUpiCapture(
+                qr_id=qr_id,
+                payment_id=item["id"],
+                amount_paise=item["amount"],
+                currency=item["currency"],
+            )
+        except (KeyError, TypeError, ValidationError):
+            raise CommandProblem(502, "INVALID_UPI_PROVIDER_RESPONSE") from None
 
 
 def _refund(result: dict) -> RefundObservation:

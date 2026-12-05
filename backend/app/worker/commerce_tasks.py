@@ -8,6 +8,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.modules.assisted_orders.maintenance import maintain_assisted_due
+from app.modules.fulfilment.safety import maintain_fulfilment_safety
 from app.modules.orders.lifecycle import maintain_order, orders_for_maintenance
 from app.worker.celery_app import celery_app
 
@@ -34,6 +35,7 @@ async def sweep_orders(
                     db, order_id, store_id, at or datetime.now(UTC), uuid5(key, str(order_id))
                 )
         await maintain_assisted_due(session_factory, at or datetime.now(UTC), key)
+        await maintain_fulfilment_safety(session_factory, at or datetime.now(UTC), key)
         return changes
     finally:
         if engine is not None:

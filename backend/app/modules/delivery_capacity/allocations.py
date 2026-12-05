@@ -124,6 +124,49 @@ async def commit_capacity(
     await db.flush()
 
 
+async def release_committed_capacity(
+    db: AsyncSession,
+    allocation: CapacityAllocation,
+    row: CapacityWindow,
+    at: datetime,
+    key: UUID,
+    actor: UUID,
+) -> None:
+    if allocation.state != "COMMITTED":
+        raise CommandProblem(409, "CAPACITY_RECONCILIATION_REQUIRED")
+    if row.status != "OPEN" or row.ends_at <= at:
+        return
+    if row.committed_orders < allocation.orders or row.committed_item_units < allocation.item_units:
+        raise CommandProblem(409, "CAPACITY_RECONCILIATION_REQUIRED")
+    row.committed_orders -= allocation.orders
+    row.committed_item_units -= allocation.item_units
+    row.revision += 1
+    allocation.state = "RELEASED"
+    allocation.released_at = at
+    _event(db, allocation, "release", key, actor)
+    await db.flush()
+
+
+async def consume_capacity(
+    db: AsyncSession, allocation: CapacityAllocation, row: CapacityWindow, key: UUID, actor: UUID
+) -> None:
+    if (
+        allocation.state != "COMMITTED"
+        or row.status != "OPEN"
+        or row.committed_orders < allocation.orders
+        or row.committed_item_units < allocation.item_units
+    ):
+        raise CommandProblem(409, "CAPACITY_RECONCILIATION_REQUIRED")
+    row.committed_orders -= allocation.orders
+    row.committed_item_units -= allocation.item_units
+    row.consumed_orders += allocation.orders
+    row.consumed_item_units += allocation.item_units
+    row.revision += 1
+    allocation.state = "CONSUMED"
+    _event(db, allocation, "consume", key, actor)
+    await db.flush()
+
+
 def _event(db: AsyncSession, row: CapacityAllocation, action: str, key: UUID, actor: UUID | None):
     record_event(
         db,

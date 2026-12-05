@@ -11,12 +11,13 @@ from app.core.problems import CommandProblem
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.delivery_capacity.allocations import assigned_window
 from app.modules.delivery_capacity.models import CapacityAllocation
+from app.modules.fulfilment.cancellation import customer_cancel
 from app.modules.identity.address_router import Customer, private_address_response
 from app.modules.identity.addresses import AddressView
 from app.modules.identity.authorization import PermissionCode, has_permission
 from app.modules.orders import carts, quotes
 from app.modules.orders.checkout import OrderRef, PlaceOrder, place_order, require_checkout_enabled
-from app.modules.orders.lifecycle import cancel_order, order_items, owner_order
+from app.modules.orders.lifecycle import order_items, owner_order
 from app.modules.orders.models import Order, OrderException, OrderHistory, OrderState
 from app.modules.taxation import commerce as taxation
 
@@ -345,7 +346,7 @@ async def cancel(
         f"commerce:order:{order_id}:cancel",
         body,
         OrderRef,
-        lambda: cancel_order(db, actor.user_id, order_id, body, key),
+        lambda: customer_cancel(db, actor.user_id, order_id, body, key),
     )
 
 

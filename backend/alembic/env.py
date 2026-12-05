@@ -13,8 +13,12 @@ from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.authenticity import models as authenticity_models  # noqa: F401
 from app.modules.catalogue import models as catalogue_models  # noqa: F401
 from app.modules.catalogue import publication_models  # noqa: F401
+from app.modules.delivery import models as delivery_models  # noqa: F401
+from app.modules.delivery import proof_models as delivery_proof_models  # noqa: F401
+from app.modules.delivery import returns_models as delivery_returns_models  # noqa: F401
 from app.modules.delivery_capacity import models as delivery_capacity_models  # noqa: F401
 from app.modules.delivery_pricing import models as delivery_pricing_models  # noqa: F401
+from app.modules.fulfilment import models as fulfilment_models  # noqa: F401
 from app.modules.identity import (
     address_models,  # noqa: F401
     customer_models,  # noqa: F401
