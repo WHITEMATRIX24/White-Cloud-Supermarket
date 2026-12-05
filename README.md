@@ -67,6 +67,14 @@ Readiness: <http://localhost:8000/health/ready>
 
 ### 4. Run backend checks
 
+From the repository root, run the PostgreSQL and Redis integration suite against the dedicated test services:
+
+```bash
+docker compose -f docker-compose.test.yml run --rm test
+```
+
+For local Python checks:
+
 ```bash
 cd backend
 python -m venv .venv

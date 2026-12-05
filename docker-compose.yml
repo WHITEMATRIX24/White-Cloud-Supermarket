@@ -65,6 +65,20 @@ services:
         condition: service_healthy
     command: celery -A app.worker.celery_app.celery_app worker --loglevel=INFO --concurrency=2
 
+  beat:
+    build:
+      context: ./backend
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      worker:
+        condition: service_started
+    command: celery -A app.worker.celery_app.celery_app beat --loglevel=INFO --schedule=/tmp/inventory-beat
+    deploy:
+      replicas: 1
+
 volumes:
   postgres_data:
   minio_data:

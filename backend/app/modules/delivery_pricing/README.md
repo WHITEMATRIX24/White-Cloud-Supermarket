@@ -1,3 +1,5 @@
 # delivery pricing
 
-Reserved domain boundary for the White Cloud modular monolith. Define this module's owned entities, service interface, API routes, permissions, events and tests before implementation. Do not access another module's tables or repositories directly.
+Delivery Pricing owns immutable store/service-area fee versions and resolves the applicable fixed fee in INR paise. It uses the Taxation service to validate and resolve the configured tax profile. Super Admin configures rules and store-scoped Managers can read them. Future checkout will snapshot the fee rule and tax inputs.
+
+See the [delivery foundation contract](../../../../docs/database/delivery-foundation-implementation.md).

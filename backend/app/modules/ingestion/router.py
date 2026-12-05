@@ -1,0 +1,588 @@
+from asyncio import timeout
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.core.problems import CommandProblem
+from app.modules.catalogue.barcodes import BarcodeScheme
+from app.modules.catalogue.commands import authorize, claim
+from app.modules.catalogue.router import (
+    READ_ERRORS,
+    WRITE_ERRORS,
+    Actor,
+    Db,
+    RequestId,
+    WorkflowRoute,
+    _save,
+)
+from app.modules.catalogue.versions import Text
+from app.modules.identity.authorization import PermissionCode
+from app.modules.identity.login_limits import allow_attempts, login_redis
+from app.modules.ingestion.drafts import (
+    DraftSeed,
+    DraftUpdate,
+    add_extraction,
+    attach,
+    audit_draft,
+    authorized_draft_evidence,
+    bump,
+    capture,
+    compare,
+    confirm,
+    create_draft,
+    draft_for_store,
+    draft_results,
+    require_capture,
+    submit,
+    trust,
+)
+from app.modules.ingestion.evidence import download
+from app.modules.ingestion.fields import CandidateFields, FieldName
+from app.modules.ingestion.lookup import barcode_identity, lookup_barcode
+from app.modules.ingestion.models import BarcodeLookup, Draft, DraftEvidence, ExtractionRun
+from app.modules.ingestion.providers import (
+    BarcodeProvider,
+    LabelExtractor,
+    LookupResult,
+    ProviderError,
+    get_barcode_providers,
+    get_label_extractor,
+)
+
+router = APIRouter(
+    route_class=WorkflowRoute,
+    tags=["product ingestion"],
+    responses={
+        422: {"model": READ_ERRORS[404]["model"], "description": "Invalid ingestion request"}
+    },
+)
+PREFIX = "/staff/ingestion"
+THROTTLE_ERRORS = {
+    429: {"model": READ_ERRORS[404]["model"], "description": "Ingestion rate limit exceeded"},
+    503: {"model": READ_ERRORS[404]["model"], "description": "A required service is unavailable"},
+}
+Providers = Annotated[list[BarcodeProvider], Depends(get_barcode_providers)]
+Extractor = Annotated[LabelExtractor | None, Depends(get_label_extractor)]
+
+
+class VersionedAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=1, strict=True)
+
+
+class LookupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    store_id: UUID
+    scheme: BarcodeScheme
+    barcode: str = Field(min_length=1, max_length=64)
+    supplier_id: UUID | None = None
+
+
+class LookupResponse(BaseModel):
+    lookup_id: UUID
+    normalized_barcode: str
+    tier: int
+    reasons: list[str]
+    results: list[LookupResult]
+
+
+class DraftView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    store_id: UUID
+    created_by: UUID
+    client_draft_id: UUID
+    scheme: BarcodeScheme
+    normalized_barcode: str
+    lookup_id: UUID | None
+    candidate_sku_id: UUID | None
+    candidate_version_id: UUID | None
+    supplier_id: UUID | None
+    purchase_ref: str | None
+    state: Literal["CAPTURE", "REVIEW", "CORRECTION", "SUBMITTED", "ABANDONED"]
+    revision: int
+    trust_tier: int
+    trust_reasons: list[str]
+    submitted_sku_id: UUID | None
+    submitted_version_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+    submitted_at: datetime | None
+
+
+class ConfirmationView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    actor_id: UUID
+    evidence_id: UUID
+    reason: str
+    confirmed_at: datetime
+
+
+class ObservationView(BaseModel):
+    id: UUID
+    field: FieldName
+    value: JsonValue
+    source: str
+    provider: str | None
+    provider_reference: str | None
+    extraction_id: UUID | None
+    evidence_id: UUID | None
+    confidence: int | None
+    actor_id: UUID | None
+    observed_at: datetime
+    confirmed: bool
+    confirmation: ConfirmationView | None
+    conflicting: bool
+
+
+class DraftDetails(BaseModel):
+    draft: DraftView
+    results: list[LookupResult]
+    evidence_ids: list[UUID]
+    observations: list[ObservationView]
+    conflicts: list[FieldName]
+
+
+class EvidenceAction(VersionedAction):
+    evidence_id: UUID
+
+
+class ConfirmAction(EvidenceAction):
+    observation_id: UUID
+    reason: Text
+
+
+class StateAction(VersionedAction):
+    reason: Text
+
+
+class ExtractionView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    draft_id: UUID
+    evidence_id: UUID
+    provider: str | None
+    status: Literal["SUCCEEDED", "DISABLED", "TIMEOUT", "FAILED"]
+    completed_at: datetime
+
+
+class ExtractionResult(ExtractionView):
+    draft_revision: int
+
+
+class SubmissionResult(BaseModel):
+    draft: DraftView
+    created_version: bool
+
+
+class OfflineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["CREATE"]
+    draft: DraftSeed
+
+
+class OfflineCapture(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["CAPTURE"]
+    draft_id: UUID
+    store_id: UUID
+    update: DraftUpdate
+
+
+class DraftQueue(BaseModel):
+    items: list[DraftView]
+    next_after: UUID | None
+
+
+async def _throttle(actor: Actor, store_id: UUID, scope: str, maximum: int) -> None:
+    try:
+        allowed = await allow_attempts(
+            login_redis,
+            f"ingestion-{scope}",
+            (("actor-store", f"{actor.user_id}:{store_id}", maximum),),
+            60,
+        )
+    except RedisError as error:
+        raise CommandProblem(503, "INGESTION_THROTTLE_UNAVAILABLE") from error
+    if not allowed:
+        raise CommandProblem(429, "INGESTION_RATE_LIMITED")
+
+
+async def _draft_command(
+    db: Db,
+    actor: Actor,
+    store_id: UUID,
+    draft_id: UUID,
+    operation: str,
+    body: BaseModel,
+    key: UUID,
+    permission: PermissionCode,
+):
+    await authorize(db, actor, store_id, permission)
+    return await claim(
+        db,
+        actor.user_id,
+        key,
+        f"ingestion:{draft_id}:{operation}",
+        {"store_id": str(store_id), **body.model_dump(mode="json", exclude_unset=True)},
+    )
+
+
+@router.post(PREFIX + "/barcode-lookups", responses=WRITE_ERRORS | THROTTLE_ERRORS)
+async def scan(
+    body: LookupRequest, key: RequestId, actor: Actor, db: Db, providers: Providers
+) -> LookupResponse:
+    await authorize(db, actor, body.store_id, PermissionCode.INGESTION_EDIT)
+    code = barcode_identity(body.scheme, body.barcode)
+    command = await claim(
+        db,
+        actor.user_id,
+        key,
+        "ingestion:barcode",
+        body.model_dump(mode="json") | {"barcode": code},
+    )
+    if command.result is not None:
+        return LookupResponse.model_validate(command.result)
+    await _throttle(actor, body.store_id, "lookup", 60)
+    results = await lookup_barcode(
+        db, body.store_id, body.scheme, code, body.supplier_id, providers
+    )
+    record = BarcodeLookup(
+        store_id=body.store_id,
+        actor_id=actor.user_id,
+        scheme=body.scheme,
+        normalized_barcode=code,
+        results=[item.model_dump(mode="json") for item in results],
+        request_id=key,
+    )
+    db.add(record)
+    await db.flush()
+    from app.modules.audit.service import record_event
+
+    record_event(
+        db,
+        action="ingestion.barcode.lookup",
+        outcome="SUCCESS",
+        target_type="barcode_lookup",
+        target_id=record.id,
+        actor_user_id=actor.user_id,
+        store_id=body.store_id,
+        request_id=key,
+        facts={"providers": str(len(results))},
+    )
+    competing = {}
+    for result in results:
+        for value in result.fields:
+            competing.setdefault(value.field, []).append(value.value)
+    tier, reasons = trust(
+        results,
+        {},
+        any(any(value != values[0] for value in values[1:]) for values in competing.values()),
+    )
+    return await _save(
+        db,
+        command,
+        LookupResponse(
+            lookup_id=record.id,
+            normalized_barcode=code,
+            results=results,
+            tier=tier,
+            reasons=reasons,
+        ),
+    )
+
+
+@router.post(PREFIX + "/drafts", responses=WRITE_ERRORS)
+async def create(body: DraftSeed, key: RequestId, actor: Actor, db: Db) -> DraftView:
+    await authorize(db, actor, body.store_id, PermissionCode.INGESTION_EDIT)
+    canonical = barcode_identity(body.scheme, body.barcode)
+    command = await claim(
+        db,
+        actor.user_id,
+        key,
+        "ingestion:draft-create",
+        body.model_dump(mode="json") | {"barcode": canonical},
+    )
+    if command.result is not None:
+        return DraftView.model_validate(command.result)
+    draft = await create_draft(db, body, actor.user_id, key)
+    return await _save(db, command, DraftView.model_validate(draft))
+
+
+@router.get(PREFIX + "/drafts/{draft_id}", responses=READ_ERRORS)
+async def get_draft(draft_id: UUID, store_id: UUID, actor: Actor, db: Db) -> DraftView:
+    await authorize(db, actor, store_id, PermissionCode.INGESTION_EDIT)
+    return DraftView.model_validate(await draft_for_store(db, store_id, draft_id))
+
+
+@router.get(PREFIX + "/drafts/{draft_id}/comparison", responses=READ_ERRORS)
+async def get_comparison(draft_id: UUID, store_id: UUID, actor: Actor, db: Db) -> DraftDetails:
+    await authorize(db, actor, store_id, PermissionCode.INGESTION_EDIT)
+    draft = await draft_for_store(db, store_id, draft_id)
+    comparison = await compare(db, draft_id)
+    selected = {
+        item.id: ConfirmationView.model_validate(confirmed)
+        for item, confirmed in comparison.selections.values()
+    }
+    evidence_ids = list(
+        await db.scalars(
+            select(DraftEvidence.evidence_id)
+            .where(DraftEvidence.draft_id == draft_id)
+            .order_by(DraftEvidence.evidence_id)
+        )
+    )
+    return DraftDetails(
+        draft=DraftView.model_validate(draft),
+        results=await draft_results(db, draft),
+        evidence_ids=evidence_ids,
+        observations=[
+            ObservationView(
+                id=item.id,
+                field=item.field,
+                value=item.value,
+                source=item.source,
+                provider=item.provider,
+                provider_reference=item.provider_reference,
+                extraction_id=item.extraction_id,
+                evidence_id=item.evidence_id,
+                confidence=item.confidence,
+                actor_id=item.actor_id,
+                observed_at=item.observed_at,
+                confirmed=item.id in selected,
+                confirmation=selected.get(item.id),
+                conflicting=item.field in comparison.conflicts,
+            )
+            for item in comparison.observations
+        ],
+        conflicts=sorted(comparison.conflicts),
+    )
+
+
+@router.patch(PREFIX + "/drafts/{draft_id}", responses=WRITE_ERRORS)
+async def update_draft(
+    draft_id: UUID, store_id: UUID, body: DraftUpdate, key: RequestId, actor: Actor, db: Db
+) -> DraftView:
+    command = await _draft_command(
+        db, actor, store_id, draft_id, "capture", body, key, PermissionCode.INGESTION_EDIT
+    )
+    if command.result is not None:
+        return DraftView.model_validate(command.result)
+    draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
+    await capture(db, draft, body, actor.user_id, key)
+    return await _save(db, command, DraftView.model_validate(draft))
+
+
+@router.post(PREFIX + "/sync", responses=WRITE_ERRORS)
+async def sync(
+    body: Annotated[OfflineCreate | OfflineCapture, Field(discriminator="action")],
+    key: RequestId,
+    actor: Actor,
+    db: Db,
+) -> DraftView:
+    if isinstance(body, OfflineCreate):
+        return await create(body.draft, key, actor, db)
+    return await update_draft(body.draft_id, body.store_id, body.update, key, actor, db)
+
+
+@router.post(PREFIX + "/drafts/{draft_id}/evidence", responses=WRITE_ERRORS)
+async def attach_evidence(
+    draft_id: UUID, store_id: UUID, body: EvidenceAction, key: RequestId, actor: Actor, db: Db
+) -> DraftView:
+    command = await _draft_command(
+        db, actor, store_id, draft_id, "attach", body, key, PermissionCode.INGESTION_EDIT
+    )
+    if command.result is not None:
+        return DraftView.model_validate(command.result)
+    draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
+    await attach(db, draft, actor, body.evidence_id, key)
+    return await _save(db, command, DraftView.model_validate(draft))
+
+
+@router.post(PREFIX + "/drafts/{draft_id}/extractions", responses=WRITE_ERRORS | THROTTLE_ERRORS)
+async def extract(
+    draft_id: UUID,
+    store_id: UUID,
+    body: EvidenceAction,
+    key: RequestId,
+    actor: Actor,
+    db: Db,
+    extractor: Extractor,
+) -> ExtractionResult:
+    command = await _draft_command(
+        db, actor, store_id, draft_id, "extract", body, key, PermissionCode.INGESTION_EDIT
+    )
+    if command.result is not None:
+        return ExtractionResult.model_validate(command.result)
+    await _throttle(actor, store_id, "extract", 12)
+    draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
+    require_capture(draft)
+    evidence = await authorized_draft_evidence(db, draft, actor, body.evidence_id, attached=True)
+    state = "DISABLED"
+    suggestions = []
+    if extractor is not None:
+        content = await download(evidence)
+        try:
+            async with timeout(5):
+                suggestions = CandidateFields(
+                    fields=await extractor.extract(content, evidence.content_type)
+                ).fields
+        except TimeoutError:
+            state = "TIMEOUT"
+        except (ValueError, ProviderError):
+            state = "FAILED"
+        else:
+            state = "SUCCEEDED"
+    bump(draft)
+    run = ExtractionRun(
+        draft_id=draft_id,
+        evidence_id=evidence.id,
+        request_id=key,
+        actor_id=actor.user_id,
+        provider=extractor.name if extractor else None,
+        status=state,
+        completed_at=datetime.now(UTC),
+    )
+    db.add(run)
+    await db.flush()
+    if extractor and suggestions:
+        await add_extraction(db, draft, suggestions, extractor.name, evidence.id, run.id)
+    audit_draft(db, draft, actor.user_id, key, "extract", run_id=str(run.id), status=state)
+    return await _save(
+        db,
+        command,
+        ExtractionResult(
+            **ExtractionView.model_validate(run).model_dump(),
+            draft_revision=draft.revision,
+        ),
+    )
+
+
+@router.get(PREFIX + "/drafts/{draft_id}/extractions/{run_id}", responses=READ_ERRORS)
+async def get_extraction(
+    draft_id: UUID, run_id: UUID, store_id: UUID, actor: Actor, db: Db
+) -> ExtractionView:
+    await authorize(db, actor, store_id, PermissionCode.INGESTION_EDIT)
+    await draft_for_store(db, store_id, draft_id)
+    run = await db.get(ExtractionRun, run_id)
+    if run is None or run.draft_id != draft_id:
+        raise CommandProblem(404, "EXTRACTION_NOT_FOUND")
+    return ExtractionView.model_validate(run)
+
+
+async def _confirm(
+    draft_id: UUID,
+    store_id: UUID,
+    body: ConfirmAction,
+    key: UUID,
+    actor: Actor,
+    db: Db,
+    *,
+    resolve: bool,
+) -> DraftView:
+    operation = "resolve" if resolve else "confirm"
+    command = await _draft_command(
+        db, actor, store_id, draft_id, operation, body, key, PermissionCode.RECEIPT_SUBMIT
+    )
+    if command.result is not None:
+        return DraftView.model_validate(command.result)
+    draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
+    await confirm(
+        db, draft, actor, body.observation_id, body.evidence_id, body.reason, key, resolve=resolve
+    )
+    return await _save(db, command, DraftView.model_validate(draft))
+
+
+@router.post(PREFIX + "/drafts/{draft_id}/confirmations", responses=WRITE_ERRORS)
+async def confirm_field(
+    draft_id: UUID, store_id: UUID, body: ConfirmAction, key: RequestId, actor: Actor, db: Db
+) -> DraftView:
+    return await _confirm(draft_id, store_id, body, key, actor, db, resolve=False)
+
+
+@router.post(PREFIX + "/drafts/{draft_id}/conflicts/resolve", responses=WRITE_ERRORS)
+async def resolve_field(
+    draft_id: UUID, store_id: UUID, body: ConfirmAction, key: RequestId, actor: Actor, db: Db
+) -> DraftView:
+    return await _confirm(draft_id, store_id, body, key, actor, db, resolve=True)
+
+
+@router.post(PREFIX + "/drafts/{draft_id}/workflow/{action}", responses=WRITE_ERRORS)
+async def workflow(
+    draft_id: UUID,
+    store_id: UUID,
+    action: Literal["request-review", "request-correction", "abandon"],
+    body: StateAction,
+    key: RequestId,
+    actor: Actor,
+    db: Db,
+) -> DraftView:
+    permission = (
+        PermissionCode.PRODUCT_APPROVE
+        if action == "request-correction"
+        else PermissionCode.INGESTION_EDIT
+    )
+    command = await _draft_command(db, actor, store_id, draft_id, action, body, key, permission)
+    if command.result is not None:
+        return DraftView.model_validate(command.result)
+    draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
+    allowed, destination = {
+        "request-review": (("CAPTURE", "CORRECTION"), "REVIEW"),
+        "request-correction": (("REVIEW",), "CORRECTION"),
+        "abandon": (("CAPTURE", "REVIEW", "CORRECTION"), "ABANDONED"),
+    }[action]
+    if draft.state not in allowed:
+        raise CommandProblem(409, "DRAFT_STATE_CONFLICT", draft.state)
+    bump(draft)
+    draft.state = destination
+    audit_draft(db, draft, actor.user_id, key, action, reason=body.reason)
+    return await _save(db, command, DraftView.model_validate(draft))
+
+
+@router.post(PREFIX + "/drafts/{draft_id}/submit", responses=WRITE_ERRORS)
+async def submit_draft(
+    draft_id: UUID, store_id: UUID, body: VersionedAction, key: RequestId, actor: Actor, db: Db
+) -> SubmissionResult:
+    command = await _draft_command(
+        db, actor, store_id, draft_id, "submit", body, key, PermissionCode.RECEIPT_SUBMIT
+    )
+    if command.result is not None:
+        return SubmissionResult.model_validate(command.result)
+    draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
+    try:
+        created = await submit(db, draft, actor.user_id, key)
+        return await _save(
+            db,
+            command,
+            SubmissionResult(draft=DraftView.model_validate(draft), created_version=created),
+        )
+    except IntegrityError as error:
+        if getattr(error.orig, "sqlstate", "") == "23505":
+            raise CommandProblem(409, "CATALOGUE_IDENTITY_CONFLICT") from error
+        raise
+
+
+@router.get("/manager/ingestion/drafts", responses=READ_ERRORS)
+async def manager_drafts(
+    store_id: UUID,
+    actor: Actor,
+    db: Db,
+    after: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> DraftQueue:
+    await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
+    query = select(Draft).where(
+        Draft.store_id == store_id, Draft.state.in_(("REVIEW", "CORRECTION", "SUBMITTED"))
+    )
+    if after:
+        query = query.where(Draft.id > after)
+    drafts = (await db.scalars(query.order_by(Draft.id).limit(limit + 1))).all()
+    return DraftQueue(
+        items=[DraftView.model_validate(item) for item in drafts[:limit]],
+        next_after=drafts[limit - 1].id if len(drafts) > limit else None,
+    )
