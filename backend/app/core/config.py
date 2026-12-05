@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     celery_broker_url: str = "redis://localhost:6379/1"
     celery_result_backend: str = "redis://localhost:6379/2"
     cors_origins: str = "http://localhost:3000,http://localhost:3001"
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_bucket: str = "white-cloud-local"
+    s3_access_key: str
+    s3_secret_key: str
+    s3_region: str = "ap-south-1"
 
     @property
     def cors_origin_list(self) -> list[str]:
