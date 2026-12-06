@@ -1,11 +1,11 @@
 {
-    "name": "flutter_template",
-    "short_name": "flutter_template",
+    "name": "White Cloud Supermarket",
+    "short_name": "White Cloud",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A production-ready Flutter boilerplate with Clean Architecture, Riverpod, and best practices.",
+    "background_color": "#3A3987",
+    "theme_color": "#3A3987",
+    "description": "Shop and manage grocery deliveries with White Cloud Supermarket.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -254,6 +254,9 @@ async def test_issued_invoice_and_credit_note_are_stable(
     )
     printable = await shop.request("GET", f"/orders/{order_id}/invoice/print")
     assert printable.status_code == 200 and "&lt;Office&gt;" in printable.text
+    assert 'alt="White Cloud Supermarket"' in printable.text
+    assert 'src="data:image/png;base64,' in printable.text
+    assert printable.headers["cache-control"] == "private, no-store"
     case = good(
         await shop.request(
             "POST",

@@ -1,46 +1,52 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 
-/// Central Material 3 theme definition.
-///
-/// Both light and dark themes are derived from a single [seedColor] so the
-/// palette stays consistent. Tweak [seedColor] to re-brand the whole app.
 abstract final class AppTheme {
-  static const Color seedColor = Color(0xFF3D5AFE);
-
-  static ThemeData light() => _base(Brightness.light);
-  static ThemeData dark() => _base(Brightness.dark);
-
-  static ThemeData _base(Brightness brightness) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: seedColor,
-      brightness: brightness,
-    );
-
+  static ThemeData light() {
+    final colors = ColorScheme.fromSeed(seedColor: BrandColors.primary)
+        .copyWith(
+          primary: BrandColors.primary,
+          onPrimary: BrandColors.white,
+          secondary: BrandColors.accent,
+          onSecondary: BrandColors.deepIndigo,
+          surface: BrandColors.white,
+          onSurface: BrandColors.textPrimary,
+          onSurfaceVariant: BrandColors.textOnTint,
+          surfaceContainerHighest: BrandColors.lavender,
+          outlineVariant: BrandColors.border,
+          error: BrandColors.error,
+        );
+    final controls = BorderRadius.circular(BrandMetrics.radiusControl);
     return ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      appBarTheme: AppBarTheme(
-        centerTitle: false,
-        elevation: 0,
-        scrolledUnderElevation: 2,
-        backgroundColor: colorScheme.surface,
-        foregroundColor: colorScheme.onSurface,
+      colorScheme: colors,
+      scaffoldBackgroundColor: BrandColors.background,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: BrandColors.background,
+        foregroundColor: BrandColors.textPrimary,
+        surfaceTintColor: Colors.transparent,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          minimumSize: const Size(64, BrandMetrics.touchTarget),
+          shape: RoundedRectangleBorder(borderRadius: controls),
         ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: colorScheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        color: BrandColors.white,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: BrandColors.border),
+          borderRadius: BorderRadius.circular(BrandMetrics.radiusCard),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        filled: true,
+        fillColor: BrandColors.white,
+        border: OutlineInputBorder(borderRadius: controls),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: BrandColors.white,
+        indicatorColor: BrandColors.lavender,
       ),
     );
   }

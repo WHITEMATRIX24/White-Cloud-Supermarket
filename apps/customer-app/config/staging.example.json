@@ -1,6 +1,5 @@
 {
   "FLAVOR": "staging",
   "API_BASE_URL": "https://staging.api.example.com",
-  "API_TIMEOUT_MS": 20000,
-  "ENABLE_LOGGING": true
+  "API_TIMEOUT_MS": 20000
 }

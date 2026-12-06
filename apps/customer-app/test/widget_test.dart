@@ -1,27 +1,174 @@
-// Smoke test: the app boots to the login screen and, after signing in,
-// lands on the tabbed home shell.
-//
-// See the `test/` subfolders for focused unit and widget tests of each layer.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:white_cloud_customer/app/app.dart';
+import 'package:white_cloud_customer/app/router/app_router.dart';
+import 'package:white_cloud_customer/core/network/customer_api.dart';
+import 'package:white_cloud_customer/core/providers/core_providers.dart';
+import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
+import 'package:white_cloud_customer/features/auth/data/customer_session.dart';
+import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
+
+import 'support/customer_fixture.dart';
+import 'support/shop_test_transport.dart';
+
+Future<ProviderContainer> mount(
+  WidgetTester tester,
+  CustomerFixture fixture, {
+  bool signedIn = false,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(400, 860);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final store = TestSecureStore();
+  final preferences = TestPreferences();
+  if (signedIn) {
+    store.values['white-cloud.customer.session.$fixtureOrigin'] =
+        '{"a":"access","r":"refresh"}';
+    preferences.values['customer.onboarded'] = true;
+  }
+  final session = CustomerSession(
+    CustomerApi(fixture.dio),
+    store,
+    Uri.parse(fixtureOrigin),
+  );
+  addTearDown(session.dispose);
+  final container = ProviderContainer(
+    overrides: [
+      dioProvider.overrideWithValue(fixture.dio),
+      customerSessionProvider.overrideWithValue(session),
+      keyValueStoreProvider.overrideWithValue(preferences),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const App()),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
 
 void main() {
-  testWidgets('boots to login, then signs in to the home shell', (
+  testWidgets('retries an uncertain add as the same absolute quantity', (
     tester,
   ) async {
-    await tester.pumpWidget(const ProviderScope(child: App()));
+    final fixture = CustomerFixture()..loseCartResponse = true;
+    final container = await mount(tester, fixture, signedIn: true);
+    container.read(routerProvider).go('/products/$storeId/$skuId');
     await tester.pumpAndSettle();
-
-    // Unauthenticated â†’ login screen.
-    expect(find.text('Sign in'), findsOneWidget);
-
-    await tester.tap(find.text('Sign in'));
+    final add = find.text('Add to cart');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
     await tester.pumpAndSettle();
-
-    // Authenticated â†’ tabbed shell with the home dashboard.
-    expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Counter'), findsOneWidget);
+    expect(fixture.quantity, 1);
+    expect(find.textContaining('Connection unavailable'), findsOneWidget);
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(fixture.quantity, 1);
+    expect(find.text('Cart updated'), findsOneWidget);
   });
+
+  testWidgets(
+    'shopping and address selection fit a narrow display with large text',
+    (tester) async {
+      final container = await mount(tester, CustomerFixture(), signedIn: true);
+      tester.view.physicalSize = const Size(360, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(find.text('Shop groceries'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      container.read(routerProvider).go('/delivery');
+      await tester.pumpAndSettle();
+      expect(find.text('Saved addresses'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('official artwork, onboarding and guarded OTP navigation', (
+    tester,
+  ) async {
+    final fixture = CustomerFixture();
+    final container = await mount(tester, fixture);
+    expect(find.byType(BrandMark), findsOneWidget);
+    expect(find.text('Groceries delivered to you'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('phone')), '9812345678');
+    await tester.tap(find.text('Send code'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('otp')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('otp')), '123456');
+    await tester.tap(find.text('Verify and sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop groceries'), findsOneWidget);
+    expect(find.text('Home address'), findsOneWidget);
+    container.read(routerProvider).go('/account');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('phone')), findsOneWidget);
+    container.read(routerProvider).go('/orders');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('phone')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('searches loaded catalogue and respects unknown allergens', (
+    tester,
+  ) async {
+    await mount(tester, CustomerFixture(), signedIn: true);
+    expect(find.text('Green tea'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'missing');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching products were found.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'GREEN');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Green tea'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Allergen information unavailable.'),
+      220,
+    );
+    expect(find.text('Tea leaves'), findsOneWidget);
+    expect(find.text('Allergen information unavailable.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'requires quote confirmation and never confirms payment from a hosted link',
+    (tester) async {
+      final fixture = CustomerFixture()
+        ..createdCart = true
+        ..quantity = 1;
+      final container = await mount(tester, fixture, signedIn: true);
+      container.read(routerProvider).go('/checkout');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Get current quote'));
+      await tester.pumpAndSettle();
+      expect(fixture.placements, 0);
+      expect(find.text('Total payable'), findsOneWidget);
+      final place = find.text('Confirm and place order');
+      await tester.scrollUntilVisible(place, 200);
+      await tester.tap(place);
+      await tester.pumpAndSettle();
+      expect(fixture.placements, 1);
+      expect(find.text('Waiting for verified payment'), findsOneWidget);
+      await tester.tap(find.text('Open secure checkout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for verified payment'), findsOneWidget);
+      expect(find.text('Order confirmed'), findsNothing);
+      fixture.expired = true;
+      await tester.tap(find.byTooltip('Refresh status').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The reservation expired.'), findsOneWidget);
+      fixture.confirmed = true;
+      await tester.tap(find.byTooltip('Refresh status').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Order confirmed'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

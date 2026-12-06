@@ -22,8 +22,8 @@ class App extends ConsumerWidget {
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: !AppConfig.isProd,
       theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
       routerConfig: router,
+      restorationScopeId: 'white-cloud-customer',
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
     );

@@ -1,5 +1,5 @@
 ﻿name: white_cloud_customer
-description: "A production-ready Flutter boilerplate with Clean Architecture, Riverpod, and best practices."
+description: "Shop and manage grocery deliveries with White Cloud Supermarket."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -45,6 +45,7 @@ dependencies:
   flutter_secure_storage: ^10.3.1
   logger: ^2.7.0
   intl: ^0.20.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -66,6 +67,8 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  assets:
+    - assets/brand/
 
   # Generate localization classes from the ARB files in lib/l10n/arb.
   generate: true

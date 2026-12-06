@@ -1,0 +1,150 @@
+typedef ShopPageData<T> = ({List<T> items, String? next});
+
+typedef AddressFields = ({
+  String label,
+  String recipient,
+  String phone,
+  String building,
+  String street,
+  String locality,
+  String city,
+  String state,
+  String postalCode,
+  String? landmark,
+  String? instructions,
+  String? latitude,
+  String? longitude,
+});
+typedef Address = ({
+  String id,
+  int revision,
+  bool isDefault,
+  AddressFields fields,
+});
+typedef DeliveryWindow = ({DateTime start, DateTime end});
+typedef Service = ({
+  String? storeId,
+  bool serviceable,
+  bool isOpen,
+  bool hasCapacity,
+  String status,
+  String? reason,
+  int? feePaise,
+  DeliveryWindow? window,
+});
+typedef Product = ({
+  String id,
+  String version,
+  String name,
+  String brand,
+  String categoryId,
+  String? variant,
+  String netQuantity,
+  String unit,
+  int price,
+  int mrp,
+  int available,
+  Map<String, Declaration> declarations,
+});
+typedef Declaration = ({String state, String? value});
+typedef ProductMedia = ({Uri url, String alt});
+typedef CartLine = ({
+  String sku,
+  int quantity,
+  int advisoryPrice,
+  int? currentPrice,
+  int available,
+  String status,
+});
+typedef Cart = ({
+  String id,
+  String addressId,
+  String storeId,
+  int revision,
+  List<CartLine> lines,
+});
+typedef Tax = ({int cgst, int sgst, int igst, int cess, int gross});
+typedef OrderLine = ({
+  String name,
+  int quantity,
+  int unitPrice,
+  Tax tax,
+  int? fulfilled,
+  int? cancelled,
+});
+typedef Quote = ({
+  String id,
+  String addressId,
+  String storeId,
+  int cartRevision,
+  DateTime expiresAt,
+  DeliveryWindow window,
+  List<OrderLine> lines,
+  int merchandise,
+  int deliveryFee,
+  Tax? deliveryTax,
+  int addedTax,
+  int totalTax,
+  int payable,
+});
+typedef OrderRef = ({
+  String id,
+  String reference,
+  String status,
+  int revision,
+  DateTime reservationDeadline,
+});
+typedef OrderSummary = ({
+  OrderRef order,
+  DateTime createdAt,
+  DeliveryWindow window,
+  int payable,
+});
+typedef OrderEvent = ({String status, DateTime at});
+typedef OrderDetail = ({
+  OrderSummary summary,
+  Address address,
+  List<OrderEvent> history,
+  List<OrderLine> lines,
+  bool safetyBlocked,
+  int deliveryFee,
+  int totalTax,
+  int merchandise,
+});
+typedef HostedPayment = ({Uri url, DateTime expiresAt});
+typedef Refund = ({int amount, String state});
+typedef Payment = ({
+  String status,
+  int payable,
+  int offlineRefunded,
+  List<Refund> refunds,
+});
+typedef SupportCase = ({
+  String id,
+  String orderId,
+  String category,
+  String state,
+  List<SupportMessage> messages,
+});
+typedef SupportMessage = ({String text, DateTime at});
+typedef InvoiceLine = ({String name, int quantity, int gross, Tax tax});
+typedef Invoice = ({
+  String number,
+  DateTime issuedAt,
+  int total,
+  String seller,
+  String gstin,
+  String billingAddress,
+  String deliveryAddress,
+  String recipient,
+  String placeOfSupply,
+  int deliveryCharge,
+  Tax deliveryTax,
+  List<InvoiceLine> lines,
+});
+typedef CreditNote = ({
+  String number,
+  DateTime issuedAt,
+  int amount,
+  String reason,
+});

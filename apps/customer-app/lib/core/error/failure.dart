@@ -39,11 +39,15 @@ final class ServerFailure extends Failure {
   const ServerFailure({
     super.message = 'Something went wrong on our end.',
     this.statusCode,
+    this.code,
+    this.retryAfter,
     super.cause,
   });
 
   /// The HTTP status code, when available.
   final int? statusCode;
+  final String? code;
+  final Duration? retryAfter;
 }
 
 /// A failure caused by invalid or unexpected data (parsing errors).

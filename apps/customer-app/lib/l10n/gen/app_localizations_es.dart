@@ -9,48 +9,7 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
-  String get appTitle => 'Plantilla Flutter';
-
-  @override
-  String get homeTitle => 'Inicio';
-
-  @override
-  String get homeWelcome => 'Bienvenido a tu Plantilla Flutter';
-
-  @override
-  String get homeSubtitle => 'Un punto de partida listo para producción.';
-
-  @override
-  String get homeCounterSubtitle => 'Un ejemplo simple de estado síncrono.';
-
-  @override
-  String get homeComponentsSubtitle => 'Explora el kit de componentes.';
-
-  @override
-  String get counterTitle => 'Contador';
-
-  @override
-  String counterValue(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count veces',
-      one: 'una vez',
-      zero: 'ninguna vez',
-    );
-    return 'Has presionado el botón $_temp0';
-  }
-
-  @override
-  String get postsTitle => 'Publicaciones';
-
-  @override
-  String get postDetailTitle => 'Detalle de la publicación';
-
-  @override
-  String postAuthor(int userId) {
-    return 'Autor #$userId';
-  }
+  String get appTitle => 'White Cloud Supermarket';
 
   @override
   String get retry => 'Reintentar';
@@ -59,88 +18,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancel => 'Cancelar';
 
   @override
-  String get comingSoon => 'Próximamente.';
-
-  @override
-  String get emptyPosts => 'Aún no hay publicaciones para mostrar.';
-
-  @override
-  String routeNotFound(String location) {
-    return 'Página no encontrada: $location';
-  }
-
-  @override
   String get tabHome => 'Inicio';
-
-  @override
-  String get tabPosts => 'Publicaciones';
-
-  @override
-  String get tabProfile => 'Perfil';
-
-  @override
-  String get loginTitle => 'Bienvenido de nuevo';
-
-  @override
-  String get loginSubtitle => 'Inicia sesión para continuar.';
-
-  @override
-  String get emailLabel => 'Correo';
-
-  @override
-  String get emailInvalid => 'Ingresa un correo válido.';
-
-  @override
-  String get passwordLabel => 'Contraseña';
-
-  @override
-  String get passwordTooShort => 'La contraseña es demasiado corta.';
-
-  @override
-  String get loginButton => 'Iniciar sesión';
-
-  @override
-  String get logout => 'Cerrar sesión';
-
-  @override
-  String get logoutConfirmTitle => '¿Cerrar sesión?';
-
-  @override
-  String get logoutConfirmMessage => 'Tendrás que iniciar sesión de nuevo.';
-
-  @override
-  String get guestName => 'Usuario Demo';
-
-  @override
-  String get guestEmail => 'demo@example.com';
-
-  @override
-  String get profileAccountSection => 'Cuenta';
-
-  @override
-  String get profileNotifications => 'Notificaciones';
-
-  @override
-  String get profileAbout => 'Acerca de';
-
-  @override
-  String get componentsTitle => 'Componentes';
-
-  @override
-  String get componentsButtons => 'Botones';
-
-  @override
-  String get componentsInputs => 'Entradas';
-
-  @override
-  String get componentsFeedback => 'Retroalimentación';
-
-  @override
-  String get componentsData => 'Visualización de datos';
-
-  @override
-  String get componentsCardExample =>
-      'Las tarjetas agrupan contenido relacionado.';
 
   @override
   String get errorNetwork => 'Sin conexión a internet. Inténtalo de nuevo.';
@@ -157,4 +35,519 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get errorUnknown => 'Ocurrió un error inesperado.';
+
+  @override
+  String get shopRetry => 'Intentar de nuevo';
+
+  @override
+  String get shopContinue => 'Continuar';
+
+  @override
+  String get shopWorking => 'Espera un momento…';
+
+  @override
+  String get shopOffline =>
+      'Sin conexión. Comprueba tu red e inténtalo de nuevo.';
+
+  @override
+  String get shopUnavailable =>
+      'No se pudo completar la solicitud. Inténtalo de nuevo.';
+
+  @override
+  String get restoreUnavailable =>
+      'No se pudo restaurar tu sesión. Comprueba tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get restoringSession => 'Restaurando tu sesión';
+
+  @override
+  String get onboardHeading => 'Tus compras a domicilio';
+
+  @override
+  String get onboardBody =>
+      'Consulta tu zona de entrega, explora los productos disponibles y sigue tus pedidos.';
+
+  @override
+  String get loginHeading => 'Inicia sesión con tu móvil';
+
+  @override
+  String get loginBody =>
+      'Enviaremos un código de un solo uso para verificar tu número.';
+
+  @override
+  String get verifyHeading => 'Verifica tu número de móvil';
+
+  @override
+  String verifyBody(String digits) {
+    return 'Introduce el código de seis dígitos enviado al número que termina en $digits.';
+  }
+
+  @override
+  String get otpField => 'Código de verificación';
+
+  @override
+  String get otpValidation => 'Introduce los seis dígitos.';
+
+  @override
+  String get mobileField => 'Número de móvil';
+
+  @override
+  String get mobileValidation =>
+      'Introduce un número de móvil indio válido de 10 dígitos.';
+
+  @override
+  String get otpExpired => 'El código ha caducado. Solicita uno nuevo.';
+
+  @override
+  String get authThrottled =>
+      'Demasiados intentos. Espera antes de volver a intentarlo.';
+
+  @override
+  String get otpRejected => 'Comprueba el código o solicita uno nuevo.';
+
+  @override
+  String get verifyAction => 'Verificar e iniciar sesión';
+
+  @override
+  String get sendCode => 'Enviar código';
+
+  @override
+  String get resendCode => 'Reenviar código';
+
+  @override
+  String resendTimer(int seconds) {
+    return 'Reenviar en $seconds s';
+  }
+
+  @override
+  String get editMobile => 'Cambiar número';
+
+  @override
+  String get tabCategories => 'Categorías';
+
+  @override
+  String get tabCart => 'Carrito';
+
+  @override
+  String get tabOrders => 'Pedidos';
+
+  @override
+  String get tabAccount => 'Cuenta';
+
+  @override
+  String get shopChanged =>
+      'Los datos cambiaron. Actualiza y confirma la información.';
+
+  @override
+  String get priceChanged =>
+      'El precio cambió. Revisa el nuevo total antes de continuar.';
+
+  @override
+  String get productsUnavailable =>
+      'Algunos productos no están disponibles. Revisa tu carrito.';
+
+  @override
+  String get capacityUnavailable =>
+      'No hay capacidad de entrega para esta solicitud.';
+
+  @override
+  String get storeClosed => 'La tienda asignada está cerrada.';
+
+  @override
+  String get quoteExpired => 'El presupuesto caducó. Solicita un nuevo total.';
+
+  @override
+  String get chooseCartAddress =>
+      'Selecciona una dirección de entrega para este carrito.';
+
+  @override
+  String get sessionExpired => 'Tu sesión caducó. Inicia sesión de nuevo.';
+
+  @override
+  String get shopDenied => 'Este elemento no está disponible para tu cuenta.';
+
+  @override
+  String get shopInvalid => 'Comprueba los datos e inténtalo de nuevo.';
+
+  @override
+  String get shopDeliverTo => 'Entregar en';
+
+  @override
+  String get shopAddress => 'Dirección de entrega';
+
+  @override
+  String get chooseAddress => 'Elegir dirección de entrega';
+
+  @override
+  String get savedAddresses => 'Direcciones guardadas';
+
+  @override
+  String get addAddress => 'Añadir dirección';
+
+  @override
+  String get editAddress => 'Editar dirección';
+
+  @override
+  String get archiveAddress => 'Archivar dirección';
+
+  @override
+  String get archivePrompt => '¿Quitar esta dirección de tu lista?';
+
+  @override
+  String get setDefault => 'Establecer como predeterminada';
+
+  @override
+  String get defaultAddress => 'Dirección predeterminada';
+
+  @override
+  String get selectAddress => 'Entregar aquí';
+
+  @override
+  String get addressEmpty => 'No tienes direcciones guardadas.';
+
+  @override
+  String get postalCode => 'Código postal';
+
+  @override
+  String get postalInvalid =>
+      'Introduce un código postal válido de seis dígitos.';
+
+  @override
+  String get checkArea => 'Consultar zona de entrega';
+
+  @override
+  String get areaUnsupported => 'No hay entregas en esta zona.';
+
+  @override
+  String get areaSupported => 'Hay entregas en esta zona.';
+
+  @override
+  String get feeEstimate => 'Tarifa estimada de entrega';
+
+  @override
+  String get deliveryWindow => 'Franja de entrega';
+
+  @override
+  String get chooseDelivery =>
+      'Elige una zona de entrega para ver los productos.';
+
+  @override
+  String get addressLabel => 'Etiqueta de la dirección';
+
+  @override
+  String get addressRecipient => 'Nombre de la persona destinataria';
+
+  @override
+  String get addressBuilding => 'Edificio y número';
+
+  @override
+  String get addressStreet => 'Calle';
+
+  @override
+  String get addressLocality => 'Barrio';
+
+  @override
+  String get addressCity => 'Ciudad';
+
+  @override
+  String get addressState => 'Estado';
+
+  @override
+  String get addressLandmark => 'Punto de referencia (opcional)';
+
+  @override
+  String get addressInstructions => 'Indicaciones de entrega (opcional)';
+
+  @override
+  String get requiredField => 'Introduce un valor.';
+
+  @override
+  String get shopSave => 'Guardar';
+
+  @override
+  String get shopCancel => 'Cancelar';
+
+  @override
+  String get shopArchive => 'Archivar';
+
+  @override
+  String get shopSignIn => 'Iniciar sesión';
+
+  @override
+  String get shopBrowse => 'Explorar productos';
+
+  @override
+  String get catalogueHeading => 'Comprar';
+
+  @override
+  String get catalogueSearch => 'Buscar productos cargados';
+
+  @override
+  String get catalogueEmpty => 'No se encontraron productos.';
+
+  @override
+  String get catalogueMore => 'Cargar más';
+
+  @override
+  String get catalogueBrands => 'Explorar por marca';
+
+  @override
+  String get catalogueAll => 'Todos los productos';
+
+  @override
+  String get productAvailability => 'Disponible';
+
+  @override
+  String get productUnavailable => 'No disponible';
+
+  @override
+  String get productAdd => 'Añadir al carrito';
+
+  @override
+  String get productAdded => 'Carrito actualizado';
+
+  @override
+  String get productQuantity => 'Cantidad';
+
+  @override
+  String get productIncrease => 'Aumentar cantidad';
+
+  @override
+  String get productDecrease => 'Reducir cantidad';
+
+  @override
+  String get productDeclarations => 'Información del producto';
+
+  @override
+  String get productUnknownAllergens =>
+      'Información de alérgenos no disponible.';
+
+  @override
+  String get productMrp => 'Precio máximo';
+
+  @override
+  String get productIngredients => 'Ingredientes';
+
+  @override
+  String get productNutrition => 'Nutrición';
+
+  @override
+  String get productAllergens => 'Alérgenos';
+
+  @override
+  String get productMayContain => 'Puede contener';
+
+  @override
+  String get productStorage => 'Conservación';
+
+  @override
+  String get productMaker => 'Fabricante';
+
+  @override
+  String get productOrigin => 'País de origen';
+
+  @override
+  String get productNutritionBasis => 'Base nutricional';
+
+  @override
+  String get productServing => 'Tamaño de porción';
+
+  @override
+  String get productImporter => 'Importador';
+
+  @override
+  String get productCare => 'Atención al consumidor';
+
+  @override
+  String get productClassification => 'Clasificación de alimentos';
+
+  @override
+  String get productFssai => 'FSSAI';
+
+  @override
+  String get productNotDeclared => 'No consta en la etiqueta aprobada';
+
+  @override
+  String get productNetQuantity => 'Cantidad neta';
+
+  @override
+  String get shopRemove => 'Quitar';
+
+  @override
+  String get cartEmpty => 'Tu carrito está vacío.';
+
+  @override
+  String get cartEstSubtotal => 'Subtotal estimado de productos';
+
+  @override
+  String get cartAvailability =>
+      'Los precios y la disponibilidad se comprueban al finalizar.';
+
+  @override
+  String get cartUnknownProduct => 'Producto';
+
+  @override
+  String get checkoutTitle => 'Finalizar compra';
+
+  @override
+  String get checkoutReview => 'Obtener presupuesto actual';
+
+  @override
+  String get checkoutPlace => 'Confirmar y hacer pedido';
+
+  @override
+  String get checkoutSubtotal => 'Subtotal de productos';
+
+  @override
+  String get checkoutDelivery => 'Tarifa de entrega';
+
+  @override
+  String get checkoutTax => 'Impuestos totales';
+
+  @override
+  String get checkoutTaxAdded => 'Impuestos añadidos';
+
+  @override
+  String get checkoutPayable => 'Total a pagar';
+
+  @override
+  String get checkoutExpires => 'Presupuesto válido hasta';
+
+  @override
+  String get checkoutRetryOrder => 'Comprobar envío del pedido';
+
+  @override
+  String get checkoutUnknown =>
+      'No se sabe si se envió el pedido. Reintenta esta solicitud o revisa tus pedidos.';
+
+  @override
+  String get orderHistoryEmpty => 'Tus pedidos aparecerán aquí.';
+
+  @override
+  String get orderTitle => 'Detalles del pedido';
+
+  @override
+  String get orderTimeline => 'Seguimiento';
+
+  @override
+  String get orderConfirmed => 'Pedido confirmado';
+
+  @override
+  String get orderRefresh => 'Actualizar estado';
+
+  @override
+  String get orderCancel => 'Cancelar pedido';
+
+  @override
+  String get orderCancelPrompt =>
+      '¿Quieres solicitar la cancelación de este pedido?';
+
+  @override
+  String get orderInvoice => 'Factura y notas de crédito';
+
+  @override
+  String get orderInvoicePending => 'La factura aún no está disponible.';
+
+  @override
+  String get orderCredits => 'Notas de crédito';
+
+  @override
+  String get orderCreditsEmpty => 'No se han emitido notas de crédito.';
+
+  @override
+  String get paymentTitle => 'Pago';
+
+  @override
+  String get paymentOpen => 'Abrir pago seguro';
+
+  @override
+  String get paymentPending => 'Esperando confirmación del pago';
+
+  @override
+  String get paymentFailed =>
+      'El intento de pago falló. Puedes reintentar mientras la reserva esté activa.';
+
+  @override
+  String get paymentExpired =>
+      'La reserva caducó. Actualiza para ver si hay novedades sobre un pago tardío.';
+
+  @override
+  String get paymentLaunchFailed => 'No se pudo abrir el pago externo.';
+
+  @override
+  String get paymentHold => 'Reserva válida hasta';
+
+  @override
+  String get paymentRefunds => 'Reembolsos';
+
+  @override
+  String get paymentTest =>
+      'El adaptador local usa un enlace simulado. Utiliza el flujo de prueba y actualiza el estado.';
+
+  @override
+  String get accountTitle => 'Tu cuenta';
+
+  @override
+  String get accountAbout => 'Sobre White Cloud';
+
+  @override
+  String get accountSignOut => 'Cerrar sesión';
+
+  @override
+  String get accountNotifications => 'Preferencias de notificaciones';
+
+  @override
+  String get notificationInfo =>
+      'Elige mensajes opcionales. Los avisos esenciales del pedido pueden seguir enviándose.';
+
+  @override
+  String get notificationEnable => 'Activar mensajes opcionales';
+
+  @override
+  String get notificationDisable => 'Desactivar mensajes opcionales';
+
+  @override
+  String get notificationSaved => 'Preferencia guardada';
+
+  @override
+  String get supportTitle => 'Casos de soporte';
+
+  @override
+  String get supportCreate => 'Contactar con soporte';
+
+  @override
+  String get supportEmpty => 'No tienes casos de soporte.';
+
+  @override
+  String get supportCategory => 'Motivo';
+
+  @override
+  String get supportMessage => 'Mensaje';
+
+  @override
+  String get supportInvalid => 'Escribe al menos tres caracteres.';
+
+  @override
+  String get supportSend => 'Enviar mensaje';
+
+  @override
+  String get supportOpen => 'Abrir caso';
+
+  @override
+  String get supportConversation => 'Conversación';
+
+  @override
+  String get supportNoMessages => 'Todavía no hay mensajes.';
+
+  @override
+  String get invoiceSeller => 'Vendedor';
+
+  @override
+  String get invoiceDelivery => 'Dirección de entrega';
+
+  @override
+  String get invoiceSupply => 'Lugar de suministro';
+
+  @override
+  String get invoiceIssued => 'Emitida';
 }

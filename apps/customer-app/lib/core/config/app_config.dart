@@ -1,18 +1,6 @@
-﻿/// Compile-time application configuration.
-///
-/// Values are injected at build time via `--dart-define` (or
-/// `--dart-define-from-file`) so that no secrets are hardcoded in source.
-///
-/// Run with an environment file:
-/// ```sh
-/// flutter run --dart-define-from-file=config/dev.json
-/// ```
-///
-/// See `config/dev.example.json` for the expected keys.
 enum Flavor { dev, staging, prod }
 
 abstract final class AppConfig {
-  /// The current build flavor. Defaults to [Flavor.dev].
   static Flavor get flavor =>
       switch (const String.fromEnvironment('FLAVOR', defaultValue: 'dev')) {
         'prod' => Flavor.prod,
@@ -20,30 +8,30 @@ abstract final class AppConfig {
         _ => Flavor.dev,
       };
 
-  /// Base URL for the REST API.
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://jsonplaceholder.typicode.com',
-  );
-
-  /// Network timeout in milliseconds.
+  static String get apiBaseUrl => const String.fromEnvironment('API_BASE_URL');
   static const int apiTimeoutMs = int.fromEnvironment(
     'API_TIMEOUT_MS',
     defaultValue: 15000,
   );
 
-  /// Whether verbose network/logging is enabled.
-  static const bool enableLogging = bool.fromEnvironment(
-    'ENABLE_LOGGING',
-    defaultValue: true,
-  );
-
-  /// Human-readable app name shown in the UI.
-  static String get appName => switch (flavor) {
-    Flavor.prod => 'Flutter Template',
-    Flavor.staging => 'Flutter Template (Staging)',
-    Flavor.dev => 'Flutter Template (Dev)',
-  };
-
   static bool get isProd => flavor == Flavor.prod;
+
+  static Uri get apiOrigin {
+    final value = Uri.tryParse(apiBaseUrl);
+    final local =
+        flavor == Flavor.dev &&
+        value != null &&
+        value.scheme == 'http' &&
+        const {'10.0.2.2', '127.0.0.1', 'localhost'}.contains(value.host);
+    if (value == null ||
+        value.host.isEmpty ||
+        value.userInfo.isNotEmpty ||
+        value.hasQuery ||
+        value.hasFragment ||
+        (value.path.isNotEmpty && value.path != '/') ||
+        (value.scheme != 'https' && !local)) {
+      throw const FormatException('Configure a valid API origin.');
+    }
+    return value;
+  }
 }

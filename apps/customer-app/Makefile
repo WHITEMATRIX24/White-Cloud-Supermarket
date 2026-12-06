@@ -1,4 +1,4 @@
-# Developer command shortcuts for the Flutter Template.
+# Developer command shortcuts for the White Cloud customer app.
 # Run `make help` to list available targets.
 
 .DEFAULT_GOAL := help

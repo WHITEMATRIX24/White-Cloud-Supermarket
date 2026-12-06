@@ -1,0 +1,102 @@
+"""Derive customer app artwork from the unmodified official PNG (requires Pillow)."""
+
+import argparse
+import json
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+BRAND = Path(__file__).resolve().parent
+CUSTOMER = BRAND.parent.parent / 'apps/customer-app'
+INVOICING = BRAND.parent.parent / 'backend/app/modules/invoicing'
+INDIGO = (58, 57, 135)
+
+
+def fitted(image, size, fraction=1, transparent=False):
+    """Fit a centered mark on its original background or an adaptive icon layer."""
+    mode = 'RGBA' if transparent else 'RGB'
+    base = Image.new(mode, size, (0, 0, 0, 0) if transparent else INDIGO)
+    limit = tuple(round(dimension * fraction) for dimension in size)
+    mark = ImageOps.contain(image, limit, Image.Resampling.LANCZOS)
+    base.paste(mark, ((size[0] - mark.width) // 2, (size[1] - mark.height) // 2))
+    return base
+
+
+def outputs():
+    logo = Image.open(BRAND / 'original/white-cloud-supermarket.png').convert('RGB')
+    if logo.size != (742, 527) or logo.getpixel((0, 0)) != INDIGO:
+        raise ValueError('Review crop coordinates before using a different master')
+    wordmark = logo.crop((116, 124, 601, 227))
+    symbol = logo.crop((123, 133, 264, 224))
+    yield BRAND / 'derived/full.png', logo
+    yield BRAND / 'derived/horizontal.png', wordmark
+    yield BRAND / 'derived/symbol.png', symbol
+    # The master has an opaque indigo matte. Ignore small background artifacts
+    # when generating a separate, high-contrast print rendition.
+    distance = Image.new('L', logo.size)
+    distance.putdata([
+        min(255, round(max(0, max(abs(a - b) for a, b in zip(color, INDIGO)) - 24) * 2.3))
+        for color in logo.get_flattened_data()
+    ])
+    bounds = distance.getbbox()
+    if bounds is None:
+        raise ValueError('Expected printable artwork in the master')
+    print_mark = Image.new('RGBA', logo.size, (25, 25, 25, 0))
+    print_mark.putalpha(distance)
+    print_mark = print_mark.crop(bounds)
+    yield BRAND / 'derived/print.png', print_mark
+    yield INVOICING / 'brand_invoice.png', print_mark
+    for name, image in [('full', logo), ('horizontal', wordmark), ('symbol', symbol)]:
+        yield CUSTOMER / f'assets/brand/{name}.png', image
+
+    res = CUSTOMER / 'android/app/src/main/res'
+    for dpi, scale in [('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi', 4)]:
+        legacy, layer, splash = (round(size * scale) for size in (48, 108, 112))
+        yield res / f'mipmap-{dpi}/ic_launcher.png', fitted(symbol, (legacy, legacy), 0.76)
+        yield res / f'drawable-{dpi}/brand_launcher_foreground.png', fitted(
+            symbol, (layer, layer), 0.55, transparent=True
+        )
+        yield res / f'drawable-{dpi}/brand_splash.png', fitted(
+            symbol, (splash, splash), 0.64, transparent=True
+        )
+        # Android 12 masks this image to the central region of its system icon.
+        modern = round(288 * scale)
+        yield res / f'drawable-{dpi}/brand_splash_system.png', fitted(
+            symbol, (modern, modern), 0.50, transparent=True
+        )
+
+    ios = CUSTOMER / 'ios/Runner/Assets.xcassets'
+    for item in json.loads((ios / 'AppIcon.appiconset/Contents.json').read_text())['images']:
+        width = float(item['size'].split('x')[0]) * int(item['scale'][0])
+        icon = fitted(symbol, (round(width), round(width)), 0.72)
+        yield ios / 'AppIcon.appiconset' / item['filename'], icon
+    for scale in (1, 2, 3):
+        size = 112 * scale
+        suffix = '' if scale == 1 else f'@{scale}x'
+        yield ios / f'LaunchImage.imageset/LaunchImage{suffix}.png', fitted(
+            symbol, (size, size), 0.65
+        )
+    for size in (192, 512):
+        yield CUSTOMER / f'web/icons/Icon-{size}.png', fitted(symbol, (size, size), 0.74)
+        yield CUSTOMER / f'web/icons/Icon-maskable-{size}.png', fitted(symbol, (size, size), 0.60)
+    yield CUSTOMER / 'web/favicon.png', fitted(symbol, (48, 48), 0.86)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args()
+    for path, image in outputs():
+        encoded = BytesIO()
+        image.save(encoded, format='PNG', optimize=True)
+        if args.check:
+            if not path.is_file() or path.read_bytes() != encoded.getvalue():
+                raise SystemExit(f'{path.relative_to(BRAND.parent.parent)} is out of date')
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(encoded.getvalue())
+
+
+if __name__ == '__main__':
+    main()

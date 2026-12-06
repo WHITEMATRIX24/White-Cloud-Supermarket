@@ -1,4 +1,6 @@
+from base64 import b64encode
 from html import escape
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -23,6 +25,8 @@ router = APIRouter(
     responses=WRITE_ERRORS,
     dependencies=[Depends(private_address_response)],
 )
+
+PRINT_MARK = b64encode(Path(__file__).with_name("brand_invoice.png").read_bytes()).decode("ascii")
 
 
 @router.post("/admin/stores/{store_id}/invoice-policies", status_code=201)
@@ -110,6 +114,8 @@ async def print_invoice(order_id: UUID, db: Db, actor: Customer) -> HTMLResponse
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         f"<title>Invoice {escape(invoice.number)}</title>"
         "<body>"
+        '<header><img width="180" alt="White Cloud Supermarket" '
+        f'src="data:image/png;base64,{PRINT_MARK}"></header>'
         f"<h1>Invoice {escape(invoice.number)}</h1><p>Issued {invoice.issued_at.isoformat()}</p>"
         f"<p>{escape(seller['name'])}<br>{escape(seller['address'])}"
         f"<br>GSTIN {escape(seller['gstin'])}</p>"

@@ -1,0 +1,404 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
+import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
+import 'package:white_cloud_customer/core/widgets/empty_view.dart';
+import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
+import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
+import 'package:white_cloud_customer/l10n/l10n.dart';
+
+class AccountPage extends ConsumerWidget {
+  const AccountPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.l10n;
+    return ShopPage(
+      title: strings.accountTitle,
+      child: ListView(
+        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+        children: [
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: BrandMark(width: 210),
+          ),
+          const SizedBox(height: BrandMetrics.spacingMd),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.location_on_outlined),
+                  title: Text(strings.savedAddresses),
+                  onTap: () => context.push('/delivery'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.notifications_none),
+                  title: Text(strings.accountNotifications),
+                  onTap: () => context.push('/account/notifications'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.support_agent_outlined),
+                  title: Text(strings.supportTitle),
+                  onTap: () => context.push('/account/support'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(strings.accountAbout),
+                  onTap: () => context.push('/account/about'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: BrandMetrics.spacingMd),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.logout),
+            label: Text(strings.accountSignOut),
+            onPressed: () async {
+              await ref.read(authControllerProvider.notifier).logout();
+              if (context.mounted) context.go('/login');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => ShopPage(
+    title: context.l10n.accountAbout,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(BrandMetrics.spacingLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const BrandMark(width: 300),
+            const SizedBox(height: BrandMetrics.spacingMd),
+            Text(
+              context.l10n.appTitle,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class PreferencePage extends ConsumerStatefulWidget {
+  const PreferencePage({super.key});
+
+  @override
+  ConsumerState<PreferencePage> createState() => _PreferencePageState();
+}
+
+class _PreferencePageState extends ConsumerState<PreferencePage> {
+  final _saved = <String, bool>{};
+  Object? _failure;
+  bool _busy = false;
+
+  Future<void> _save(String channel, {required bool enabled}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    final result = await ref
+        .read(shopProvider)
+        .setPreference(channel, enabled: enabled);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _failure = result.failureOrNull;
+      if (result.valueOrNull case final value?) _saved[channel] = value;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    return ShopPage(
+      title: strings.accountNotifications,
+      child: ListView(
+        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+        children: [
+          Text(strings.notificationInfo),
+          const SizedBox(height: BrandMetrics.spacingMd),
+          if (_failure != null) Text(failureText(context, _failure)),
+          for (final channel in const ['SMS', 'PUSH', 'EMAIL'])
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      channel,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    if (_saved[channel] != null)
+                      Text(
+                        '${strings.notificationSaved} · ${_saved[channel]! ? strings.notificationEnable : strings.notificationDisable}',
+                      ),
+                    Wrap(
+                      spacing: BrandMetrics.spacingSm,
+                      children: [
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _save(channel, enabled: true),
+                          child: Text(strings.notificationEnable),
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _save(channel, enabled: false),
+                          child: Text(strings.notificationDisable),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+final _casesProvider = FutureProvider.autoDispose<List<SupportCase>>((
+  ref,
+) async {
+  ref.watch(customerIdProvider);
+  final repo = ref.watch(shopProvider);
+  final cases = <SupportCase>[];
+  String? after;
+  do {
+    final page = requireResult(await repo.cases(after: after));
+    cases.addAll(page);
+    after = page.length == 25 ? page.last.id : null;
+  } while (after != null && ref.mounted);
+  return cases;
+});
+
+final _caseProvider = FutureProvider.autoDispose.family<SupportCase, String>((
+  ref,
+  id,
+) async {
+  ref.watch(customerIdProvider);
+  return requireResult(await ref.watch(shopProvider).supportCase(id));
+});
+
+class SupportCasesPage extends ConsumerWidget {
+  const SupportCasesPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ShopPage(
+    title: context.l10n.supportTitle,
+    child: ShopAsync(
+      ref.watch(_casesProvider),
+      retry: () => ref.invalidate(_casesProvider),
+      builder: (cases) => cases.isEmpty
+          ? EmptyView(
+              message: context.l10n.supportEmpty,
+              icon: Icons.support_agent,
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+              itemCount: cases.length,
+              itemBuilder: (context, index) {
+                final record = cases[index];
+                return Card(
+                  child: ListTile(
+                    title: Text(statusLabel(record.category)),
+                    subtitle: Text(statusLabel(record.state)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/account/support/${record.id}'),
+                  ),
+                );
+              },
+            ),
+    ),
+  );
+}
+
+class SupportFormPage extends ConsumerStatefulWidget {
+  const SupportFormPage({this.orderId, this.caseId, super.key})
+    : assert((orderId == null) != (caseId == null));
+
+  final String? orderId;
+  final String? caseId;
+
+  @override
+  ConsumerState<SupportFormPage> createState() => _SupportFormPageState();
+}
+
+class _SupportFormPageState extends ConsumerState<SupportFormPage> {
+  static const _categories = [
+    'MISSING_PRODUCT',
+    'INCORRECT_PRODUCT',
+    'DAMAGED_GOODS',
+    'PAYMENT',
+    'DELIVERY',
+    'CANCELLATION',
+    'REFUND',
+    'RETURN',
+  ];
+  String _category = _categories.first;
+  final _message = TextEditingController();
+  final _form = GlobalKey<FormState>();
+  Object? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !(_form.currentState?.validate() ?? false)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final repo = ref.read(shopProvider);
+    final message = _message.text.trim();
+    final keys = ref.read(commandKeysProvider);
+    final caseId = widget.caseId;
+    if (caseId == null) {
+      final order = widget.orderId!;
+      final result = await keys.run((
+        'open-case',
+        order,
+        _category,
+        message,
+      ), (key) => repo.openCase(order, _category, message, key));
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = result.failureOrNull;
+      });
+      if (result.valueOrNull case final record?) {
+        ref.invalidate(_casesProvider);
+        context.pushReplacement('/account/support/${record.id}');
+      }
+    } else {
+      final result = await keys.run((
+        'reply',
+        caseId,
+        message,
+      ), (key) => repo.reply(caseId, message, key));
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = result.failureOrNull;
+      });
+      if (result.isOk) {
+        _message.clear();
+        ref.invalidate(_caseProvider(caseId));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final caseId = widget.caseId;
+    return ShopPage(
+      title: caseId == null
+          ? strings.supportCreate
+          : strings.supportConversation,
+      child: caseId == null
+          ? _content(context)
+          : ShopAsync(
+              ref.watch(_caseProvider(caseId)),
+              retry: () => ref.invalidate(_caseProvider(caseId)),
+              builder: (record) => _content(context, record: record),
+            ),
+    );
+  }
+
+  Widget _content(BuildContext context, {SupportCase? record}) {
+    final strings = context.l10n;
+    return ListView(
+      padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+      children: [
+        if (record != null) ...[
+          StatusPill(statusLabel(record.state)),
+          if (record.messages.isEmpty) Text(strings.supportNoMessages),
+          for (final message in record.messages)
+            Card(
+              child: ListTile(
+                title: Text(message.text),
+                subtitle: Text(dateLabel(message.at)),
+              ),
+            ),
+          const SizedBox(height: BrandMetrics.spacingMd),
+        ],
+        if (record == null ||
+            !const {'RESOLVED', 'CLOSED'}.contains(record.state))
+          Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (record == null) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: _category,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: strings.supportCategory,
+                    ),
+                    items: [
+                      for (final category in _categories)
+                        DropdownMenuItem(
+                          value: category,
+                          child: Text(statusLabel(category)),
+                        ),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => _category = value);
+                            }
+                          },
+                  ),
+                  const SizedBox(height: BrandMetrics.spacingMd),
+                ],
+                TextFormField(
+                  controller: _message,
+                  enabled: !_busy,
+                  minLines: 3,
+                  maxLines: 6,
+                  maxLength: 2000,
+                  decoration: InputDecoration(
+                    labelText: strings.supportMessage,
+                  ),
+                  validator: (value) => (value?.trim().length ?? 0) < 3
+                      ? strings.supportInvalid
+                      : null,
+                ),
+                if (_error != null) Text(failureText(context, _error)),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: Text(
+                    record == null ? strings.supportOpen : strings.supportSend,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
