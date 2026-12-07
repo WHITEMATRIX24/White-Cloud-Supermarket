@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import SecretStr
 from sqlalchemy import select
 from test_business_operations import approve_invoice_policy, prove_delivery
-from test_commerce_foundation import Shop, capture_notice, good, payment_webhook
+from test_commerce_foundation import ScopedSessions, Shop, capture_notice, good, payment_webhook
 from test_commerce_foundation import payment_secret as commerce_payment_secret
 from test_commerce_foundation import scenario as commerce_scenario
 from test_commerce_foundation import shop as commerce_shop
@@ -23,6 +23,9 @@ from test_fulfilment import rider as test_rider
 from app.core.config import settings
 from app.main import app
 from app.modules.identity.customer_otp import get_otp_sender
+from app.modules.notifications.models import NotificationRecord, OutboxEvent
+from app.modules.notifications.providers import LocalSmsProvider
+from app.modules.notifications.worker import send_notifications
 from app.modules.orders.models import Order
 from app.modules.payments.models import PaymentAttempt
 
@@ -46,6 +49,24 @@ async def test_serve_customer_fixture(
     assert settings.app_env == "test"
     sender = TestSender()
     monkeypatch.setattr(settings, "customer_otp_secret", SecretStr(uuid4().hex + uuid4().hex))
+    previous_actor = shop.scenario.actor
+    shop.scenario.actor = shop.scenario.admin
+    try:
+        good(
+            await delivery_post(
+                shop,
+                "/v1/admin/notification-templates",
+                {
+                    "event_type": "ORDER_CONFIRMED",
+                    "channel": "SMS",
+                    "template_ref": "approved_order_confirmation_fixture",
+                    "expected_revision": 0,
+                },
+            ),
+            201,
+        )
+    finally:
+        shop.scenario.actor = previous_actor
     app.dependency_overrides[get_otp_sender] = lambda: sender
     fixture = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     checked = asyncio.Event()
@@ -67,7 +88,20 @@ async def test_serve_customer_fixture(
         assert order is not None and attempt is not None
         notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
         good(await payment_webhook(shop, notice, payment_secret), 202)
-        return {"confirmed": True}
+        assert await send_notifications(ScopedSessions(shop.sessions), LocalSmsProvider()) == 1
+        async with shop.sessions() as db:
+            submission = (
+                await db.execute(
+                    select(OutboxEvent.state, NotificationRecord.state, NotificationRecord.provider)
+                    .join(NotificationRecord, NotificationRecord.event_id == OutboxEvent.id)
+                    .where(
+                        OutboxEvent.aggregate_id == order_id,
+                        OutboxEvent.event_type == "ORDER_CONFIRMED",
+                    )
+                )
+            ).one()
+        assert tuple(submission) == ("DONE", "SUBMITTED", "local")
+        return {"confirmed": True, "notification_submitted": True}
 
     @fixture.post("/__customer_test__/deliver/{order_id}")
     async def deliver(order_id: UUID):

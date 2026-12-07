@@ -283,6 +283,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get catalogueMore => 'Load more';
 
   @override
+  String catalogueCached(String checkedAt) {
+    return 'Offline. Showing products last checked $checkedAt. Prices and availability may have changed.';
+  }
+
+  @override
   String get catalogueBrands => 'Browse by brand';
 
   @override
@@ -452,6 +457,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paymentOpen => 'Open secure checkout';
+
+  @override
+  String get paymentRetry => 'Start a new payment attempt';
 
   @override
   String get paymentPending => 'Waiting for verified payment';

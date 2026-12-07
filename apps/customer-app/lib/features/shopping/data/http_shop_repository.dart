@@ -276,6 +276,7 @@ class HttpShopRepository implements ShopRepository {
         'POST',
         '$_orders/$orderId/payment-attempts',
         (data) => (
+          id: string(data, 'id'),
           url: Uri.parse(string(data, 'hosted_url')),
           expiresAt: date(data, 'expires_at'),
         ),

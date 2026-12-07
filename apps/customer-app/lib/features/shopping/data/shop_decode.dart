@@ -187,6 +187,14 @@ Payment decodePayment(Json data) => (
   status: string(data, 'status'),
   payable: integer(data, 'current_payable_paise'),
   offlineRefunded: (data['offline_refunded_paise'] as int?) ?? 0,
+  attempts: rows(
+    data['attempts'],
+    (row) => (
+      id: string(row, 'id'),
+      state: string(row, 'state'),
+      expiresAt: date(row, 'expires_at'),
+    ),
+  ),
   refunds: List.unmodifiable(
     jsonList(data['captures']).expand(
       (capture) => rows(

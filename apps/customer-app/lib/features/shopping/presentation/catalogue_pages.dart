@@ -26,10 +26,7 @@ class CataloguePage extends ConsumerWidget {
           padding: const EdgeInsets.only(right: BrandMetrics.spacingMd),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: const BrandMark(
-              variant: BrandMarkVariant.horizontal,
-              width: 105,
-            ),
+            child: const BrandMark(variant: BrandMarkVariant.symbol, width: 32),
           ),
         ),
       ],
@@ -58,14 +55,17 @@ class CataloguePage extends ConsumerWidget {
   }
 }
 
+typedef _CatalogueSnapshot = ({ShopPageData<Product> page, DateTime at});
+
 final _catalogueFirstProvider = FutureProvider.autoDispose
-    .family<ShopPageData<Product>, String>((ref, store) async {
+    .family<_CatalogueSnapshot, String>((ref, store) async {
       final scope = ReadScope();
       ref.onDispose(scope.cancel);
-      return requireResult(
+      final page = requireResult(
         await ref.watch(shopProvider).catalogue(store, scope: scope),
       );
-    });
+      return (page: page, at: DateTime.now());
+    }, retry: (_, _) => null);
 
 class _CatalogueList extends ConsumerStatefulWidget {
   const _CatalogueList({
@@ -86,6 +86,8 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
   String _search = '';
   String? _brand;
   String? _next;
+  bool _advanced = false;
+  _CatalogueSnapshot? _lastFetched;
   final _additional = <Product>[];
   Object? _loadError;
   bool _busy = false;
@@ -98,11 +100,12 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
   }
 
   void _retry() {
+    _lastFetched =
+        ref.read(_catalogueFirstProvider(widget.store)).asData?.value ??
+        _lastFetched;
     _nextPage?.cancel();
     _nextPage = null;
     setState(() {
-      _additional.clear();
-      _next = null;
       _loadError = null;
       _busy = false;
     });
@@ -126,6 +129,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
       if (result.valueOrNull case final page?) {
         _additional.addAll(page.items);
         _next = page.next;
+        _advanced = true;
       }
     });
   }
@@ -134,10 +138,27 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final selection = widget.selection;
+    final provider = _catalogueFirstProvider(widget.store);
+    ref.listen(provider, (_, next) {
+      final data = next.asData;
+      if (data == null) return;
+      _lastFetched = data.value;
+      _additional.clear();
+      _next = null;
+      _advanced = false;
+    });
+    final reading = ref.watch(provider);
+    final previous = _lastFetched;
+    final refreshing = reading.isLoading && previous != null;
+    final stale =
+        reading.error is NetworkFailure &&
+        previous != null &&
+        DateTime.now().difference(previous.at) < const Duration(minutes: 10);
     return ShopAsync(
-      ref.watch(_catalogueFirstProvider(widget.store)),
+      stale || refreshing ? AsyncData(previous) : reading,
       retry: _retry,
-      builder: (first) {
+      builder: (snapshot) {
+        final first = snapshot.page;
         final all = {
           for (final product in [...first.items, ..._additional])
             product.id: product,
@@ -156,14 +177,18 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
           return (_brand == null || product.brand == _brand) &&
               text.contains(_search);
         }).toList();
-        final cursor = _additional.isEmpty ? first.next : _next;
+        final cursor = _advanced ? _next : first.next;
         return LayoutBuilder(
           builder: (context, constraints) {
             final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
             return RefreshIndicator(
               onRefresh: () async {
                 _retry();
-                await ref.read(_catalogueFirstProvider(widget.store).future);
+                try {
+                  await ref.read(provider.future);
+                } on Failure {
+                  // The provider exposes the failure, along with any cached data.
+                }
               },
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -177,6 +202,24 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                     ),
                     sliver: SliverList.list(
                       children: [
+                        if (stale)
+                          Semantics(
+                            liveRegion: true,
+                            child: Card(
+                              child: ListTile(
+                                title: Text(
+                                  strings.catalogueCached(
+                                    dateLabel(snapshot.at),
+                                  ),
+                                ),
+                                trailing: IconButton(
+                                  tooltip: strings.retry,
+                                  onPressed: refreshing ? null : _retry,
+                                  icon: const Icon(Icons.refresh),
+                                ),
+                              ),
+                            ),
+                          ),
                         Card(
                           color: BrandColors.lavender,
                           child: ListTile(
@@ -271,9 +314,11 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                         children: [
                           if (_loadError != null)
                             Text(failureText(context, _loadError)),
-                          if (cursor != null)
+                          if (cursor != null && !stale)
                             OutlinedButton(
-                              onPressed: _busy ? null : () => _loadMore(cursor),
+                              onPressed: _busy || refreshing
+                                  ? null
+                                  : () => _loadMore(cursor),
                               child: Text(
                                 _busy
                                     ? strings.shopWorking

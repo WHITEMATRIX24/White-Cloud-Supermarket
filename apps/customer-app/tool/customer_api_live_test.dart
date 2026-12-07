@@ -43,6 +43,10 @@ void main() {
         requireResult(await repo.setPreference('SMS', enabled: false)),
         isFalse,
       );
+      expect(
+        requireResult(await repo.setPreference('SMS', enabled: true)),
+        isTrue,
+      );
       const AddressFields fields = (
         label: 'Integration address',
         recipient: 'Test customer',
@@ -109,7 +113,10 @@ void main() {
         requireResult(await repo.order(placed.id)).summary.order.status,
         'PENDING_PAYMENT',
       );
-      await control.post<Object?>('/__customer_test__/capture/${placed.id}');
+      final capture = await control.post<Json>(
+        '/__customer_test__/capture/${placed.id}',
+      );
+      expect(capture.data?['notification_submitted'], isTrue);
       expect(requireResult(await repo.payment(placed.id)).status, 'PAID');
       expect(
         requireResult(await repo.order(placed.id)).summary.order.status,
@@ -124,6 +131,17 @@ void main() {
       );
       final invoice = requireResult(await repo.invoice(placed.id));
       expect(invoice.total, quote.payable);
+      final printPath = '/v1/orders/${placed.id}/invoice/print';
+      final printed = await dio.get<String>(
+        printPath,
+        options: Options(
+          responseType: ResponseType.plain,
+          extra: {CustomerApi.protected: true},
+        ),
+      );
+      expect(printed.headers.value('cache-control'), contains('no-store'));
+      expect(printed.data, contains('alt="White Cloud Supermarket"'));
+      expect(printed.data, contains(invoice.number));
       expect(requireResult(await repo.credits(placed.id)), isEmpty);
       final support = requireResult(
         await repo.openCase(
@@ -157,6 +175,16 @@ void main() {
       );
       expect(
         (await repo.order(placed.id)).failureOrNull,
+        isA<ServerFailure>().having(
+          (failure) => failure.statusCode,
+          'status',
+          404,
+        ),
+      );
+      expect(
+        (await CustomerApi(
+          dio,
+        ).request('GET', printPath, (_) {})).failureOrNull,
         isA<ServerFailure>().having(
           (failure) => failure.statusCode,
           'status',

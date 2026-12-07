@@ -71,6 +71,27 @@ void main() {
   });
 
   testWidgets(
+    'retains loaded catalogue on connection loss and refreshes after reconnect',
+    (tester) async {
+      final fixture = CustomerFixture();
+      await mount(tester, fixture, signedIn: true);
+      expect(find.text('Green tea'), findsOneWidget);
+      fixture.catalogueOffline = true;
+      tester.state<RefreshIndicatorState>(find.byType(RefreshIndicator)).show();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Offline. Showing products'), findsOneWidget);
+      expect(find.text('Green tea'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      fixture.catalogueOffline = false;
+      await tester.tap(find.byTooltip('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Offline. Showing products'), findsNothing);
+      expect(find.text('Green tea'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'shopping and address selection fit a narrow display with large text',
     (tester) async {
       final container = await mount(tester, CustomerFixture(), signedIn: true);
@@ -160,8 +181,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Waiting for verified payment'), findsOneWidget);
       expect(find.text('Order confirmed'), findsNothing);
-      fixture.expired = true;
+      expect(fixture.paymentKeys, hasLength(1));
+      fixture.failedPayment = true;
       await tester.tap(find.byTooltip('Refresh status').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Payment attempt failed.'), findsOneWidget);
+      expect(find.textContaining('The local adapter'), findsNothing);
+      final retryPayment = find.text('Start a new payment attempt');
+      await tester.ensureVisible(retryPayment);
+      await tester.tap(retryPayment);
+      await tester.pumpAndSettle();
+      expect(fixture.paymentKeys.toSet(), hasLength(2));
+      expect(find.text('Waiting for verified payment'), findsOneWidget);
+      fixture.expired = true;
+      await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
       expect(find.textContaining('The reservation expired.'), findsOneWidget);
       fixture.confirmed = true;

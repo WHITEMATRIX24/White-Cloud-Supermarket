@@ -1,5 +1,35 @@
 # Phase 3.1 Customer application
 
+## MVP completion checkpoint
+
+This checkpoint builds on the Customer implementation and the Phase 3.0 [brand guidelines](../design/brand-guidelines.md). It updates the Customer app and the isolated verification fixture. The live API contract and database schema stay at Phase 2.
+
+| Area | Changes in this checkpoint |
+| --- | --- |
+| Catalogue | On a connection failure, the current catalogue view can display its loaded results if its last first-page fetch was within ten minutes. The screen shows that time and warns that prices and availability may have changed. Retry loads fresh results. A serving-store change replaces the view and its cache. The narrow header uses the official compact symbol. |
+| Payments | The client reads attempt IDs, states, and expiry from the existing owned payment APIs. It only offers a cached hosted link while that attempt is open on the server and within its expiry. A failed attempt offers a fresh attempt. Uncertain creates keep their original idempotency key. Polling backs off from 10 to 30 seconds, skips reads already in progress, and restarts on foreground or manual refresh. |
+| Verification | The loopback Flutter test creates an order using the OTP test sender and local hosted payment adapter. It verifies the actual order-confirmation outbox record submitted by the local SMS adapter, delivery, the branded private invoice, cross-customer invoice and order denials, and support. |
+
+The implementation changes are in `features/shopping/{domain,data,presentation}/` and the Customer English and Spanish localization files. The widget suite and its fake transport cover offline recovery and failed payment retry. The opt-in Flutter wire test and Python fixture exercise the existing test adapters against PostgreSQL and Redis.
+
+### Checkpoint verification
+
+| Check | Result |
+| --- | --- |
+| Flutter | Clean Dart formatting and analysis. All 23 unit and widget tests passed, including catalogue loss and recovery, fresh payment after a failed attempt, and an expired reservation discovered by polling. |
+| Android and web | Android debug build with JDK 17 and Flutter production web build passed. |
+| End-to-end order | The Flutter wire test and the isolated Python fixture each passed against the database at `0022_business_operations`. The generated contract is still 173 operations across 164 paths. |
+| Local notification regression | The existing retry and replay test passed. Ruff lint and formatting checks passed for the fixture. |
+
+### Contract and release boundaries
+
+- The in-memory cache covers the active catalogue view. A cold start, product detail, and all cart and order actions still require connectivity. Reconnect by retrying or pulling to refresh.
+- Invoice and credit notes are readable in the app. The backend’s authenticated printable HTML is verified by the wire test. Native print, share, and download controls remain outside this checkpoint.
+- The cancellation endpoint accepts the current order revision. The Customer app confirms cancellation and shows the backend outcome. Custom cancellation reasons require a contract change.
+- Production SMS delivery and live hosted payment depend on provider configuration, approved templates and credentials. Release signing and iOS runtime checks still require the relevant release environment.
+
+## Existing implementation
+
 The existing Flutter starter now connects to the White Cloud v1 customer APIs. The backend remains at `0022_business_operations` with its 173 operations across 164 paths. This phase also added the official monochrome mark to the existing private printable invoice. Issued invoice records and the API contract are preserved.
 
 ## Screens and navigation
@@ -31,7 +61,7 @@ The API exposes no server search or category-name lookup. The Categories tab the
 
 Live SMS and merchant settings, approved notification templates, and release signing remain external configuration. The shared brand assets are ready for the later Staff and Admin application phases. Their screens and operational label and export templates are outside this Customer checkpoint.
 
-## Verification
+## Baseline verification
 
 | Check | Result |
 | --- | --- |

@@ -34,10 +34,12 @@ class CustomerFixture {
   bool loseCartResponse = false;
   bool rejectQuote = false;
   bool closed = false;
+  bool catalogueOffline = false;
   int quantity = 0;
   int revision = 1;
   final List<String> messages = [];
   final List<String> placeKeys = [];
+  final List<String> paymentKeys = [];
   int placements = 0;
 
   String get stamp => DateTime.now().toUtc().toIso8601String();
@@ -194,6 +196,12 @@ class CustomerFixture {
       case 'GET /v1/customer/addresses/$addressId/delivery-estimate':
         return response(service);
       case 'GET /v1/catalogue':
+        if (catalogueOffline) {
+          throw DioException.connectionError(
+            requestOptions: request,
+            reason: 'Offline',
+          );
+        }
         return response({
           'items': [product],
           'next_after': null,
@@ -282,9 +290,25 @@ class CustomerFixture {
           'current_payable_paise': payable,
           'offline_refunded_paise': 0,
           'captures': const <Json>[],
+          'attempts': [
+            for (var i = 1; i <= paymentKeys.length; i++)
+              {
+                'id': 'attempt-$i',
+                'state': i < paymentKeys.length || failedPayment
+                    ? 'FAILED'
+                    : 'OPEN',
+                'expires_at': future,
+              },
+          ],
         });
       case 'POST /v1/orders/$orderId/payment-attempts':
+        final key = request.headers['Idempotency-Key'] as String;
+        if (!paymentKeys.contains(key)) {
+          paymentKeys.add(key);
+          failedPayment = false;
+        }
         return response({
+          'id': 'attempt-${paymentKeys.indexOf(key) + 1}',
           'hosted_url': 'https://checkout.example.invalid/session',
           'expires_at': future,
         }, status: 201);

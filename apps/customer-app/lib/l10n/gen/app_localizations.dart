@@ -620,6 +620,12 @@ abstract class AppLocalizations {
   /// **'Load more'**
   String get catalogueMore;
 
+  /// No description provided for @catalogueCached.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline. Showing products last checked {checkedAt}. Prices and availability may have changed.'**
+  String catalogueCached(String checkedAt);
+
   /// No description provided for @catalogueBrands.
   ///
   /// In en, this message translates to:
@@ -955,6 +961,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open secure checkout'**
   String get paymentOpen;
+
+  /// No description provided for @paymentRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new payment attempt'**
+  String get paymentRetry;
 
   /// No description provided for @paymentPending.
   ///

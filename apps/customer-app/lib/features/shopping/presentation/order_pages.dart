@@ -96,18 +96,30 @@ class _OrderPageState extends ConsumerState<OrderPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!_active || !mounted || _polls >= 18) return;
-      final order = ref.read(orderProvider(widget.id)).value?.summary.order;
-      if (order == null ||
+    _schedulePoll();
+  }
+
+  void _schedulePoll() {
+    _poll?.cancel();
+    if (!_active || _polls >= 9) return;
+    final delay = Duration(seconds: 10 * (1 + _polls ~/ 3));
+    _poll = Timer(delay, () {
+      if (!mounted) return;
+      final orderRead = ref.read(orderProvider(widget.id));
+      final paymentRead = ref.read(paymentProvider(widget.id));
+      final order = orderRead.value?.summary.order;
+      if (order != null &&
           !const {
             'PENDING_PAYMENT',
             'PAYMENT_EXPIRED',
           }.contains(order.status)) {
         return;
       }
-      _polls++;
-      _refresh();
+      if (!_busy && !orderRead.isLoading && !paymentRead.isLoading) {
+        _polls++;
+        _refresh(refreshHistory: false);
+      }
+      _schedulePoll();
     });
   }
 
@@ -122,16 +134,21 @@ class _OrderPageState extends ConsumerState<OrderPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _active = state == AppLifecycleState.resumed;
     if (_active) {
-      _polls = 0;
       _refresh();
+    } else {
+      _poll?.cancel();
     }
   }
 
-  void _refresh() {
+  void _refresh({bool refreshHistory = true}) {
     if (!mounted) return;
     ref.invalidate(orderProvider(widget.id));
     ref.invalidate(paymentProvider(widget.id));
-    ref.invalidate(_ordersProvider);
+    if (refreshHistory) {
+      ref.invalidate(_ordersProvider);
+      _polls = 0;
+      _schedulePoll();
+    }
   }
 
   Future<void> _startPayment() async {
@@ -153,6 +170,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
       _hosted = result.valueOrNull;
     });
     _polls = 0;
+    _schedulePoll();
     ref.invalidate(paymentProvider(widget.id));
   }
 
@@ -236,9 +254,6 @@ class _OrderPageState extends ConsumerState<OrderPage>
               canPay ||
               const {'CONFIRMED', 'PICKING', 'PACKED'}.contains(order.status);
           final payment = ref.watch(paymentProvider(widget.id));
-          final hosted = _hosted;
-          final usableLink =
-              hosted != null && hosted.expiresAt.isAfter(DateTime.now());
           return ListView(
             padding: const EdgeInsets.all(BrandMetrics.spacingMd),
             children: [
@@ -286,6 +301,18 @@ class _OrderPageState extends ConsumerState<OrderPage>
                 payment,
                 retry: () => ref.invalidate(paymentProvider(widget.id)),
                 builder: (status) {
+                  final hosted = _hosted;
+                  final now = DateTime.now();
+                  final usableLink =
+                      hosted != null &&
+                      status.status == 'PENDING' &&
+                      hosted.expiresAt.isAfter(now) &&
+                      status.attempts.any(
+                        (attempt) =>
+                            attempt.id == hosted.id &&
+                            attempt.state == 'OPEN' &&
+                            attempt.expiresAt.isAfter(now),
+                      );
                   final expires =
                       order.status == 'PAYMENT_EXPIRED' ||
                       (order.status == 'PENDING_PAYMENT' && expired);
@@ -317,7 +344,11 @@ class _OrderPageState extends ConsumerState<OrderPage>
                         else
                           FilledButton(
                             onPressed: _busy ? null : _startPayment,
-                            child: Text(strings.paymentOpen),
+                            child: Text(
+                              status.status == 'FAILED' || hosted != null
+                                  ? strings.paymentRetry
+                                  : strings.paymentOpen,
+                            ),
                           ),
                         if (_launchFailed) Text(strings.paymentLaunchFailed),
                       ],

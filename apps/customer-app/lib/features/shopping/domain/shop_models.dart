@@ -111,12 +111,14 @@ typedef OrderDetail = ({
   int totalTax,
   int merchandise,
 });
-typedef HostedPayment = ({Uri url, DateTime expiresAt});
+typedef HostedPayment = ({String id, Uri url, DateTime expiresAt});
+typedef PaymentAttempt = ({String id, String state, DateTime expiresAt});
 typedef Refund = ({int amount, String state});
 typedef Payment = ({
   String status,
   int payable,
   int offlineRefunded,
+  List<PaymentAttempt> attempts,
   List<Refund> refunds,
 });
 typedef SupportCase = ({

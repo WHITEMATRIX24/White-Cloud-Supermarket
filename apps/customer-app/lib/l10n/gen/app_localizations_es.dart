@@ -289,6 +289,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get catalogueMore => 'Cargar más';
 
   @override
+  String catalogueCached(String checkedAt) {
+    return 'Sin conexión. Productos consultados por última vez el $checkedAt. El precio y la disponibilidad pueden haber cambiado.';
+  }
+
+  @override
   String get catalogueBrands => 'Explorar por marca';
 
   @override
@@ -459,6 +464,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get paymentOpen => 'Abrir pago seguro';
+
+  @override
+  String get paymentRetry => 'Iniciar un nuevo intento de pago';
 
   @override
   String get paymentPending => 'Esperando confirmación del pago';
