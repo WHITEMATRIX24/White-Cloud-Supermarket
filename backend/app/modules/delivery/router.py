@@ -13,6 +13,7 @@ from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.delivery import cash_settlement, dispatch, proof, returns, upi
+from app.modules.delivery.admin_reads import DeliveryHistory, delivery_history
 from app.modules.delivery.models import DeliveryAttempt, DeliveryTask, DispatchBagScan
 from app.modules.delivery.proof_models import DoorPayment
 from app.modules.delivery.returns_models import CashSettlement, ReturnReceipt
@@ -190,6 +191,12 @@ async def work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> dispatch.
             else None
         ),
     )
+
+
+@router.get("/{task_id}/history")
+async def task_history(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> DeliveryHistory:
+    await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+    return await delivery_history(db, store_id, task_id)
 
 
 @router.post("/{task_id}/assignment")
@@ -493,6 +500,14 @@ async def settle_cash(
         cash_settlement.SettlementView,
         lambda: cash_settlement.receive_cash(db, store_id, actor.user_id, key, body),
     )
+
+
+@manager_router.get("/{settlement_id}")
+async def settlement_detail(
+    store_id: UUID, settlement_id: UUID, db: Db, actor: Actor
+) -> cash_settlement.SettlementDetail:
+    await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+    return await cash_settlement.settlement_detail(db, store_id, settlement_id)
 
 
 @manager_router.post("/{settlement_id}/variance-review")

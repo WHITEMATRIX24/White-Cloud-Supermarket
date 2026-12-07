@@ -1,0 +1,482 @@
+const manager = '/v1/manager/stores/{store_id}';
+const inventory = '/v1/staff/stores/{store_id}/inventory';
+const delivery = '/v1/delivery/stores/{store_id}/tasks';
+const picking = '/v1/fulfilment/stores/{store_id}/pick-tasks';
+const platform = '/v1/admin/platform';
+const rules = '/v1/admin/stores/{store_id}';
+
+export interface View {
+  title: string;
+  path: string;
+  columns: string[];
+  detail?: { path: string; parameter: string; key: string }[];
+  actions?: string[];
+  filters?: Record<string, string>;
+  searchOrders?: boolean;
+  superOnly?: boolean;
+}
+interface Workspace {
+  title: string;
+  description: string;
+  global?: boolean;
+  views: View[];
+}
+
+export const workspaces: Record<string, Workspace> = {
+  orders: {
+    title: 'Orders',
+    description: 'Monitor order commitments, exceptions and payment state.',
+    views: [
+      {
+        title: 'Order board',
+        path: manager + '/orders',
+        searchOrders: true,
+        columns: ['public_ref', 'status', 'payable_paise', 'window_start', 'safety_blocked'],
+        detail: [
+          { path: manager + '/orders/{order_id}', parameter: 'order_id', key: 'id' },
+          { path: manager + '/orders/{order_id}/payment', parameter: 'order_id', key: 'id' }
+        ],
+        actions: [
+          manager + '/orders/{order_id}/invoice',
+          manager + '/orders/{order_id}/support-cases'
+        ]
+      },
+      {
+        title: 'Order exceptions',
+        path: manager + '/order-exceptions',
+        columns: ['code', 'order_id', 'short_units', 'created_at']
+      },
+      {
+        title: 'Capacity allocations',
+        path: manager + '/capacity-allocations',
+        columns: ['order_id', 'state', 'orders', 'item_units']
+      }
+    ]
+  },
+  catalogue: {
+    title: 'Catalogue',
+    description: 'Review immutable product versions and their publication eligibility.',
+    views: [
+      {
+        title: 'Product reviews',
+        path: '/v1/manager/review-queue',
+        columns: ['name', 'approval', 'authenticity', 'ineligibility'],
+        detail: [
+          {
+            path: '/v1/manager/products/{version_id}',
+            parameter: 'version_id',
+            key: 'product_version_id'
+          },
+          {
+            path: manager + '/products/{version_id}/media',
+            parameter: 'version_id',
+            key: 'product_version_id'
+          }
+        ],
+        actions: [
+          '/v1/manager/products/{version_id}/approval/{action}',
+          '/v1/manager/products/{version_id}/authenticity/{action}',
+          '/v1/staff/catalogue/versions/{base_id}/revisions',
+          '/v1/manager/prices/{version_id}',
+          '/v1/manager/listings/{version_id}/{action}',
+          manager + '/products/{version_id}/media',
+          manager + '/media/{media_id}/state'
+        ]
+      },
+      {
+        title: 'Ingestion drafts',
+        path: '/v1/manager/ingestion/drafts',
+        columns: ['normalized_barcode', 'state', 'revision', 'updated_at'],
+        detail: [
+          {
+            path: '/v1/staff/ingestion/drafts/{draft_id}/comparison',
+            parameter: 'draft_id',
+            key: 'id'
+          }
+        ],
+        actions: ['/v1/staff/ingestion/drafts/{draft_id}/workflow/{action}']
+      },
+      {
+        title: 'Published products',
+        path: '/v1/catalogue',
+        columns: ['name', 'price_paise', 'available']
+      },
+      ...[
+        ['Categories', 'categories'],
+        ['Suppliers', 'suppliers'],
+        ['Tax classifications', 'tax']
+      ].map(([title, kind]) => ({
+        title,
+        path: manager + '/catalogue/reference/{kind}',
+        columns: ['label', 'detail', 'id'],
+        filters: { kind },
+        actions:
+          kind === 'categories' ? ['/v1/admin/categories/{category_id}/publication-policy'] : []
+      }))
+    ]
+  },
+  inventory: {
+    title: 'Inventory',
+    description: 'Inspect custody balances and review stock exceptions.',
+    views: [
+      {
+        title: 'Stock summaries',
+        path: inventory + '/summaries',
+        columns: [
+          'sku_id',
+          'physical_on_hand',
+          'sellable_on_hand',
+          'reserved',
+          'picked_for_orders',
+          'blocked_on_hand'
+        ]
+      },
+      {
+        title: 'Lots and bins',
+        path: inventory + '/lots',
+        columns: ['batch_no', 'status', 'expires_on', 'blocked_on_hand'],
+        detail: [
+          { path: inventory + '/lots/{lot_id}', parameter: 'lot_id', key: 'id' },
+          { path: '/v1/manager/lots/{lot_id}', parameter: 'lot_id', key: 'id' }
+        ],
+        actions: ['/v1/manager/lots/{lot_id}/{action}']
+      },
+      {
+        title: 'Expiry',
+        path: inventory + '/expiry',
+        columns: ['batch_no', 'expires_on', 'status']
+      },
+      {
+        title: 'Counts',
+        path: manager + '/inventory/counts',
+        columns: ['id', 'review_status', 'submitted_at'],
+        detail: [{ path: inventory + '/counts/{session_id}', parameter: 'session_id', key: 'id' }],
+        actions: [manager + '/inventory/counts/{session_id}/review']
+      },
+      {
+        title: 'Adjustment and disposal requests',
+        path: manager + '/inventory/requests',
+        columns: ['kind', 'state', 'quantity', 'reason'],
+        actions: [manager + '/inventory/requests/{request_id}/decision']
+      },
+      {
+        title: 'Damage observations',
+        path: manager + '/inventory/damage-reports',
+        columns: ['cause', 'quantity', 'reason', 'created_at']
+      },
+      {
+        title: 'Exceptions',
+        path: manager + '/inventory/exceptions',
+        columns: ['code', 'lot_id', 'opened_at', 'acknowledged_at'],
+        actions: [manager + '/inventory/exceptions/{exception_id}/acknowledge']
+      },
+      {
+        title: 'Reconciliation',
+        path: manager + '/inventory/reconciliation',
+        columns: ['id', 'issue_count', 'created_at'],
+        detail: [
+          { path: manager + '/inventory/reconciliation/{run_id}', parameter: 'run_id', key: 'id' }
+        ],
+        actions: [manager + '/inventory/reconciliation']
+      }
+    ]
+  },
+  fulfilment: {
+    title: 'Fulfilment',
+    description: 'Follow pick allocation, accepted scans, bags and shortage outcomes.',
+    views: [
+      {
+        title: 'Pick tasks',
+        path: picking,
+        columns: ['id', 'order_id', 'state', 'picker_id'],
+        detail: [
+          { path: picking + '/{task_id}', parameter: 'task_id', key: 'id' },
+          { path: picking + '/{task_id}/short-picks', parameter: 'task_id', key: 'id' }
+        ],
+        actions: [
+          picking + '/{task_id}/assignment',
+          picking + '/{task_id}/cancellation',
+          picking + '/{task_id}/short-picks/{report_id}/cancel'
+        ]
+      }
+    ]
+  },
+  delivery: {
+    title: 'Delivery',
+    description: 'Monitor Rider attempts, dispatch, collections and returns.',
+    views: [
+      {
+        title: 'Delivery tasks',
+        path: delivery,
+        columns: ['id', 'order_id', 'state', 'rider_id'],
+        detail: [
+          { path: delivery + '/{task_id}', parameter: 'task_id', key: 'id' },
+          { path: delivery + '/{task_id}/history', parameter: 'task_id', key: 'id' },
+          { path: delivery + '/{task_id}/returns', parameter: 'task_id', key: 'id' }
+        ],
+        actions: [
+          delivery + '/{task_id}/assignment',
+          delivery + '/{task_id}/reattempt',
+          delivery + '/{task_id}/returns/{receipt_id}/items/{scan_id}/disposition',
+          delivery + '/{task_id}/returns/close'
+        ]
+      },
+      {
+        title: 'Cash settlements',
+        path: manager + '/cash-settlements',
+        columns: ['rider_id', 'expected_paise', 'received_paise', 'variance_paise', 'state'],
+        detail: [
+          {
+            path: manager + '/cash-settlements/{settlement_id}',
+            parameter: 'settlement_id',
+            key: 'id'
+          }
+        ],
+        actions: [
+          manager + '/cash-settlements',
+          manager + '/cash-settlements/{settlement_id}/variance-review'
+        ]
+      }
+    ]
+  },
+  support: {
+    title: 'Support',
+    description: 'Review customer cases, guarded refunds and escalations.',
+    views: [
+      {
+        title: 'Support cases',
+        path: manager + '/support-cases',
+        columns: ['id', 'category', 'state', 'created_at'],
+        detail: [{ path: manager + '/support-cases/{case_id}', parameter: 'case_id', key: 'id' }],
+        actions: [
+          manager + '/support-cases/{case_id}/messages',
+          manager + '/support-cases/{case_id}/state',
+          manager + '/support-cases/{case_id}/refund',
+          manager + '/support-cases/{case_id}/offline-refunds/{refund_id}/payout-evidence'
+        ]
+      }
+    ]
+  },
+  finance: {
+    title: 'Payments & documents',
+    description: 'Review verified payment activity and issued documents.',
+    views: [
+      {
+        title: 'Order payments',
+        path: manager + '/orders',
+        columns: ['public_ref', 'status', 'payable_paise', 'created_at'],
+        detail: [
+          { path: manager + '/orders/{order_id}/payment', parameter: 'order_id', key: 'id' },
+          { path: manager + '/orders/{order_id}/invoice', parameter: 'order_id', key: 'id' },
+          { path: manager + '/orders/{order_id}/credit-notes', parameter: 'order_id', key: 'id' }
+        ],
+        actions: [
+          manager + '/payment-captures/{capture_id}/refunds',
+          manager + '/invoices/{invoice_id}/credit-notes',
+          manager + '/orders/{order_id}/invoice'
+        ]
+      },
+      {
+        title: 'Issued invoices',
+        path: manager + '/invoices',
+        columns: ['number', 'order_id', 'total_paise', 'issued_at'],
+        detail: [
+          { path: manager + '/orders/{order_id}/invoice', parameter: 'order_id', key: 'order_id' }
+        ]
+      },
+      {
+        title: 'Issued credit notes',
+        path: manager + '/credit-notes',
+        columns: ['number', 'invoice_number', 'order_id', 'amount_paise', 'issued_at'],
+        detail: [{ path: manager + '/credit-notes/{credit_id}', parameter: 'credit_id', key: 'id' }]
+      }
+    ]
+  },
+  planning: {
+    title: 'Delivery planning',
+    description: 'Review operating hours, effective delivery fees and booked capacity.',
+    views: [
+      {
+        title: 'Availability',
+        path: manager + '/operational-availability',
+        columns: ['status', 'reason']
+      },
+      {
+        title: 'Operating schedules',
+        path: manager + '/operating-schedules',
+        columns: ['revision', 'effective_from', 'effective_to', 'intervals'],
+        actions: [rules + '/operating-schedules']
+      },
+      {
+        title: 'Exceptional closures',
+        path: manager + '/closures',
+        columns: ['starts_at', 'ends_at', 'reason', 'cancelled_at'],
+        actions: [rules + '/closures', rules + '/closures/{closure_id}/cancel']
+      },
+      {
+        title: 'Delivery fee rules',
+        path: manager + '/delivery-fee-rules',
+        columns: ['service_area_id', 'fee_paise', 'starts_at', 'ends_at'],
+        actions: [rules + '/delivery-fee-rules']
+      },
+      {
+        title: 'Capacity policies',
+        path: manager + '/capacity-policies',
+        columns: ['status', 'window_minutes', 'max_orders', 'max_item_units'],
+        actions: [rules + '/capacity-policies']
+      },
+      {
+        title: 'Capacity windows',
+        path: manager + '/capacity-windows',
+        columns: [
+          'starts_at',
+          'status',
+          'held_orders',
+          'committed_orders',
+          'consumed_orders',
+          'held_item_units',
+          'committed_item_units',
+          'consumed_item_units'
+        ],
+        actions: [rules + '/capacity-windows/generate']
+      }
+    ]
+  },
+  notifications: {
+    title: 'Notifications',
+    description: 'Review outbound events and replay eligible dead letters with authorization.',
+    views: [
+      {
+        title: 'Dead letters',
+        path: manager + '/notification-outbox',
+        columns: ['event_type', 'state', 'attempts', 'last_error'],
+        detail: [
+          { path: manager + '/notification-outbox/{event_id}', parameter: 'event_id', key: 'id' }
+        ],
+        actions: [rules + '/notification-outbox/{event_id}/replay']
+      },
+      ...[
+        ['Pending', 'PENDING'],
+        ['In progress', 'LEASED'],
+        ['Processed', 'DONE']
+      ].map(([title, state]) => ({
+        title,
+        path: manager + '/notification-outbox',
+        columns: ['event_type', 'state', 'attempts', 'last_error'],
+        detail: [
+          { path: manager + '/notification-outbox/{event_id}', parameter: 'event_id', key: 'id' }
+        ],
+        filters: { state }
+      })),
+      {
+        title: 'Templates',
+        path: '/v1/admin/notification-templates',
+        columns: ['event_type', 'channel', 'revision'],
+        actions: ['/v1/admin/notification-templates'],
+        superOnly: true
+      }
+    ]
+  },
+  platform: {
+    title: 'Platform',
+    description: 'Configure stores, legal entities and postcode coverage.',
+    global: true,
+    views: [
+      {
+        title: 'Stores',
+        path: platform + '/stores',
+        columns: ['name', 'code', 'timezone', 'is_active'],
+        actions: [platform + '/stores']
+      },
+      {
+        title: 'Legal entities',
+        path: platform + '/legal-entities',
+        columns: ['name', 'code', 'is_active'],
+        actions: [platform + '/legal-entities']
+      },
+      {
+        title: 'Service areas',
+        path: platform + '/service-areas',
+        columns: ['name', 'code', 'is_active'],
+        actions: [platform + '/service-areas']
+      },
+      {
+        title: 'Postcode coverage',
+        path: platform + '/stores/{store_id}/coverage',
+        columns: ['postal_code', 'service_area_id', 'priority'],
+        actions: [platform + '/stores/{store_id}/coverage']
+      }
+    ]
+  },
+  staff: {
+    title: 'Staff access',
+    description: 'Review staff accounts, MFA enrollment and role assignments.',
+    global: true,
+    views: [
+      {
+        title: 'Staff accounts',
+        path: '/v1/admin/staff',
+        columns: ['display_name', 'login_name', 'status', 'mfa_enrolled', 'roles'],
+        actions: ['/v1/admin/staff/{user_id}/roles']
+      }
+    ]
+  },
+  tax: {
+    title: 'Tax configuration',
+    description: 'Review effective tax settings and fiscal document policies.',
+    global: true,
+    views: [
+      {
+        title: 'Delivery tax profiles',
+        path: '/v1/admin/delivery-tax-profiles',
+        columns: [
+          'classification_id',
+          'rate_basis_points',
+          'tax_inclusive',
+          'starts_at',
+          'ends_at'
+        ],
+        actions: [
+          '/v1/admin/delivery-tax-profiles',
+          '/v1/admin/product-tax-profiles',
+          rules + '/commerce-tax-contexts',
+          rules + '/invoice-policies'
+        ]
+      }
+    ]
+  },
+  audit: {
+    title: 'Audit history',
+    description: 'Review recorded administrative actions and request references.',
+    global: true,
+    views: [
+      {
+        title: 'Audit events',
+        path: '/v1/admin/audit-events',
+        columns: ['occurred_at', 'action', 'outcome', 'actor_user_id', 'store_id', 'request_id']
+      }
+    ]
+  }
+};
+
+export const readings = new Set(
+  Object.values(workspaces).flatMap((workspace) =>
+    workspace.views.flatMap((view) => [
+      view.path,
+      ...(view.detail ?? []).map((detail) => detail.path)
+    ])
+  )
+);
+readings.add('/v1/staff/ingestion/evidence/{evidence_id}');
+export const printableDocuments = new Map([
+  [manager + '/orders/{order_id}/invoice', 'invoice'],
+  [manager + '/credit-notes/{credit_id}', 'credit note']
+]);
+for (const path of printableDocuments.keys()) readings.add(path + '/print');
+readings.add(manager + '/dashboard');
+
+export const actions = new Set(
+  Object.values(workspaces).flatMap((workspace) =>
+    workspace.views.flatMap((view) => view.actions ?? [])
+  )
+);

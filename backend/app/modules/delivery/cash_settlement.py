@@ -34,6 +34,35 @@ class SettlementView(BaseModel):
     state: str
 
 
+class SettlementDetail(SettlementView):
+    received_by: UUID
+    received_at: datetime
+    reviewed_by: UUID | None
+    reviewed_at: datetime | None
+    review_reason: str | None
+    order_ids: list[UUID]
+
+
+async def settlement_detail(db: AsyncSession, store: UUID, identifier: UUID) -> SettlementDetail:
+    row = await db.get(CashSettlement, identifier)
+    if row is None or row.store_id != store:
+        raise CommandProblem(404, "CASH_SETTLEMENT_NOT_FOUND")
+    orders = await db.scalars(
+        select(CashSettlementItem.order_id)
+        .where(CashSettlementItem.settlement_id == row.id)
+        .order_by(CashSettlementItem.order_id)
+    )
+    return SettlementDetail(
+        **SettlementView.model_validate(row).model_dump(),
+        received_by=row.received_by,
+        received_at=row.received_at,
+        reviewed_by=row.reviewed_by,
+        reviewed_at=row.reviewed_at,
+        review_reason=row.review_reason,
+        order_ids=list(orders),
+    )
+
+
 async def receive_cash(
     db: AsyncSession, store: UUID, actor: UUID, key: UUID, body: CashReceipt
 ) -> SettlementView:

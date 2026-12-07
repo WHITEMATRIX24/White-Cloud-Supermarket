@@ -1,6 +1,6 @@
 # White Cloud logical architecture
 
-Three clients (Customer Flutter, Staff Flutter, Admin Next.js) communicate over REST/JSON with one FastAPI modular monolith. PostgreSQL is the sole authority for inventory, reservations, orders, payments, tax snapshots and audit records. Redis supports cache, rate limits and Celery queues; it is never the stock authority. Private S3-compatible object storage holds product images, label photos and verification evidence.
+Three clients (Customer Flutter, Staff Flutter, Admin Next.js) use one FastAPI modular monolith. The Flutter clients call its REST API. Admin requests pass through the Next.js authenticated gateway using the signed-in Staff identity and selected store. FastAPI owns authorization and business rules. PostgreSQL is the authority for inventory, reservations, orders, payments, tax snapshots and audit records. Redis supports cache, rate limits and Celery queues. Private S3-compatible object storage holds product images, label photos and verification evidence. [Admin integration](../clients/api-integration-guide.md)
 
 ## MVP backend domains
 

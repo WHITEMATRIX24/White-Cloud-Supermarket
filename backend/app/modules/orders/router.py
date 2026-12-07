@@ -15,6 +15,7 @@ from app.modules.fulfilment.cancellation import customer_cancel
 from app.modules.identity.address_router import Customer, private_address_response
 from app.modules.identity.addresses import AddressView
 from app.modules.identity.authorization import PermissionCode, has_permission
+from app.modules.inventory.reservation_reads import ReservationGeneration, reservation_generations
 from app.modules.orders import carts, quotes
 from app.modules.orders.checkout import OrderRef, PlaceOrder, place_order, require_checkout_enabled
 from app.modules.orders.lifecycle import order_items, owner_order
@@ -102,6 +103,12 @@ class CapacityView(BaseModel):
     state: Literal["HELD", "COMMITTED", "CONSUMED", "RELEASED"]
     created_at: datetime
     released_at: datetime | None
+
+
+class ManagerOrderDetail(OrderDetail):
+    quote_id: UUID
+    reservations: list[ReservationGeneration]
+    capacity_allocations: list[CapacityView]
 
 
 class TaxConfigRef(BaseModel):
@@ -295,7 +302,10 @@ async def orders(
 @router.get("/orders/{order_id}")
 async def detail(order_id: UUID, db: Db, actor: Customer) -> OrderDetail:
     await _customer(db, actor, orders=True)
-    row = await owner_order(db, actor.user_id, order_id)
+    return await _order_detail(db, await owner_order(db, actor.user_id, order_id))
+
+
+async def _order_detail(db: Db, row: Order) -> OrderDetail:
     summary = OrderSummary.model_validate(row)
     window = await assigned_window(db, row.id)
     history = await db.scalars(
@@ -357,10 +367,34 @@ async def store_orders(
     actor: Actor,
     after: UUID | None = None,
     limit: Limit = 25,
+    state: OrderState | None = None,
+    q: Annotated[str | None, Query(min_length=2, max_length=48)] = None,
 ) -> Page[OrderSummary]:
     await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
-    return await _page(
-        db, Order, select(Order).where(Order.store_id == store_id), OrderSummary, after, limit
+    query = select(Order).where(Order.store_id == store_id)
+    if state:
+        query = query.where(Order.status == state)
+    if q:
+        query = query.where(Order.public_ref.icontains(q, autoescape=True))
+    return await _page(db, Order, query, OrderSummary, after, limit)
+
+
+@router.get(MANAGER + "/orders/{order_id}", dependencies=[Depends(private_address_response)])
+async def store_order(store_id: UUID, order_id: UUID, db: Db, actor: Actor) -> ManagerOrderDetail:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    row = await db.scalar(select(Order).where(Order.id == order_id, Order.store_id == store_id))
+    if row is None:
+        raise CommandProblem(404, "ORDER_NOT_FOUND")
+    allocations = await db.scalars(
+        select(CapacityAllocation)
+        .where(CapacityAllocation.store_id == store_id, CapacityAllocation.order_id == order_id)
+        .order_by(CapacityAllocation.created_at, CapacityAllocation.id)
+    )
+    return ManagerOrderDetail(
+        **(await _order_detail(db, row)).model_dump(),
+        quote_id=row.quote_id,
+        reservations=await reservation_generations(db, store_id, order_id),
+        capacity_allocations=[CapacityView.model_validate(item) for item in allocations],
     )
 
 

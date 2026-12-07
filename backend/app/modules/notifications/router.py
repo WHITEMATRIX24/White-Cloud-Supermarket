@@ -17,6 +17,7 @@ from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, Wor
 from app.modules.identity.address_router import Customer, private_address_response
 from app.modules.identity.authorization import PermissionCode
 from app.modules.notifications.models import (
+    NotificationAttempt,
     NotificationPreference,
     NotificationRecord,
     NotificationTemplate,
@@ -57,6 +58,26 @@ class OutboxView(BaseModel):
     state: str
     attempts: int
     last_error: str | None
+
+
+class AttemptSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    number: int
+    outcome: str
+    error_code: str | None
+    created_at: datetime
+
+
+class NotificationSummary(BaseModel):
+    channel: str
+    provider: str
+    state: str
+    attempts: list[AttemptSummary]
+
+
+class OutboxDetail(OutboxView):
+    created_at: datetime
+    notices: list[NotificationSummary]
 
 
 class ReplayInput(Body):
@@ -129,15 +150,66 @@ async def approve_template(
 
 
 @router.get("/manager/stores/{store_id}/notification-outbox")
-async def store_outbox(store_id: UUID, db: Db, actor: Actor, limit: Limit = 25) -> list[OutboxView]:
+async def store_outbox(
+    store_id: UUID,
+    db: Db,
+    actor: Actor,
+    limit: Limit = 25,
+    state: Literal["PENDING", "LEASED", "DONE", "DEAD"] | None = "DEAD",
+) -> list[OutboxView]:
     await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    query = select(OutboxEvent).where(OutboxEvent.store_id == store_id)
+    if state is not None:
+        query = query.where(OutboxEvent.state == state)
+    rows = await db.scalars(query.order_by(OutboxEvent.next_at, OutboxEvent.id).limit(limit))
+    return [OutboxView.model_validate(row) for row in rows]
+
+
+@router.get("/manager/stores/{store_id}/notification-outbox/{event_id}")
+async def outbox_detail(store_id: UUID, event_id: UUID, db: Db, actor: Actor) -> OutboxDetail:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    event = await db.get(OutboxEvent, event_id)
+    if event is None or event.store_id != store_id:
+        raise CommandProblem(404, "OUTBOX_EVENT_NOT_FOUND")
+    records = await db.execute(
+        select(NotificationRecord, NotificationAttempt)
+        .outerjoin(
+            NotificationAttempt, NotificationAttempt.notification_id == NotificationRecord.id
+        )
+        .where(NotificationRecord.event_id == event.id)
+        .order_by(NotificationRecord.channel, NotificationAttempt.number)
+    )
+    notices: dict[UUID, NotificationSummary] = {}
+    for record, attempt in records:
+        if record.id not in notices:
+            notices[record.id] = NotificationSummary(
+                channel=record.channel,
+                provider=record.provider,
+                state=record.state,
+                attempts=[],
+            )
+        if attempt:
+            notices[record.id].attempts.append(AttemptSummary.model_validate(attempt))
+    return OutboxDetail(
+        **OutboxView.model_validate(event).model_dump(),
+        created_at=event.created_at,
+        notices=list(notices.values()),
+    )
+
+
+@router.get("/admin/notification-templates")
+async def list_templates(db: Db, actor: Actor, limit: Limit = 25) -> list[TemplateView]:
+    await _staff(db, actor, PermissionCode.PLATFORM_RULES)
     rows = await db.scalars(
-        select(OutboxEvent)
-        .where(OutboxEvent.store_id == store_id, OutboxEvent.state == "DEAD")
-        .order_by(OutboxEvent.next_at, OutboxEvent.id)
+        select(NotificationTemplate)
+        .order_by(
+            NotificationTemplate.event_type,
+            NotificationTemplate.channel,
+            NotificationTemplate.revision.desc(),
+        )
         .limit(limit)
     )
-    return [OutboxView.model_validate(row) for row in rows]
+    return [TemplateView.model_validate(row) for row in rows]
 
 
 @router.post("/admin/stores/{store_id}/notification-outbox/{event_id}/replay")

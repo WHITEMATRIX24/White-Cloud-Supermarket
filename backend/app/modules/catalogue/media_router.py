@@ -9,11 +9,27 @@ from app.core.problems import CommandProblem
 from app.modules.catalogue import media
 from app.modules.catalogue.media_models import ProductMedia
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
+from app.modules.catalogue.versions import scoped_version
 from app.modules.identity.authorization import PermissionCode
 from app.modules.orders.carts import Body
 from app.modules.orders.router import _staff
 
 router = APIRouter(route_class=WorkflowRoute, tags=["product media"], responses=WRITE_ERRORS)
+
+
+@router.get("/manager/stores/{store_id}/products/{version_id}/media")
+async def review_media(
+    store_id: UUID, version_id: UUID, db: Db, actor: Actor
+) -> list[media.MediaStatus]:
+    await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
+    await scoped_version(db, store_id, version_id)
+    rows = await db.scalars(
+        select(ProductMedia)
+        .where(ProductMedia.store_id == store_id, ProductMedia.version_id == version_id)
+        .order_by(ProductMedia.display_order, ProductMedia.id)
+        .limit(100)
+    )
+    return [media.MediaStatus.model_validate(row) for row in rows]
 
 
 class MediaUploadClaim(Body):

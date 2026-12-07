@@ -41,10 +41,14 @@ async def has_version_lots(db: AsyncSession, store_id: UUID, version_id: UUID) -
     )
 
 
+def received_versions(store_id: UUID):
+    return select(Lot.product_version_id).where(Lot.store_id == store_id).distinct()
+
+
 async def store_version_ids(
     db: AsyncSession, store_id: UUID, after: UUID | None, limit: int
 ) -> list[UUID]:
-    stmt = select(Lot.product_version_id).where(Lot.store_id == store_id).distinct()
+    stmt = received_versions(store_id)
     if after is not None:
         stmt = stmt.where(Lot.product_version_id > after)
     return list(await db.scalars(stmt.order_by(Lot.product_version_id).limit(limit)))

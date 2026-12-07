@@ -1,6 +1,6 @@
 # API integration guide
 
-The FastAPI contract covers 182 operations across 171 paths. Business routes use `/v1`. Health and readiness use unversioned paths. Store, role, and ownership checks are documented separately from bearer authentication. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [Security and permissions matrix](../architecture/security-and-permissions.md)
+The FastAPI contract covers 208 operations across 190 paths. Business routes use `/v1`. Health and readiness use unversioned paths. Store, role, and ownership checks are documented separately from bearer authentication. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [Security and permissions matrix](../architecture/security-and-permissions.md)
 
 ## Shared client rules
 
@@ -26,7 +26,9 @@ See the [customer](customer-app-specification.md), [staff](staff-app-specificati
 
 The Flutter clients use Riverpod, GoRouter, Dio and secure storage. Keep API transport and session refresh in the data layer. UI components consume typed repositories. Treat route guards as presentation logic and keep backend authorization on every protected call. Staff can persist authorized intake drafts, count observations and native label photo captures with their original requester context. On reconnect, send the original command keys and payloads. A rejected or conflicting photo stays encrypted for review.
 
-The Next.js starter uses App Router and TanStack Query. The client specification assigns White Cloud auth to server-side session handling and scoped API calls. An administrative gateway should keep refresh credentials on the server or in appropriately protected cookies. Browser caches must be keyed by actor, store, resource and filter. Evict store data when scope is changed or revoked. The current Next.js starter still includes example pages and mock data.
+The Next.js Admin app uses App Router and TanStack Query. The browser signs in through `/api/admin/session` and sends approved operations through `/api/admin/operations`. FastAPI Staff tokens remain in the Admin server session. The browser presents an opaque HttpOnly, SameSite=Strict session cookie and sends writes from the configured application origin. Queries include actor, store, resource and filter. Store changes remount the workspace and reset its active queries. The gateway accepts the operation template plus declared parameters and uses the generated OpenAPI projection to resolve the upstream request.
+
+Admin configuration routes under `/v1/admin` require Super Admin. Store dashboards and order, delivery, catalogue, cash, invoice, credit-note and outbox detail reads use their store-scoped backend permissions. The audit API uses cursor pagination and can filter by actor, store, action and request. Bounded registers show the latest records returned by each backend endpoint. Private media and printable documents use the same verified browser session as other operational reads. [Admin specification](admin-web-specification.md)
 
 The versioned OpenAPI JSON is the shared type generation source. Generate only the types and clients for implemented paths. Planned screens and actions are labeled in the specifications and must stay hidden or disabled until their contracts are implemented.
 

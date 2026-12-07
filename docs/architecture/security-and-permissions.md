@@ -14,6 +14,18 @@ The role grants come from the identity migration and the backend permission reso
 
 Manager and Super Admin permissions require a staff session with a verified second factor. The resolver does not infer other role grants from a privileged title. For example, the store Manager assigns a Rider or Picker and does not inherit the Rider's collection or the Picker's physical scan permission.
 
+## Admin gateway and permission checks
+
+The Admin app accepts MFA-verified Managers and Super Admins. The browser cookie identifies a process-local session and uses HttpOnly, SameSite=Strict and Secure for HTTPS. A write requires the configured browser origin and rejects cross-site fetch metadata. Every forwarded request uses the signed-in Staff token and an exact OpenAPI operation from the Admin allowlist. FastAPI still validates the grant, requested store, maker-checker rules, decision limits and resource associations.
+
+| Operation group | Backend scope |
+| --- | --- |
+| Audit history | Global `platform.users.manage`. Filtered cursor reads return actor, store, action, outcome, resource and request correlation. Decision payloads and embedded secrets are excluded. |
+| Directory and role grants | Global `platform.users.manage` for staff directory reads and `platform.roles.manage` for grants. Manager grants require MFA enrollment. Role changes are audited. Password verifiers and seed material are excluded. |
+| Platform setup | Global `platform.stores.manage` for legal entities, store configuration and coverage. Platform commands keep the actor and idempotency key for audit. |
+| Manager operational history | Authorized store plus each domain permission. Delivery history returns assignment, dispatch and verified-proof metadata without challenge data. Invoice and credit-note views require support decision authority and store linkage. |
+| Notification operations | Scoped `fulfilment.monitor` for outbox reads and `platform.rules.manage` for replay. Attempt detail excludes payloads and provider credentials. |
+
 ## Ownership, sensitive fields and separation of duties
 
 | Surface | Enforcement |

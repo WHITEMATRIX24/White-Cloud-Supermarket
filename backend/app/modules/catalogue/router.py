@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select, text
+from sqlalchemy import select, text, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -27,7 +27,7 @@ from app.modules.audit.service import record_event
 from app.modules.authenticity.service import lot_decision, product_decision
 from app.modules.catalogue.commands import authorize, claim
 from app.modules.catalogue.decisions import approval, decide_data, decide_lot, decide_product
-from app.modules.catalogue.models import Category, ProductVersion
+from app.modules.catalogue.models import Category, ProductVersion, Sku, SkuBarcode
 from app.modules.catalogue.publication import (
     CatalogueItem,
     change_listing,
@@ -40,6 +40,11 @@ from app.modules.catalogue.publication_models import (
     ProductVersionOrigin,
     PublicationCommand,
     StoreListing,
+)
+from app.modules.catalogue.receiving import (
+    ReceivingChoice,
+    receiving_classifications,
+    receiving_suppliers,
 )
 from app.modules.catalogue.versions import (
     DeclarationKey,
@@ -63,10 +68,11 @@ from app.modules.ingestion.evidence import (
     evidence_for_store,
     upload,
 )
-from app.modules.ingestion.review import submitted_version_ids
+from app.modules.ingestion.review import submitted_version_ids, submitted_versions
 from app.modules.inventory.eligibility import (
     defer_authenticity_hold,
     lot_details,
+    received_versions,
     store_version_ids,
     version_lot_ids,
 )
@@ -262,6 +268,32 @@ class ProductReview(ReviewItem):
     contributor_ids: list[UUID]
     lot_ids: list[UUID]
     more_lots: bool
+    sku_code: str
+    label_version_id: UUID
+    version: int
+    mrp_paise: int | None
+    brand: str | None
+    variant: str | None
+    category_id: UUID | None
+    tax_classification_id: UUID | None
+    versions: list["VersionReference"]
+    barcodes: list["ReviewBarcode"]
+
+
+class VersionReference(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    version: int
+    name: str
+    label_version_id: UUID
+    created_at: datetime
+
+
+class ReviewBarcode(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    scheme: str
+    normalized_code: str
+    retired_at: datetime | None
 
 
 class LotReview(BaseModel):
@@ -770,11 +802,41 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
     reasons, _ = await publication_status(db, store_id, version, listing, at=datetime.now(UTC))
     _, _, label = await assess_version(db, version)
     lots = await version_lot_ids(db, store_id, version_id, limit=101)
+    scoped = union(
+        select(ProductVersionOrigin.product_version_id).where(
+            ProductVersionOrigin.store_id == store_id
+        ),
+        received_versions(store_id),
+        submitted_versions(store_id),
+    )
+    versions = await db.scalars(
+        select(ProductVersion)
+        .where(ProductVersion.sku_id == version.sku_id, ProductVersion.id.in_(scoped))
+        .order_by(ProductVersion.version.desc())
+        .limit(50)
+    )
+    barcodes = await db.scalars(
+        select(SkuBarcode)
+        .where(SkuBarcode.sku_id == version.sku_id)
+        .order_by(SkuBarcode.retired_at.asc().nulls_first(), SkuBarcode.normalized_code)
+        .limit(50)
+    )
+    sku = await db.get(Sku, version.sku_id)
     return ProductReview(
         product_version_id=version_id,
         sku_id=version.sku_id,
         name=version.name,
         label=label,
+        sku_code=sku.sku_code,
+        label_version_id=version.label_version_id,
+        version=version.version,
+        mrp_paise=version.mrp_paise,
+        brand=version.brand,
+        variant=version.variant,
+        category_id=version.category_id,
+        tax_classification_id=version.tax_classification_id,
+        versions=[VersionReference.model_validate(item) for item in versions],
+        barcodes=[ReviewBarcode.model_validate(item) for item in barcodes],
         contributor_ids=sorted(await version_contributors(db, version)),
         lot_ids=lots[:100],
         more_lots=len(lots) > 100,
@@ -783,6 +845,21 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
         authenticity=await _decision_view(db, await product_decision(db, store_id, version_id)),
         ineligibility=reasons,
     )
+
+
+@router.get("/manager/stores/{store_id}/catalogue/reference/{kind}", responses=READ_ERRORS)
+async def catalogue_reference(
+    store_id: UUID,
+    kind: Literal["categories", "suppliers", "tax"],
+    db: Db,
+    actor: Actor,
+    q: Annotated[str, Query(max_length=100)] = "",
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> list[ReceivingChoice]:
+    await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
+    if kind == "suppliers":
+        return await receiving_suppliers(db, q.strip(), limit)
+    return await receiving_classifications(db, tax=kind == "tax", search=q.strip(), limit=limit)
 
 
 async def _start_catalogue_read(db: AsyncSession, store_id: UUID) -> None:
