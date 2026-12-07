@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from redis.exceptions import RedisError
 from sqlalchemy import select
@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.problems import CommandProblem
 from app.modules.catalogue.barcodes import BarcodeScheme
 from app.modules.catalogue.commands import authorize, claim
+from app.modules.catalogue.receiving import product_review_outcome
 from app.modules.catalogue.router import (
     READ_ERRORS,
     WRITE_ERRORS,
@@ -313,6 +314,32 @@ async def create(body: DraftSeed, key: RequestId, actor: Actor, db: Db) -> Draft
         return DraftView.model_validate(command.result)
     draft = await create_draft(db, body, actor.user_id, key)
     return await _save(db, command, DraftView.model_validate(draft))
+
+
+class ReceiverDraftView(DraftView):
+    review_outcome: str | None
+
+
+@router.get(PREFIX + "/drafts", responses=READ_ERRORS)
+async def receiver_drafts(
+    store_id: UUID,
+    response: Response,
+    actor: Actor,
+    db: Db,
+    limit: Annotated[int, Query(ge=1, le=50)] = 25,
+) -> list[ReceiverDraftView]:
+    await authorize(db, actor, store_id, PermissionCode.INGESTION_EDIT)
+    response.headers["Cache-Control"] = "no-store"
+    rows = await db.execute(
+        select(Draft, product_review_outcome(Draft.submitted_version_id, store_id))
+        .where(Draft.store_id == store_id, Draft.created_by == actor.user_id)
+        .order_by(Draft.updated_at.desc(), Draft.id.desc())
+        .limit(limit)
+    )
+    return [
+        ReceiverDraftView(**DraftView.model_validate(draft).model_dump(), review_outcome=outcome)
+        for draft, outcome in rows
+    ]
 
 
 @router.get(PREFIX + "/drafts/{draft_id}", responses=READ_ERRORS)

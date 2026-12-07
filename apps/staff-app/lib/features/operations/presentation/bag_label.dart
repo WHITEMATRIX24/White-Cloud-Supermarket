@@ -1,5 +1,9 @@
 import 'package:barcode/barcode.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
@@ -44,6 +48,58 @@ Future<void> showBagLabel(BuildContext context, String label) =>
           ),
         ),
         actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onPressed: () async {
+              final message = context.l10n.errorUnknown;
+              try {
+                final logo = await rootBundle.load(
+                  'packages/white_cloud_brand/derived/horizontal.png',
+                );
+                final document = pw.Document();
+                document.addPage(
+                  pw.Page(
+                    pageFormat: const PdfPageFormat(
+                      76 * PdfPageFormat.mm,
+                      80 * PdfPageFormat.mm,
+                    ),
+                    margin: const pw.EdgeInsets.all(14),
+                    build: (_) => pw.Column(
+                      children: [
+                        pw.Image(
+                          pw.MemoryImage(logo.buffer.asUint8List()),
+                          width: 142,
+                          height: 32,
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(14),
+                          child: pw.BarcodeWidget(
+                            barcode: Barcode.qrCode(),
+                            data: label,
+                            width: 112,
+                            height: 112,
+                            drawText: false,
+                          ),
+                        ),
+                        pw.Text(label, textAlign: pw.TextAlign.center),
+                      ],
+                    ),
+                  ),
+                );
+                await Printing.sharePdf(
+                  bytes: await document.save(),
+                  filename: '$label.pdf',
+                );
+              } on Exception {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(message)));
+                }
+              }
+            },
+            label: Text(context.l10n.staffExportBagLabel),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(context.l10n.staffConfirm),

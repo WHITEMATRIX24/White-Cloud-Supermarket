@@ -10,15 +10,127 @@ import 'package:white_cloud_staff/core/utils/result.dart';
 import 'package:white_cloud_staff/features/receiving/domain/receiving.dart';
 
 class HttpReceiving implements ReceivingRepository {
-  HttpReceiving(this._api, this._store) : _commands = StaffCommands(_api);
+  HttpReceiving(this._api, this._store, {String? staffId})
+    : _staffId = staffId,
+      _commands = StaffCommands(_api);
 
   final StaffApi _api;
   final StaffCommands _commands;
   final String _store;
+  final String? _staffId;
   final _reads = CancelToken();
   final _uploadKeys = <String, String>{};
 
   static const _intake = '/v1/staff/ingestion';
+  String get _receiving => '/v1/staff/stores/$_store/receiving';
+  String get _deliveries => '/v1/delivery/stores/$_store/tasks';
+
+  @override
+  Future<Result<ReturnBag>> returnBag(String label) => _api.request(
+    'GET',
+    '$_deliveries/return-bags/${Uri.encodeComponent(label)}',
+    (body) {
+      final data = jsonObject(body);
+      return (
+        task: data['task_id'] as String,
+        label: data['label_code'] as String,
+        lines: jsonList(data['lines'])
+            .map((row) {
+              final line = jsonObject(row);
+              return (
+                scan: line['pick_scan_id'] as String,
+                sku: line['sku_id'] as String,
+                lot: line['lot_id'] as String,
+                expected: line['expected'] as int,
+              );
+            })
+            .toList(growable: false),
+      );
+    },
+    cancelToken: _reads,
+  );
+
+  @override
+  Future<Result<String>> receiveReturn(
+    ReturnBag bag,
+    String bin,
+    List<int> counts,
+  ) => _commands.send(
+    '$_deliveries/${bag.task}/returns',
+    (body) => jsonObject(body)['id'] as String,
+    body: {
+      'label_code': bag.label,
+      'return_bin_id': bin,
+      'lines': [
+        for (final (index, line) in bag.lines.indexed)
+          {
+            'pick_scan_id': line.scan,
+            'sku_id': line.sku,
+            'lot_id': line.lot,
+            'received': counts[index],
+          },
+      ],
+    },
+  );
+
+  @override
+  Future<Result<List<ReceivingChoice>>> choices(
+    ReceivingOption kind,
+    String search,
+  ) => _api.request(
+    'GET',
+    '$_receiving/options/${kind.name}',
+    (body) {
+      return jsonList(body)
+          .map((item) {
+            final data = jsonObject(item);
+            return (
+              id: data['id'] as String,
+              label: data['label'] as String,
+              detail: data['detail'] as String,
+            );
+          })
+          .toList(growable: false);
+    },
+    query: {'q': search},
+    cancelToken: _reads,
+  );
+
+  @override
+  Future<Result<List<DraftHistoryItem>>> draftHistory() => _api.request(
+    'GET',
+    '$_intake/drafts',
+    (body) {
+      return jsonList(body)
+          .map((item) {
+            final data = jsonObject(item);
+            return (
+              draft: _decodeDraft(data),
+              outcome: data['review_outcome'] as String?,
+            );
+          })
+          .toList(growable: false);
+    },
+    query: {'store_id': _store},
+    cancelToken: _reads,
+  );
+
+  @override
+  Future<Result<List<ReceiptHistoryItem>>> receiptHistory() =>
+      _api.request('GET', '$_receiving/receipts', (body) {
+        return jsonList(body)
+            .map((item) {
+              final data = jsonObject(item);
+              return (
+                id: data['id'] as String,
+                date: DateTime.parse(data['received_at'] as String),
+                reference: data['invoice_ref'] as String?,
+                lots: data['lot_count'] as int,
+                blocked: data['blocked_units'] as int,
+              );
+            })
+            .toList(growable: false);
+      }, cancelToken: _reads);
 
   @override
   Future<Result<Lookup>> lookup(BarcodeQuery query) => _api.request(
@@ -52,6 +164,7 @@ class HttpReceiving implements ReceivingRepository {
       'scheme': query.scheme.code,
       'barcode': query.barcode,
     },
+    key: commandKey(),
     cancelToken: _reads,
   );
 
@@ -60,6 +173,7 @@ class HttpReceiving implements ReceivingRepository {
     '$_intake/sync',
     _decodeDraft,
     durableKey: draft.key,
+    staffId: _staffId,
     body: {
       'action': 'CREATE',
       'draft': {
@@ -125,27 +239,49 @@ class HttpReceiving implements ReceivingRepository {
   );
 
   @override
-  Future<Result<IntakeDraft>> attach(IntakeDraft draft, String evidence) =>
-      _commands.send(
-        '$_intake/drafts/${draft.id}/evidence',
-        _decodeDraft,
-        query: {'store_id': _store},
-        body: {'expected_revision': draft.revision, 'evidence_id': evidence},
-      );
+  Future<Result<IntakeDraft>> attach(
+    IntakeDraft draft,
+    String evidence, {
+    String? key,
+  }) => _attach(draft.id, draft.revision, evidence, key);
+
+  @override
+  Future<Result<IntakeDraft>> attachRevision(
+    String draft,
+    int revision,
+    String evidence, {
+    required String key,
+  }) => _attach(draft, revision, evidence, key);
+
+  Future<Result<IntakeDraft>> _attach(
+    String draft,
+    int revision,
+    String evidence,
+    String? key,
+  ) => _commands.send(
+    '$_intake/drafts/$draft/evidence',
+    _decodeDraft,
+    query: {'store_id': _store},
+    durableKey: key,
+    staffId: _staffId,
+    body: {'expected_revision': revision, 'evidence_id': evidence},
+  );
 
   @override
   Future<Result<String>> upload(
     List<int> bytes,
     String mimeType,
-    String category,
-  ) async {
+    String category, {
+    String? key,
+  }) async {
     final fingerprint = '$category:$mimeType:${sha256.convert(bytes)}';
-    final key = _uploadKeys.putIfAbsent(fingerprint, commandKey);
+    final requestKey = key ?? _uploadKeys.putIfAbsent(fingerprint, commandKey);
     final result = await _api.request(
       'POST',
       '$_intake/evidence',
       (body) => jsonObject(body)['evidence_id'] as String,
-      key: key,
+      key: requestKey,
+      staffId: _staffId,
       body: FormData.fromMap({
         'store_id': _store,
         'category': category,
@@ -192,6 +328,15 @@ class HttpReceiving implements ReceivingRepository {
       'reason': reason,
     },
   );
+
+  @override
+  Future<Result<IntakeDraft>> requestReview(IntakeDraft draft, String reason) =>
+      _commands.send(
+        '$_intake/drafts/${draft.id}/workflow/request-review',
+        _decodeDraft,
+        query: {'store_id': _store},
+        body: {'expected_revision': draft.revision, 'reason': reason},
+      );
 
   @override
   Future<Result<IntakeDraft>> submit(IntakeDraft draft) => _commands.send(

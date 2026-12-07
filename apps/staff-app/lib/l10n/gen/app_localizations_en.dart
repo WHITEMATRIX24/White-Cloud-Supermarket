@@ -211,6 +211,209 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffAssignedStore => 'Assigned store';
 
   @override
+  String get staffStoreActive => 'Active';
+
+  @override
+  String get staffStoreInactive => 'Inactive';
+
+  @override
+  String get staffPickingSafetyHold =>
+      'Stock safety hold. Picking and packing are paused.';
+
+  @override
+  String staffPickScanCustody(int held, int unpicked, int dispatched) {
+    return 'In custody: $held · Unpicked: $unpicked · Dispatched: $dispatched';
+  }
+
+  @override
+  String get staffExpires => 'Expires';
+
+  @override
+  String get staffSearchOptions => 'Search';
+
+  @override
+  String get staffVariant => 'Variant';
+
+  @override
+  String get staffNetQuantity => 'Net quantity';
+
+  @override
+  String get staffQuantityUnit => 'Net quantity unit';
+
+  @override
+  String get staffPackagedFood => 'Packaged food';
+
+  @override
+  String get staffManufacturer => 'Manufacturer';
+
+  @override
+  String get staffImporter => 'Importer';
+
+  @override
+  String get staffOrigin => 'Country of origin';
+
+  @override
+  String get staffStorageInstructions => 'Storage instructions';
+
+  @override
+  String get staffConsumerCare => 'Consumer care';
+
+  @override
+  String get staffIngredients => 'Ingredients';
+
+  @override
+  String get staffNutrition => 'Nutrition';
+
+  @override
+  String get staffNutritionBasis => 'Nutrition basis';
+
+  @override
+  String get staffServingSize => 'Serving size';
+
+  @override
+  String get staffAllergens => 'Allergens';
+
+  @override
+  String get staffMayContain => 'May contain';
+
+  @override
+  String get staffVegDeclaration => 'Vegetarian declaration';
+
+  @override
+  String get staffLabelDeclarations => 'Label declarations';
+
+  @override
+  String get staffProductImage => 'Product image';
+
+  @override
+  String get staffDraftClassification => 'Supplier and classification';
+
+  @override
+  String get staffProductCategory => 'Product category';
+
+  @override
+  String get staffTaxClassification => 'Tax classification';
+
+  @override
+  String get staffRequestDraftReview => 'Send draft to review';
+
+  @override
+  String get staffYes => 'Yes';
+
+  @override
+  String get staffNo => 'No';
+
+  @override
+  String get staffDeclared => 'Capture printed declaration';
+
+  @override
+  String get staffNotDeclared => 'Not declared';
+
+  @override
+  String get staffNotApplicable => 'Not applicable';
+
+  @override
+  String get staffUncaptured => 'Uncaptured';
+
+  @override
+  String get staffNutritionEntries =>
+      'Name | value | unit | optional % RDA. Separate entries with a semicolon.';
+
+  @override
+  String get staffListEntries => 'Separate entries with a semicolon.';
+
+  @override
+  String get staffInventoryExceptions => 'Inventory exceptions';
+
+  @override
+  String get staffInventoryCounts => 'Count reviews';
+
+  @override
+  String get staffInventoryDecisions => 'Inventory decisions';
+
+  @override
+  String get staffAcknowledgeException => 'Acknowledge';
+
+  @override
+  String get staffRequestRecount => 'Request recount';
+
+  @override
+  String get staffApproveAction => 'Approve';
+
+  @override
+  String get staffRejectAction => 'Reject';
+
+  @override
+  String get staffCaptureOfflineLabel => 'Capture label for sync';
+
+  @override
+  String get staffExportBagLabel => 'Export label PDF';
+
+  @override
+  String staffPendingPhotos(int count) {
+    return 'Label photos awaiting sync: $count';
+  }
+
+  @override
+  String get staffAssistedMonitoring => 'Load assisted sessions and orders';
+
+  @override
+  String staffAssistedLimits(int minutes, Object amount, Object door) {
+    return 'Sessions last $minutes minutes · Limit $amount · $door';
+  }
+
+  @override
+  String get staffAtDoorEnabled => 'Pay at door available';
+
+  @override
+  String get staffAtDoorDisabled => 'Pay at door unavailable';
+
+  @override
+  String get staffActiveCall => 'Active assisted session';
+
+  @override
+  String get staffPaymentLink => 'Payment link';
+
+  @override
+  String get staffReturnHandoff => 'Receive a returned bag';
+
+  @override
+  String get staffReviewReturn => 'Review returned units for blocked custody';
+
+  @override
+  String get staffConfirmReturnReview =>
+      'Confirm support review and close return';
+
+  @override
+  String get staffCallRecipient => 'Call recipient';
+
+  @override
+  String get staffAttempt => 'Delivery attempt';
+
+  @override
+  String get staffBagsReturned => 'Returned bags';
+
+  @override
+  String get staffAuthorizeReattempt => 'Authorize reattempt';
+
+  @override
+  String get staffReattemptAuthorized => 'Reattempt authorized by a manager';
+
+  @override
+  String get staffCashSettlements => 'Cash settlements';
+
+  @override
+  String get staffDraftHistory => 'Server draft history';
+
+  @override
+  String get staffReceiptHistory => 'Recent receipts';
+
+  @override
+  String staffReceiptCustody(int lots, int blocked) {
+    return '$lots lots · $blocked units blocked';
+  }
+
+  @override
   String get staffGlobal => 'Global assignment';
 
   @override
@@ -500,9 +703,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get staffCountReference => 'Count session reference';
-
-  @override
-  String get staffInventoryExceptions => 'Inventory exceptions';
 
   @override
   String get staffOperationalPending =>

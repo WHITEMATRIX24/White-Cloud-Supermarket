@@ -16,6 +16,7 @@ enum StaffRole {
 
 typedef StaffGrant = ({StaffRole role, String? storeId});
 typedef StaffScope = ({String staffId, String storeId, StaffRole role});
+typedef StaffStore = ({String name, String code, bool active});
 
 class StaffIdentity {
   const StaffIdentity({
@@ -23,12 +24,14 @@ class StaffIdentity {
     required this.name,
     required this.mfaVerified,
     required this.grants,
+    this.stores = const {},
   });
 
   final String id;
   final String name;
   final bool mfaVerified;
   final List<StaffGrant> grants;
+  final Map<String, StaffStore> stores;
 }
 
 abstract interface class StaffAuth {

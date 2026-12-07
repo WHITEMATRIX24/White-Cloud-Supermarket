@@ -9,6 +9,7 @@ import 'package:white_cloud_staff/core/widgets/widgets.dart';
 import 'package:white_cloud_staff/features/assisted/presentation/call_desk_panel.dart';
 import 'package:white_cloud_staff/features/auth/domain/staff_auth.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
+import 'package:white_cloud_staff/features/operations/presentation/manager_inventory_panel.dart';
 import 'package:white_cloud_staff/features/operations/presentation/task_panel.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/count_panel.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/receiver_panel.dart';
@@ -105,9 +106,8 @@ class _WorkspaceSelectionPageState
 
   @override
   Widget build(BuildContext context) {
-    final grants =
-        ref.watch(authControllerProvider).asData?.value?.grants ??
-        const <StaffGrant>[];
+    final identity = ref.watch(authControllerProvider).asData?.value;
+    final grants = identity?.grants ?? const <StaffGrant>[];
     final scoped = <String?, Set<StaffGrant>>{};
     for (final grant in grants) {
       scoped.putIfAbsent(grant.storeId, () => {}).add(grant);
@@ -155,9 +155,15 @@ class _WorkspaceSelectionPageState
                         title: Text(
                           entry.key == null
                               ? context.l10n.staffGlobal
-                              : context.l10n.staffAssignedStore,
+                              : identity?.stores[entry.key]?.name ??
+                                    context.l10n.staffAssignedStore,
                         ),
-                        subtitle: entry.key == null ? null : Text(entry.key!),
+                        subtitle: switch (identity?.stores[entry.key]) {
+                          final store? => Text(
+                            '${store.code} · ${store.active ? context.l10n.staffStoreActive : context.l10n.staffStoreInactive}',
+                          ),
+                          null => entry.key == null ? null : Text(entry.key!),
+                        },
                       ),
                       for (final grant in entry.value)
                         ListTile(
@@ -212,7 +218,8 @@ class StaffWorkspacePage extends ConsumerWidget {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const Gap(AppSpacing.sm),
-            if (grant.storeId case final store?) Text(store),
+            if (grant.storeId case final store?)
+              Text(identity.stores[store]?.name ?? store),
             Align(alignment: Alignment.centerLeft, child: BrandStatus(role)),
             const Gap(AppSpacing.md),
             AppButton(
@@ -247,9 +254,15 @@ class StaffWorkspacePage extends ConsumerWidget {
         CountPanel(scope),
       ],
     ),
-    StaffRole.picker ||
-    StaffRole.rider ||
-    StaffRole.manager => TaskPanel(scope),
+    StaffRole.picker || StaffRole.rider => TaskPanel(scope),
+    StaffRole.manager => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TaskPanel(scope),
+        const Gap(AppSpacing.lg),
+        ManagerInventoryPanel(scope),
+      ],
+    ),
     StaffRole.callDesk => CallDeskPanel(scope),
     StaffRole.superAdmin => const SizedBox.shrink(),
   };

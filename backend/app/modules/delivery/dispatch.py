@@ -69,6 +69,14 @@ class RiderAddress(BaseModel):
     state: str
     postal_code: str
     delivery_instructions: str | None = None
+    contact_phone: str | None = None
+
+
+class CollectedPayment(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    method: str
+    amount_paise: int
+    collected_at: datetime
 
 
 class DispatchWork(DeliveryTaskView):
@@ -77,6 +85,13 @@ class DispatchWork(DeliveryTaskView):
     outstanding_bags: int
     address: RiderAddress | None
     collection_due_paise: int | None
+    order_status: str
+    last_attempt: AttemptView | None
+    collection_state: str | None
+    collected_payment: CollectedPayment | None
+    exceptions: list[str]
+    bags_returned: int
+    reattempt_available: bool
 
 
 async def locked_delivery(

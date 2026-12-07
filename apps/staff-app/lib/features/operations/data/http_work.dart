@@ -34,15 +34,60 @@ class HttpWork implements WorkRepository {
     return (
       task: _task(json),
       revision: json['order_revision'] as int,
+      safetyBlocked: json['safety_blocked'] as bool? ?? false,
+      scans: jsonList(json['scans'] ?? const [])
+          .map((item) {
+            final scan = jsonObject(item);
+            return (
+              id: scan['id'] as String,
+              allocation: scan['allocation_id'] as String,
+              quantity: scan['quantity'] as int,
+              inCustody: scan['in_custody'] as int,
+              unpicked: scan['unpicked'] as int,
+              dispatched: scan['dispatched'] as int,
+            );
+          })
+          .toList(growable: false),
+      bags: jsonList(json['bags'] ?? const [])
+          .map((item) {
+            final bag = jsonObject(item);
+            return (
+              bag: _bag(bag),
+              items: jsonList(bag['items'])
+                  .map((entry) {
+                    final item = jsonObject(entry);
+                    return (
+                      scan: item['pick_scan_id'] as String,
+                      quantity: item['quantity'] as int,
+                    );
+                  })
+                  .toList(growable: false),
+            );
+          })
+          .toList(growable: false),
       allocations: jsonList(json['allocations'])
           .map((item) {
             final data = jsonObject(item);
+            final imageId = data['image_id'] as String?;
             return (
               id: data['id'] as String,
               sku: data['sku_id'] as String,
               lot: data['lot_id'] as String,
               bin: data['bin_id'] as String,
               remaining: data['remaining'] as int,
+              name: data['product_name'] as String?,
+              skuCode: data['sku_code'] as String?,
+              batch: data['batch'] as String?,
+              binCode: data['bin_code'] as String?,
+              expiry: data['expires_on'] as String?,
+              image: imageId == null
+                  ? null
+                  : Uri.parse(_api.dio.options.baseUrl).resolveUri(
+                      Uri(
+                        pathSegments: ['', 'v1', 'catalogue', 'media', imageId],
+                        queryParameters: {'store_id': _store},
+                      ),
+                    ),
             );
           })
           .toList(growable: false),
@@ -207,7 +252,9 @@ class HttpWork implements WorkRepository {
       _read('$_deliveries/$task', (body) {
         final json = jsonObject(body);
         final attempt = json['attempt'] as Json?;
+        final last = attempt ?? json['last_attempt'] as Json?;
         final address = json['address'] as Json?;
+        final payment = json['collected_payment'] as Json?;
         return (
           task: _task(json),
           revision: json['order_revision'] as int,
@@ -226,8 +273,90 @@ class HttpWork implements WorkRepository {
                   address['postal_code'],
                 ].join(', '),
           instructions: address?['delivery_instructions'] as String?,
+          contactPhone: address?['contact_phone'] as String?,
+          orderStatus: json['order_status'] as String?,
+          attemptNumber: last?['number'] as int?,
+          attemptState: last?['state'] as String?,
+          collectionState: json['collection_state'] as String?,
+          payment: payment == null
+              ? null
+              : (
+                  method: payment['method'] as String,
+                  amount: payment['amount_paise'] as int,
+                  at: DateTime.parse(payment['collected_at'] as String),
+                ),
+          exceptions: jsonList(json['exceptions'] ?? const []).cast<String>(),
+          bagsReturned: json['bags_returned'] as int? ?? 0,
+          reattemptAvailable: json['reattempt_available'] as bool? ?? false,
         );
       });
+
+  @override
+  Future<Result<List<RiderSettlement>>> settlements() =>
+      _read('$_deliveries/cash-settlements/me', (body) {
+        return jsonList(body)
+            .map((entry) {
+              final row = jsonObject(entry);
+              return (
+                expected: row['expected_paise'] as int,
+                received: row['received_paise'] as int,
+                variance: row['variance_paise'] as int,
+                state: row['state'] as String,
+                at: DateTime.parse(row['received_at'] as String),
+              );
+            })
+            .toList(growable: false);
+      });
+
+  @override
+  Future<Result<void>> reattempt(String task, String rider, String reason) =>
+      _commands.send(
+        '$_deliveries/$task/reattempt',
+        (_) {},
+        body: {'rider_id': rider, 'reason': reason},
+      );
+
+  @override
+  Future<Result<List<ReturnReviewLine>>> returnReview(String task) =>
+      _read('$_deliveries/$task/returns', (body) {
+        return jsonList(body)
+            .map((entry) {
+              final row = jsonObject(entry);
+              return (
+                receipt: row['receipt_id'] as String,
+                label: row['label_code'] as String,
+                scan: row['pick_scan_id'] as String,
+                expected: row['expected'] as int,
+                received: row['received'] as int,
+                decision: row['decision'] as String?,
+              );
+            })
+            .toList(growable: false);
+      });
+
+  @override
+  Future<Result<void>> disposition(
+    String task,
+    ReturnReviewLine line,
+    String decision,
+    String reason,
+  ) => _commands.send(
+    '$_deliveries/$task/returns/${line.receipt}/items/${line.scan}/disposition',
+    (_) {},
+    body: {
+      'decision': decision,
+      'reason': reason,
+      'intact_packaging': decision == 'SELLABLE',
+    },
+  );
+
+  @override
+  Future<Result<void>> closeReturn(String task, String reason) =>
+      _commands.send(
+        '$_deliveries/$task/returns/close',
+        (_) {},
+        body: {'support_reviewed': true, 'reason': reason},
+      );
 
   @override
   Future<Result<void>> accept(String task) =>

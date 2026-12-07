@@ -3,21 +3,29 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import Field
+from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
+from sqlalchemy import or_, select
 
 from app.core.config import settings
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders import service
+from app.modules.assisted_orders.models import (
+    AssistedOrderSession,
+    AssistedPaymentMessage,
+    DoorCollection,
+)
 from app.modules.audit.service import record_event
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.identity.address_router import private_address_response
 from app.modules.identity.authorization import PermissionCode
 from app.modules.identity.login_limits import allow_attempts, login_redis
+from app.modules.identity.models import User
 from app.modules.orders import carts, quotes
 from app.modules.orders.checkout import require_checkout_enabled
-from app.modules.orders.router import _staff
+from app.modules.orders.models import Order
+from app.modules.orders.router import Limit, _staff
 from app.modules.platform.stores import is_active_store
 
 
@@ -49,6 +57,105 @@ class Consent(carts.Body):
 class LineEdit(carts.EditRevision):
     action: Literal["add", "update", "remove"]
     quantity: int | None = Field(default=None, strict=True, ge=1, le=99)
+
+
+class AssistedPolicy(BaseModel):
+    max_order_paise: int
+    session_minutes: int
+    payment_modes: list[Literal["HOSTED_SMS", "PAY_AT_DOOR"]]
+
+
+class AssistedMonitor(service.SessionView):
+    confirmed_at: datetime | None
+    order_reference: str | None
+    order_status: str | None
+    payable_paise: int | None
+    payment_link_status: str | None
+    collection_status: str | None
+
+
+class AssistedRecovery(service.SessionView):
+    cart: carts.CartView | None
+
+
+@router.get("/policy")
+async def policy(store_id: UUID, db: Db, actor: Actor) -> AssistedPolicy:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    if not await is_active_store(db, store_id):
+        raise CommandProblem(404, "STORE_NOT_FOUND")
+    modes: list[Literal["HOSTED_SMS", "PAY_AT_DOOR"]] = ["HOSTED_SMS"]
+    if store_id in settings.assisted_pay_at_door_store_ids:
+        modes.append("PAY_AT_DOOR")
+    return AssistedPolicy(
+        max_order_paise=settings.assisted_max_order_paise,
+        session_minutes=settings.assisted_session_minutes,
+        payment_modes=modes,
+    )
+
+
+@router.get("/sessions")
+async def monitor_sessions(
+    store_id: UUID, db: Db, actor: Actor, limit: Limit = 25
+) -> list[AssistedMonitor]:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    now = datetime.now(UTC)
+    rows = await db.execute(
+        select(AssistedOrderSession, Order, AssistedPaymentMessage, DoorCollection)
+        .join(User, User.id == AssistedOrderSession.customer_id)
+        .outerjoin(Order, Order.id == AssistedOrderSession.order_id)
+        .outerjoin(AssistedPaymentMessage, AssistedPaymentMessage.order_id == Order.id)
+        .outerjoin(DoorCollection, DoorCollection.order_id == Order.id)
+        .where(
+            AssistedOrderSession.agent_id == actor.user_id,
+            AssistedOrderSession.store_id == store_id,
+            or_(
+                AssistedOrderSession.order_id.is_not(None),
+                (AssistedOrderSession.expires_at > now) & (User.status == "ACTIVE"),
+            ),
+        )
+        .order_by(AssistedOrderSession.created_at.desc(), AssistedOrderSession.id.desc())
+        .limit(limit)
+    )
+    return [
+        AssistedMonitor(
+            id=session.id,
+            expires_at=session.expires_at,
+            consented_at=session.consented_at,
+            confirmed_at=session.confirmed_at,
+            order_reference=order.public_ref if order else None,
+            order_status=order.status if order else None,
+            payable_paise=order.payable_paise if order else None,
+            payment_link_status=(
+                "EXPIRED"
+                if link.expires_at <= now and link.state in {"QUEUED", "SENT"}
+                else link.state
+            )
+            if link
+            else None,
+            collection_status=collection.state if collection else None,
+        )
+        for session, order, link, collection in rows
+    ]
+
+
+@router.get("/sessions/{session_id}")
+async def recover_session(
+    store_id: UUID, session_id: UUID, db: Db, actor: Actor
+) -> AssistedRecovery:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    session = await service.scoped_session(
+        db, actor.user_id, store_id, session_id, require_consent=False
+    )
+    cart = None
+    if session.consented_at is not None and session.cart_id is not None:
+        current = await carts.cart_query(db, session.customer_id, session.cart_id, channel="PHONE")
+        cart = await carts.display_cart(db, current, datetime.now(UTC))
+    return AssistedRecovery(
+        id=session.id,
+        expires_at=session.expires_at,
+        consented_at=session.consented_at,
+        cart=cart,
+    )
 
 
 @router.post("/lookup")

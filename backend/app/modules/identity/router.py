@@ -24,6 +24,7 @@ from app.modules.identity.sessions import (
 from app.modules.identity.staff_auth import login_staff
 from app.modules.identity.staff_models import StaffProfile
 from app.modules.identity.staff_secrets import normalize_login
+from app.modules.platform.stores import StoreContext, assigned_store_context
 
 
 class AuthRoute(APIRoute):
@@ -73,6 +74,7 @@ class StaffRefresh(BaseModel):
 class AssignedRole(BaseModel):
     role_code: str
     store_id: UUID | None
+    store: StoreContext | None = None
 
 
 class StaffIdentity(BaseModel):
@@ -154,7 +156,9 @@ async def logout(session: _DbSession, credentials: _BearerCredentials) -> None:
 
 @router.get("/me")
 async def who_am_i(
-    session: _DbSession, actor: Annotated[ActorContext, Depends(get_staff_actor)]
+    session: _DbSession,
+    response: Response,
+    actor: Annotated[ActorContext, Depends(get_staff_actor)],
 ) -> StaffIdentity:
     profile = await session.get(StaffProfile, actor.user_id)
     if profile is None:
@@ -167,9 +171,13 @@ async def who_am_i(
     )
     if not actor.mfa_verified:
         query = query.where(Role.requires_mfa.is_(False))
+    grants = (await session.execute(query)).all()
+    stores = await assigned_store_context(session, {store for _, store in grants if store})
     roles = [
-        AssignedRole(role_code=code, store_id=store) for code, store in await session.execute(query)
+        AssignedRole(role_code=code, store_id=store, store=stores.get(store) if store else None)
+        for code, store in grants
     ]
+    response.headers["Cache-Control"] = "no-store"
     return StaffIdentity(
         user_id=actor.user_id,
         display_name=profile.display_name,

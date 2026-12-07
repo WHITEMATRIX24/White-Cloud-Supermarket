@@ -18,6 +18,7 @@ class StaffCommands {
     String method = 'POST',
     Json? query,
     String? durableKey,
+    String? staffId,
   }) async {
     final signature = jsonEncode((<Object?>[method, path, query, body]));
     final key = durableKey ?? _uncertain.putIfAbsent(signature, commandKey);
@@ -28,6 +29,7 @@ class StaffCommands {
       body: body,
       query: query,
       key: key,
+      staffId: staffId,
     );
     final failure = result.failureOrNull;
     if (result.isOk ||

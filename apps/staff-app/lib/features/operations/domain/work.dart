@@ -14,13 +14,32 @@ typedef PickAllocation = ({
   String lot,
   String bin,
   int remaining,
+  String? name,
+  String? skuCode,
+  String? batch,
+  String? binCode,
+  String? expiry,
+  Uri? image,
 });
 typedef PickWork = ({
   TaskSummary task,
   int revision,
   List<PickAllocation> allocations,
+  bool safetyBlocked,
+  List<AcceptedScan> scans,
+  List<ExistingBag> bags,
 });
 typedef Bag = ({String id, String label, String state});
+typedef AcceptedScan = ({
+  String id,
+  String allocation,
+  int quantity,
+  int inCustody,
+  int unpicked,
+  int dispatched,
+});
+typedef PackedItem = ({String scan, int quantity});
+typedef ExistingBag = ({Bag bag, List<PackedItem> items});
 typedef ShortPick = ({String id, String state, int missing, int unresolved});
 typedef UnpickWork = ({String id, String scan, String reason, int quantity});
 typedef RiderWork = ({
@@ -31,6 +50,31 @@ typedef RiderWork = ({
   int? amountDue,
   String? address,
   String? instructions,
+  String? contactPhone,
+  String? orderStatus,
+  int? attemptNumber,
+  String? attemptState,
+  String? collectionState,
+  CollectedPayment? payment,
+  List<String> exceptions,
+  int bagsReturned,
+  bool reattemptAvailable,
+});
+typedef CollectedPayment = ({String method, int amount, DateTime at});
+typedef RiderSettlement = ({
+  int expected,
+  int received,
+  int variance,
+  String state,
+  DateTime at,
+});
+typedef ReturnReviewLine = ({
+  String receipt,
+  String label,
+  String scan,
+  int expected,
+  int received,
+  String? decision,
 });
 typedef DeliveryChallenge = ({String id, DateTime expires});
 typedef UpiSession = ({String id, Uri image, DateTime expires, int amount});
@@ -69,6 +113,16 @@ abstract interface class WorkRepository {
     required List<String> bagLabels,
   });
   Future<Result<RiderWork>> delivery(String task);
+  Future<Result<List<RiderSettlement>>> settlements();
+  Future<Result<void>> reattempt(String task, String rider, String reason);
+  Future<Result<List<ReturnReviewLine>>> returnReview(String task);
+  Future<Result<void>> disposition(
+    String task,
+    ReturnReviewLine line,
+    String decision,
+    String reason,
+  );
+  Future<Result<void>> closeReturn(String task, String reason);
   Future<Result<void>> accept(String task);
   Future<Result<void>> bagScan(String task, String label);
   Future<Result<void>> dispatch(RiderWork work);

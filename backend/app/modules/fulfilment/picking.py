@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,10 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
+from app.modules.catalogue.media_models import ProductMedia
+from app.modules.catalogue.models import Sku
 from app.modules.delivery_capacity.allocations import consume_capacity, live_capacity
-from app.modules.fulfilment.models import PickScan, PickTask, PickTaskItem
+from app.modules.fulfilment.models import BagItem, OrderBag, PickScan, PickTask, PickTaskItem
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
 from app.modules.inventory.custody import lock_custody, record_movement
+from app.modules.inventory.models import Bin, Lot
 from app.modules.inventory.reservation_models import (
     Reservation,
     ReservationAllocation,
@@ -25,7 +28,7 @@ from app.modules.inventory.reservations import (
 from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import append_history
 from app.modules.orders.lifecycle import lock_order
-from app.modules.orders.models import Order
+from app.modules.orders.models import Order, OrderItem
 
 
 async def picked_totals(db: AsyncSession, store_id: UUID) -> dict[tuple[UUID, UUID], int]:
@@ -58,11 +61,43 @@ class PlannedAllocation(BaseModel):
     lot_id: UUID
     bin_id: UUID
     remaining: int
+    product_name: str
+    sku_code: str
+    batch: str
+    bin_code: str
+    expires_on: date | None
+    image_id: UUID | None
+
+
+class AcceptedScan(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    allocation_id: UUID
+    quantity: int
+    in_custody: int
+    unpicked: int
+    dispatched: int
+
+
+class PackedItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    pick_scan_id: UUID
+    quantity: int
+
+
+class ExistingBag(BaseModel):
+    id: UUID
+    label_code: str
+    state: str
+    items: list[PackedItem]
 
 
 class PickWork(TaskView):
     order_revision: int
     allocations: list[PlannedAllocation]
+    safety_blocked: bool
+    scans: list[AcceptedScan]
+    bags: list[ExistingBag]
 
 
 class PickInput(EditRevision):
@@ -120,9 +155,64 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
         select(Reservation.id).where(Reservation.order_id == order.id, Reservation.state == "FIRM")
     )
     allocations = await active_stock(db, firm_id) if firm_id else []
+    image = (
+        select(ProductMedia.id)
+        .where(
+            ProductMedia.store_id == task.store_id,
+            ProductMedia.version_id == OrderItem.product_version_id,
+            ProductMedia.state == "PUBLISHED",
+        )
+        .order_by(ProductMedia.display_order, ProductMedia.id)
+        .limit(1)
+        .scalar_subquery()
+    )
+    allocation_ids = [row.id for _, row in allocations]
+    labels = {
+        allocation_id: (name, sku_code, batch, bin_code, expiry, image_id)
+        for allocation_id, name, sku_code, batch, bin_code, expiry, image_id in await db.execute(
+            select(
+                ReservationAllocation.id,
+                OrderItem.name,
+                Sku.sku_code,
+                Lot.batch_no,
+                Bin.code,
+                Lot.expires_on,
+                image,
+            )
+            .select_from(ReservationAllocation)
+            .join(ReservationLine, ReservationLine.id == ReservationAllocation.line_id)
+            .join(OrderItem, OrderItem.id == ReservationLine.order_item_id)
+            .join(Sku, Sku.id == ReservationAllocation.sku_id)
+            .join(Lot, Lot.id == ReservationAllocation.lot_id)
+            .join(Bin, Bin.id == ReservationAllocation.bin_id)
+            .where(ReservationAllocation.id.in_(allocation_ids))
+        )
+    }
+    scans = await db.scalars(
+        select(PickScan)
+        .where(PickScan.task_id == task.id)
+        .order_by(PickScan.created_at, PickScan.id)
+    )
+    bag_rows = await db.execute(
+        select(OrderBag, BagItem)
+        .outerjoin(BagItem, BagItem.bag_id == OrderBag.id)
+        .where(OrderBag.task_id == task.id)
+        .order_by(OrderBag.created_at, OrderBag.id, BagItem.pick_scan_id)
+    )
+    bags: dict[UUID, ExistingBag] = {}
+    for bag, item in bag_rows:
+        if bag.id not in bags:
+            bags[bag.id] = ExistingBag(
+                id=bag.id, label_code=bag.label_code, state=bag.state, items=[]
+            )
+        if item is not None:
+            bags[bag.id].items.append(PackedItem.model_validate(item))
     return PickWork(
         **TaskView.model_validate(task).model_dump(),
         order_revision=order.revision,
+        safety_blocked=order.safety_blocked,
+        scans=[AcceptedScan.model_validate(scan) for scan in scans],
+        bags=list(bags.values()),
         allocations=[
             PlannedAllocation(
                 id=row.id,
@@ -131,8 +221,15 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
                 lot_id=row.lot_id,
                 bin_id=row.bin_id,
                 remaining=row.remaining,
+                product_name=name,
+                sku_code=sku_code,
+                batch=batch,
+                bin_code=bin_code,
+                expires_on=expiry,
+                image_id=image_id,
             )
             for line, row in allocations
+            for name, sku_code, batch, bin_code, expiry, image_id in (labels[row.id],)
         ],
     )
 

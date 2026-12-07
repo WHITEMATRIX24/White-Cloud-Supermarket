@@ -33,22 +33,33 @@ async def queue(store_id: UUID, db: Db, actor: Actor, limit: Limit = 25) -> list
         select(PickTask)
         .join(Order, Order.id == PickTask.order_id)
         .where(PickTask.store_id == store_id)
-        .order_by(Order.window_start, PickTask.created_at, PickTask.id)
     )
     if not manager:
         query = query.where(
-            PickTask.state.in_(("QUEUED", "ASSIGNED", "PICKING")),
-            or_(PickTask.picker_id.is_(None), PickTask.picker_id == actor.user_id),
+            or_(
+                PickTask.state == "QUEUED",
+                (PickTask.picker_id == actor.user_id)
+                & PickTask.state.in_(("ASSIGNED", "PICKING", "PACKED")),
+            ),
         )
+    query = query.order_by(
+        PickTask.state.in_(("PACKED", "CANCELLED")),
+        Order.window_start,
+        PickTask.created_at,
+        PickTask.id,
+    )
     tasks = await db.scalars(query.limit(limit))
     return [picking.TaskView.model_validate(task) for task in tasks]
 
 
 @router.get("/{task_id}")
 async def task_work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> picking.PickWork:
-    task = await picking.scoped_task(db, store_id, task_id)
-    if not await has_permission(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id=store_id):
+    manager = await has_permission(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id=store_id)
+    if not manager:
         await _staff(db, actor, PermissionCode.PICK_PACK, store_id)
+        picking.require_picker(await picking.scoped_task(db, store_id, task_id), actor.user_id)
+    task, _ = await picking.locked_task(db, store_id, task_id)
+    if not manager:
         picking.require_picker(task, actor.user_id)
     return await picking.work_view(db, task)
 

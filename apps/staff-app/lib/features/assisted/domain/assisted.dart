@@ -22,6 +22,22 @@ typedef CallOrder = ({
   String payment,
   bool linkQueued,
 });
+typedef CallPolicy = ({int maxAmount, int minutes, Set<CallPayment> methods});
+typedef CallMonitor = ({
+  CallSession session,
+  DateTime? consentedAt,
+  DateTime? confirmedAt,
+  String? reference,
+  String? status,
+  int? total,
+  String? link,
+  String? collection,
+});
+typedef CallRecovery = ({
+  CallSession session,
+  int? revision,
+  List<({CallProduct product, int quantity})> items,
+});
 
 enum CartEdit { add, update, remove }
 
@@ -34,6 +50,9 @@ enum CallPayment {
 }
 
 abstract interface class CallRepository {
+  Future<Result<CallPolicy>> policy();
+  Future<Result<List<CallMonitor>>> monitor();
+  Future<Result<CallRecovery>> recover(String session);
   Future<Result<CallSession>> lookup(String phone);
   Future<Result<CallSession>> consent(String session, String call);
   Future<Result<List<CallAddress>>> addresses(String session);

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
@@ -5,6 +6,33 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.platform.models import LegalEntity, Store
+
+
+@dataclass(frozen=True)
+class StoreContext:
+    id: UUID
+    code: str
+    name: str
+    timezone: str
+    is_active: bool
+
+
+async def assigned_store_context(
+    session: AsyncSession, store_ids: set[UUID]
+) -> dict[UUID, StoreContext]:
+    if not store_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            Store.id, Store.code, Store.name, Store.timezone, Store.is_active, LegalEntity.is_active
+        )
+        .join(LegalEntity)
+        .where(Store.id.in_(store_ids))
+    )
+    return {
+        store_id: StoreContext(store_id, code, name, timezone, store_active and entity_active)
+        for store_id, code, name, timezone, store_active, entity_active in rows
+    }
 
 
 async def is_active_store(session: AsyncSession, store_id: UUID) -> bool:

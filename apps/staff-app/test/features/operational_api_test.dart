@@ -20,6 +20,9 @@ const _pick = (
   ),
   revision: 4,
   allocations: [_allocation],
+  safetyBlocked: false,
+  scans: <AcceptedScan>[],
+  bags: <ExistingBag>[],
 );
 const _allocation = (
   id: 'allocation',
@@ -27,6 +30,12 @@ const _allocation = (
   lot: 'lot',
   bin: 'bin',
   remaining: 2,
+  name: null as String?,
+  skuCode: null as String?,
+  batch: null as String?,
+  binCode: null as String?,
+  expiry: null as String?,
+  image: null as Uri?,
 );
 const _delivery = (
   task: (
@@ -41,6 +50,15 @@ const _delivery = (
   amountDue: 3000 as int?,
   address: null as String?,
   instructions: null as String?,
+  contactPhone: null as String?,
+  orderStatus: null as String?,
+  attemptNumber: null as int?,
+  attemptState: null as String?,
+  collectionState: null as String?,
+  payment: null as CollectedPayment?,
+  exceptions: <String>[],
+  bagsReturned: 0,
+  reattemptAvailable: false,
 );
 
 void main() {

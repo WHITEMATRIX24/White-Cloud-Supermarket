@@ -5,9 +5,9 @@ The role grants come from the identity migration and the backend permission reso
 | Role | MFA | Scope and grants |
 | --- | --- | --- |
 | Customer | Phone OTP | Own account, addresses, cart, quote, orders and support. May use hosted checkout on an owned pending order. |
-| Receiver | Staff session | Assigned store. Receipt submission and review, ingestion editing, count observations and quarantine flags. Independent review guards apply to inventory and evidence approvals. |
+| Receiver | Staff session | Assigned store. Receipt submission and review, ingestion editing, count observations and quarantine flags. Receipt submission also permits lookup of an eligible return by bag label and receipt into blocked custody. |
 | Picker/Packer | Staff session | Assigned store and pick-task ownership. Claim or execute picks, pack and seal bags, report shortages, and physically scan authorized unpick work. |
-| Rider | Staff session | Assigned store and current Rider task. Accept assignment, scan bags, dispatch, collect approved delivery payment, report failure, and verify delivery OTP. |
+| Rider | Staff session | Assigned store, current Rider task and own cash settlements. Accept assignment, scan bags, dispatch, collect approved delivery payment, report failure, and verify delivery OTP. |
 | Call-desk Agent | Staff session | Assigned store and agent-bound assisted session. Exact phone lookup, limited consented address and cart access, quote read-back and assisted checkout. |
 | Manager | Required | Assigned store. Review receipts, product and lot authenticity, quarantine, catalogue publication, pricing, fulfilment and delivery, inventory decisions, support, refunds within limits, and cash settlement. |
 | Super Admin | Required | Global platform administration and applicable store review permissions. Manage stores, users, grants and policy, review escalations and replay failed notifications under explicit review. |
@@ -19,8 +19,10 @@ Manager and Super Admin permissions require a staff session with a verified seco
 | Surface | Enforcement |
 | --- | --- |
 | Customer resources | Owner checks apply to orders, payment reads, invoices, address management and support. Foreign resource identifiers do not grant visibility. |
-| Assisted lookup | Exact phone number goes in a POST body. Redis rate limits lookup. Access is audited, and the response contains an opaque session instead of a customer token. Consent is required before address access. |
-| Staff and Rider access | Store and role checks precede commands. Rider work reveals only needed delivery details once assigned and accepted. |
+| Assisted lookup and monitoring | Redis rate limits exact-phone POST lookups. Lookup is audited and returns an opaque session. Recovery requires the originating agent, assigned store, an active customer and an unexpired editable session. Consent gates private address and cart access. Monitoring returns operational state and omits phone numbers, payment links and customer credentials. |
+| Staff and Rider access | Staff identity exposes workspace metadata for unrevoked authorized assignments. An active assigned Rider with delivery permission can read the delivery contact while their attempt remains open. Cash history filters both store and Rider. |
+| Return handoff | `receipt.submit` permits a Receiver to resolve a known bag label and record physical handoff on a failed delivery in the assigned store. Manager-only delivery monitoring, approved reattempt, disposition and return closure retain their existing permission and MFA checks. |
+| Offline label photos | Native app-private files are encrypted with per-origin, per-identity, per-store AES-GCM keys. A replay carries the original draft, store, revision, evidence and command keys. The transport binds queued drafts and attachment operations to the expected authenticated Staff identity. |
 | Evidence and media | Original evidence objects are private and store-scoped. Public product media is re-encoded, separately approved and associated with the exact published version. |
 | Catalogue approvals | A maker cannot independently approve their own protected product or lot work. New decisions retain the preceding history and scoped evidence. |
 | Payments | Raw-body signature and merchant checks precede payment effects. Hosted URLs are private and expiring. Provider settlement is separate from client success. |

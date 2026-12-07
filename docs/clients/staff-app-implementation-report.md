@@ -1,80 +1,76 @@
 # Phase 3.2 Staff application implementation
 
-## Local implementation checkpoint
+The Staff application uses the verified Phase 2 business rules and the Phase 3.0 White Cloud theme. The local checkpoint covers Receiving, Picker/Packer, Rider, Call-desk Agent and operational Manager screens. The Customer release remains at its independently verified checkpoint. [Phase 3 tracker](phase-3-progress.md)
 
-The Staff app now signs in against the verified Phase 2 API and presents work from the active server-issued assignment. The checkout, inventory, dispatch, payment, and proof transitions remain in the backend. The Customer checkpoint at `5f7808a` remains the baseline for the Customer app.
+## Delivered workflows
 
-| Workspace | Integrated surfaces |
+| Workspace | Screens and behavior |
 | --- | --- |
-| Staff access | Branded splash, username and password, optional authenticator input in the same login request, secure session restore, rotating tokens, logout, store and role selection, profile, and About. |
-| Receiver | Native scanner and manual GTIN or internal identifier, server barcode candidates and trust tier, scoped encrypted draft queue, exact replay, draft comparison and evidence references, online label upload, configured OCR request, confirmation and conflict actions, review handoff, one-line stock receipt, stock lots, count capture and recount, and damage report. |
-| Picker/Packer | Store-scoped queue, claim, allocated SKU, lot, bin and quantity, validated scan, shortage reporting and status, bag creation and item entry, seal, pack, branded bag QR preview, and authorized unpick work. |
-| Rider | Assigned queue, acceptance, accepted delivery address and instructions, scanned bags, dispatch, exact cash confirmation, configured UPI session and verification, separate delivery code, and failed-delivery reason. |
-| Call desk | Exact phone lookup, explicit identity and consent, authorized addresses, store catalogue and search over loaded pages, revision-checked cart edits, quote with fee and tax, read-back confirmation, hosted payment-link or pay-at-door placement, and the returned order reference and payment state. |
-| Manager and Super Admin | Store-scoped Manager pick and delivery monitoring. Super Admin can see its authorized global assignment and profile. Broader administration remains in the Admin application scope. |
+| Staff access | Real Staff sign-in, role-required MFA, protected token rotation and authorized workspaces with store name, code and active status. |
+| Receiving | Barcode lookup and manual entry, durable draft creation, draft history and correction, structured product and label declarations, selected evidence confirmation, separate review and submission, searchable supplier, category, tax, bin and immutable version selectors, receipt review and history, blocked return handoff, stock lots and offline count observations. |
+| Picker/Packer | Human-readable allocation detail and published product images, saved scans and bag contents, shortage and safety status, physical unpick, pack resumption, and branded accepted-label preview and printable PDF export. |
+| Rider | Assignment, current attempt, authorized contact action, bag scanning, dispatch, separate cash or configured UPI verification and delivery OTP, collection and settlement summaries, failed attempts, reattempt and return status. |
+| Call desk | Exact-phone lookup, audit-backed consent, authorized addresses, cart recovery, fresh quote and customer read-back, store payment policy and limits, assisted placement, and agent-scoped monitoring of sessions, order state, payment-link state and collection. |
+| Manager | Scoped pick, shortage and delivery monitoring, eligible reattempt approval, returned bag review and guarded closure, inventory exceptions and acknowledgement, count review and inventory request decisions. |
 
-The route guard reads active identity and selected role. The app refreshes grants before entering an assignment and clears the previous workspace on a scope change. Data repositories use the selected store in their request path, and in-flight reads are canceled when the workspace closes. The server independently enforces store, actor, MFA, task assignment, order revision, and maker-checker rules.
+## Backend and data
 
-## Offline and retry behavior
+The Staff identity, pick task detail and Rider delivery detail responses have additive fields. Nine operations were added across seven new paths and two existing resources. These cover Receiver search and recent receipt history, authored draft history, return bag lookup, Manager return review, own Rider cash settlements, and Call-desk policy, monitoring and recovery. Receiver handoff uses the existing receipt submission permission. The same store, assignment, MFA, maker-checker and custody guards continue to govern the underlying operations. [API integration guide](api-integration-guide.md) · [Security and permissions](../architecture/security-and-permissions.md)
 
-Only barcode-based ingestion drafts and captured count observations are stored for offline synchronization. Flutter Secure Storage keys include the API origin, Staff identity and store. Synchronization checks the current workspace and sends each original command with its original UUID and data. Count observations carry the line revision and capture time. The current count queue holds one open submission per identity and store. The app shows pending, accepted, conflict, failed, and review states. A stale count is a server observation that needs review or recount. It does not change inventory.
+The snapshot has **182 operations across 171 paths**. PostgreSQL reached migration `0022_business_operations` with **131 application tables**. Alembic detected no schema drift. This change adds no migration. [OpenAPI](../../contracts/openapi/v1.json)
 
-Receipts, approvals, inventory mutations, dispatch, payments, and delivery proof require an online response. Evidence photo bytes are selected for upload and are not saved in the offline queue. Customer addresses, phone lookups, payment images, and delivery codes are limited to the active workflow. The app keeps Customer and Staff credential namespaces separate. Indeterminate refresh rotation clears the Staff session so the old refresh token is not replayed. Operational commands retain their exact request identity for an in-session retry where the endpoint supports idempotency.
+## Native label retention and replay
 
-## Branding and platforms
+The native camera writes photos to app-private encrypted files, with AES-GCM authentication bound to origin, Staff identity, store, draft, category, timestamp and checksum. Secure Storage holds the encryption key and small queue metadata. The queue has room for 12 files of up to 8 MiB each. The picker’s app-cache camera file is removed after normal capture handling. Photos that have been acknowledged and attached are removed from the private queue. Interrupted writes are cleaned after the next sync attempt. Rejected and conflicting items stay encrypted for review. The user must be signed into the originating workspace to synchronize them. The durable command keys, original revision and evidence ID allow an accepted upload or attachment to be replayed after an uncertain response. Offline work never commits physical custody, approves catalogue decisions, dispatches stock or takes payment.
 
-The menu, sign-in and workspace surfaces use the shared official assets and Material theme. Native identifiers stay `com.whitecloudsupermarket.staff` and the display name is White Cloud Staff. Bag labels render the accepted server label as a QR code on white with an inset quiet zone and the official mark outside the symbol. Native printing is not implemented. Android and iOS request only the camera or photo access used by the applicable workflow and offer manual barcode entry. Staff web uses manual barcode entry. [Scanner dependency](https://pub.dev/packages/mobile_scanner).
+## Continuous Staff client acceptance
 
-## Implementation inventory
+The five extended Dart tests exercise all seven scenarios through real Staff sessions. The isolated FastAPI fixture uses PostgreSQL and Redis, a deterministic private storage adapter and a fixture delivery OTP sender. Catalogue approval and return review use an independent Manager session with real MFA. The fixture OTP control exists only in the opt-in local test server.
 
-- `apps/staff-app/lib/features/auth/`, `core/network/` and `app/router/` contain Staff session transport, account and assignment state, and route protection.
-- `features/receiving/`, `features/operations/` and `features/assisted/` contain typed contracts, API repositories and workspace screens.
-- Staff ARB and generated localization, camera permissions, Gradle platform resources, and dependency lockfile cover English and Spanish UI and native integration.
-- `apps/staff-app/test/`, `apps/staff-app/tool/staff_api_live_test.dart` and `backend/tests/staff_app_live_fixture.py` verify UI, transport and the opt-in isolated Staff integration.
-- The [OpenAPI contract](../../contracts/openapi/v1.json) retains 173 operations and 164 paths. The isolated database reached `0022_business_operations` with 131 application tables. The backend application and migrations have no source changes in this checkpoint.
+| Scenario | Verified outcome |
+| --- | --- |
+| A. Receiving | Looked up a barcode, created a draft, uploaded and attached label and product evidence, confirmed fields, submitted, and passed independent approval. Searched for the exact approved version and received two units. Receipt and lot reads both recorded blocked custody. |
+| B. Picking and packing | Claimed a confirmed order, recorded the SKU, lot and bin scan, packed the accepted scan in a bag, recreated the client repository, restored the server bag and scan, sealed and packed. |
+| C. Rider delivery | Assigned and accepted Rider work, checked contact scoping, scanned and dispatched the bag, rejected an incorrect amount and collected exact cash once, exposed the proof exception, then verified delivery OTP. Checked physical deduction, persisted payment and proof, and Rider settlement. |
+| D. Assisted ordering | Looked up an exact phone, captured consent, selected an address, edited and recovered the cart, read back the fresh quote, placed a pay-at-door order and monitored its order and collection state. The hosted SMS placement and payment-link processing are also covered by backend regression. |
+| E. Offline recovery | Persisted a draft and encrypted native label photo, recreated the client-side queue, denied a different identity and store, replayed draft creation, and dropped an accepted attachment response. The next sync reused its original key, confirmed a single attachment and deleted the encrypted file. A retained count submitted after a stock transfer was marked stale and sent for recount. |
+| F. Safety exception | Recorded a recall against picked stock through the authenticated Manager inventory contract, verified dispatch was blocked, ran reconciliation, and completed the assigned physical unpick. |
+| G. Failed delivery and returns | Dispatched, failed delivery, obtained a Manager reattempt, failed again, and handed the bag to the authorized Receiver. Confirmed separate Manager disposition, voided the uncollected pay-at-door amount on closure, retained stock in blocked custody and verified the second attempt caused no repeat deduction. |
 
-## Build and test results
+## Verification
 
 | Check | Result |
 | --- | --- |
-| Staff Flutter | Formatting and analysis passed. All 38 unit and widget tests passed. They cover login, MFA input, credential rotation, exact request replay, scoped storage, workspace switching, picking denial, cash and OTP separation, and assisted quote placement. |
-| Staff wire test | The opt-in Dart client and FastAPI fixture both passed against local PostgreSQL and Redis. |
-| Backend scenario regression | All 15 focused tests passed in 44 seconds. Thirteen existing Alembic warnings were reported. These are backend tests covering authentication, ingestion evidence and replay, count review, picking and dispatch, safety hold, cash and OTP, return custody, and assisted orders. |
-| Android | Debug build passed with JDK 17. The APK reported the Staff application ID and camera permission. A separate Pixel 7 emulator rendered the branded splash and sign-in, authenticated to the isolated API, and opened the assigned Receiver workspace. Denying camera permission showed manual entry, which saved a GTIN as a local draft. |
-| Flutter web | Production build and Wasm compatibility check passed. |
-| iOS | Checked the Staff identifier, display name, permission text and all 19 icon entries. |
-| Brand and test fixture | Both brand generators passed their drift checks. Ruff passed for the Python Staff fixture. |
+| Staff Dart formatting and Flutter analysis | Passed. No analyzer issues. |
+| Staff Flutter unit and widget tests | 38 passed, 0 failed, 0 skipped. |
+| Staff sign-in and exact draft replay wire test | 1 passed, 0 failed, 0 skipped. Its independent backend fixture also passed. |
+| Extended Staff Dart wire tests | 5 passed, 0 failed, 0 skipped. The opt-in backend fixture passed independently. |
+| Backend regression | 196 passed, 0 failed, 0 skipped, with 181 dependency and migration warnings. |
+| Customer Flutter regression | 23 passed, 0 failed, 0 skipped. |
+| Backend formatting and lint | Ruff lint passed and all 225 files checked by Ruff matched its formatter. |
+| Database and OpenAPI | Migration head, 131 application tables, Alembic schema comparison and exact OpenAPI comparison passed. |
+| Android | JDK 17 debug build, installation and launch passed. The isolated Pixel 7 rendered the official marks, signed into a fixture account, showed Pilot store and its authorized Receiver role, saved a manual GTIN draft, and used the Android camera to queue one photo. The emulator confirmed the encrypted file under app-private storage. |
+| Flutter web | Production build passed and its Wasm compatibility dry run succeeded. |
+| Branding | Both shared asset drift checks passed, including all 17 foreground contrast pairs. Staff workspaces and exported bag labels use the official central logo. |
 
-## Scenario evidence and remaining acceptance
+### Reproducing the extended Staff workflow tests
 
-| Scenario | Verification |
-| --- | --- |
-| A. Receiving | The Staff wire test created and read a real unverified barcode draft. Existing backend tests verified evidence confirmation, submission and separate review. The complete camera-to-receipt path still needs Staff app verification. |
-| B. Fulfilment | Existing backend tests passed pick custody, packing and dispatch. The same workflow still needs a continuous Staff app run. |
-| C. Delivery | Existing backend tests passed independent cash and OTP, and blocked return receipt. Staff end-to-end collection, proof and handoff remain to be verified. |
-| D. Assisted order | Both payment-link and pay-at-door backend tests passed. Staff end-to-end assisted checkout remains to be verified. |
-| E. Offline recovery | The Staff repository wire test verified authorized persistent draft replay, idempotency and cross-store denial using PostgreSQL and Redis. The widget and unit suites exercise workspace switching and scoped storage. Count needs Staff offline-to-server verification. |
-| F. Safety exception | The backend rejected a safety-held pick. A handheld recall or stock-hold scenario still needs verification. |
-
-The opt-in wire test uses the existing Docker PostgreSQL and Redis infrastructure. Start the fixture in one shell from the repository root.
+Start the isolated fixture from the repository root. Wait for the loopback service to answer `/health/live` before running Flutter. The fixture exits after the Dart suite signals completion.
 
 ```powershell
-docker compose -p white-cloud-staff-fixture -f docker-compose.test.yml run --rm --publish 127.0.0.1:18032:8000 -e WHITE_CLOUD_STAFF_E2E=true test python -m pytest -qs tests/staff_app_live_fixture.py
+docker compose -p white-cloud-staff-operations -f docker-compose.test.yml run --rm --publish 127.0.0.1:18033:8000 -e WHITE_CLOUD_STAFF_E2E=true test python -m pytest -qs tests/staff_operational_live_fixture.py
 ```
 
-Run the Flutter client from `apps/staff-app`.
+From `apps/staff-app` run the repository wire suite.
 
 ```powershell
-flutter test --no-pub --dart-define=STAFF_E2E_ORIGIN=http://127.0.0.1:18032 tool/staff_api_live_test.dart
+flutter test --no-pub --dart-define=STAFF_E2E_ORIGIN=http://127.0.0.1:18033 tool/staff_operational_live_test.dart
 ```
 
-## Contract gaps and remaining implementation
+## Decisions and release dependencies
 
-- Staff identity returns role codes and store IDs. The workspace selector displays those authorized IDs. Friendly store labels need a scoped read contract.
-- Receiver access uses entered supplier, bin and product version references where the current API lacks suitable scoped discovery. Recent receipt and draft collection, offline label photo storage, and wider structured label capture remain outstanding.
-- Picker product display uses server-provided allocation identifiers. Dedicated read contracts are needed for picking detail names, approved media, and bag and scan recovery across app restarts. The current label is a scan-ready preview.
-- Rider contact phone, Rider-wide cash history, and a Rider-scoped settlement history need server contracts. The existing return receipt and reattempt endpoints require Manager delivery-monitor permission. A Receiver-only return handoff requires a contract change. Manager reattempt, return receipt, and inventory decision screens remain outstanding.
-- The assisted API returns an opaque lookup session, consented addresses, and an order reference. The app shows the server result of placement. A Call-desk monitoring queue and store payment-policy discovery need scoped reads.
-- Native iOS verification requires Xcode on macOS. OCR, S3-compatible private storage, delivery OTP, Dynamic UPI, and production outbound SMS require their authorized configuration and provider adapters. No live provider setup was part of this checkpoint.
-
-The implementation covers the existing Staff contracts listed above. Phase 3.2 remains in progress until the remaining operational screens and continuous Staff acceptance scenarios are verified.
+- Store status reflects the active flags on the store and legal entity. Receipt and draft history are bounded recent lists.
+- A receipt is reviewed one product-version line at a time in Staff. The underlying API supports multi-line submissions.
+- Bag labels export a standard printable PDF with the official mark and accepted QR data. Physical printer compatibility and iOS runtime remain hardware-dependent. Web uses manual barcode input and online evidence upload.
+- Live SMS, production OCR, production private object storage, and merchant activation for hosted payment or Dynamic UPI require configured providers. Local acceptance used deterministic adapters and actual backend state transitions.
+- Production deployment and the separate Admin Web phase have their own acceptance and release scope.

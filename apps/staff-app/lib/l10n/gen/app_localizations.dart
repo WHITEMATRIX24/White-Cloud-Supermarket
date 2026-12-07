@@ -464,6 +464,390 @@ abstract class AppLocalizations {
   /// **'Assigned store'**
   String get staffAssignedStore;
 
+  /// No description provided for @staffStoreActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get staffStoreActive;
+
+  /// No description provided for @staffStoreInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive'**
+  String get staffStoreInactive;
+
+  /// No description provided for @staffPickingSafetyHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock safety hold. Picking and packing are paused.'**
+  String get staffPickingSafetyHold;
+
+  /// No description provided for @staffPickScanCustody.
+  ///
+  /// In en, this message translates to:
+  /// **'In custody: {held} · Unpicked: {unpicked} · Dispatched: {dispatched}'**
+  String staffPickScanCustody(int held, int unpicked, int dispatched);
+
+  /// No description provided for @staffExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires'**
+  String get staffExpires;
+
+  /// No description provided for @staffSearchOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get staffSearchOptions;
+
+  /// No description provided for @staffVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Variant'**
+  String get staffVariant;
+
+  /// No description provided for @staffNetQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Net quantity'**
+  String get staffNetQuantity;
+
+  /// No description provided for @staffQuantityUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Net quantity unit'**
+  String get staffQuantityUnit;
+
+  /// No description provided for @staffPackagedFood.
+  ///
+  /// In en, this message translates to:
+  /// **'Packaged food'**
+  String get staffPackagedFood;
+
+  /// No description provided for @staffManufacturer.
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturer'**
+  String get staffManufacturer;
+
+  /// No description provided for @staffImporter.
+  ///
+  /// In en, this message translates to:
+  /// **'Importer'**
+  String get staffImporter;
+
+  /// No description provided for @staffOrigin.
+  ///
+  /// In en, this message translates to:
+  /// **'Country of origin'**
+  String get staffOrigin;
+
+  /// No description provided for @staffStorageInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage instructions'**
+  String get staffStorageInstructions;
+
+  /// No description provided for @staffConsumerCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Consumer care'**
+  String get staffConsumerCare;
+
+  /// No description provided for @staffIngredients.
+  ///
+  /// In en, this message translates to:
+  /// **'Ingredients'**
+  String get staffIngredients;
+
+  /// No description provided for @staffNutrition.
+  ///
+  /// In en, this message translates to:
+  /// **'Nutrition'**
+  String get staffNutrition;
+
+  /// No description provided for @staffNutritionBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Nutrition basis'**
+  String get staffNutritionBasis;
+
+  /// No description provided for @staffServingSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Serving size'**
+  String get staffServingSize;
+
+  /// No description provided for @staffAllergens.
+  ///
+  /// In en, this message translates to:
+  /// **'Allergens'**
+  String get staffAllergens;
+
+  /// No description provided for @staffMayContain.
+  ///
+  /// In en, this message translates to:
+  /// **'May contain'**
+  String get staffMayContain;
+
+  /// No description provided for @staffVegDeclaration.
+  ///
+  /// In en, this message translates to:
+  /// **'Vegetarian declaration'**
+  String get staffVegDeclaration;
+
+  /// No description provided for @staffLabelDeclarations.
+  ///
+  /// In en, this message translates to:
+  /// **'Label declarations'**
+  String get staffLabelDeclarations;
+
+  /// No description provided for @staffProductImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Product image'**
+  String get staffProductImage;
+
+  /// No description provided for @staffDraftClassification.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier and classification'**
+  String get staffDraftClassification;
+
+  /// No description provided for @staffProductCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Product category'**
+  String get staffProductCategory;
+
+  /// No description provided for @staffTaxClassification.
+  ///
+  /// In en, this message translates to:
+  /// **'Tax classification'**
+  String get staffTaxClassification;
+
+  /// No description provided for @staffRequestDraftReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Send draft to review'**
+  String get staffRequestDraftReview;
+
+  /// No description provided for @staffYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get staffYes;
+
+  /// No description provided for @staffNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get staffNo;
+
+  /// No description provided for @staffDeclared.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture printed declaration'**
+  String get staffDeclared;
+
+  /// No description provided for @staffNotDeclared.
+  ///
+  /// In en, this message translates to:
+  /// **'Not declared'**
+  String get staffNotDeclared;
+
+  /// No description provided for @staffNotApplicable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not applicable'**
+  String get staffNotApplicable;
+
+  /// No description provided for @staffUncaptured.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncaptured'**
+  String get staffUncaptured;
+
+  /// No description provided for @staffNutritionEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Name | value | unit | optional % RDA. Separate entries with a semicolon.'**
+  String get staffNutritionEntries;
+
+  /// No description provided for @staffListEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate entries with a semicolon.'**
+  String get staffListEntries;
+
+  /// No description provided for @staffInventoryExceptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory exceptions'**
+  String get staffInventoryExceptions;
+
+  /// No description provided for @staffInventoryCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Count reviews'**
+  String get staffInventoryCounts;
+
+  /// No description provided for @staffInventoryDecisions.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory decisions'**
+  String get staffInventoryDecisions;
+
+  /// No description provided for @staffAcknowledgeException.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledge'**
+  String get staffAcknowledgeException;
+
+  /// No description provided for @staffRequestRecount.
+  ///
+  /// In en, this message translates to:
+  /// **'Request recount'**
+  String get staffRequestRecount;
+
+  /// No description provided for @staffApproveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get staffApproveAction;
+
+  /// No description provided for @staffRejectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get staffRejectAction;
+
+  /// No description provided for @staffCaptureOfflineLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture label for sync'**
+  String get staffCaptureOfflineLabel;
+
+  /// No description provided for @staffExportBagLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Export label PDF'**
+  String get staffExportBagLabel;
+
+  /// No description provided for @staffPendingPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Label photos awaiting sync: {count}'**
+  String staffPendingPhotos(int count);
+
+  /// No description provided for @staffAssistedMonitoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Load assisted sessions and orders'**
+  String get staffAssistedMonitoring;
+
+  /// No description provided for @staffAssistedLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions last {minutes} minutes · Limit {amount} · {door}'**
+  String staffAssistedLimits(int minutes, Object amount, Object door);
+
+  /// No description provided for @staffAtDoorEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay at door available'**
+  String get staffAtDoorEnabled;
+
+  /// No description provided for @staffAtDoorDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay at door unavailable'**
+  String get staffAtDoorDisabled;
+
+  /// No description provided for @staffActiveCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Active assisted session'**
+  String get staffActiveCall;
+
+  /// No description provided for @staffPaymentLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment link'**
+  String get staffPaymentLink;
+
+  /// No description provided for @staffReturnHandoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive a returned bag'**
+  String get staffReturnHandoff;
+
+  /// No description provided for @staffReviewReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Review returned units for blocked custody'**
+  String get staffReviewReturn;
+
+  /// No description provided for @staffConfirmReturnReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm support review and close return'**
+  String get staffConfirmReturnReview;
+
+  /// No description provided for @staffCallRecipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Call recipient'**
+  String get staffCallRecipient;
+
+  /// No description provided for @staffAttempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery attempt'**
+  String get staffAttempt;
+
+  /// No description provided for @staffBagsReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'Returned bags'**
+  String get staffBagsReturned;
+
+  /// No description provided for @staffAuthorizeReattempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize reattempt'**
+  String get staffAuthorizeReattempt;
+
+  /// No description provided for @staffReattemptAuthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Reattempt authorized by a manager'**
+  String get staffReattemptAuthorized;
+
+  /// No description provided for @staffCashSettlements.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash settlements'**
+  String get staffCashSettlements;
+
+  /// No description provided for @staffDraftHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Server draft history'**
+  String get staffDraftHistory;
+
+  /// No description provided for @staffReceiptHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent receipts'**
+  String get staffReceiptHistory;
+
+  /// No description provided for @staffReceiptCustody.
+  ///
+  /// In en, this message translates to:
+  /// **'{lots} lots · {blocked} units blocked'**
+  String staffReceiptCustody(int lots, int blocked);
+
   /// No description provided for @staffGlobal.
   ///
   /// In en, this message translates to:
@@ -1033,12 +1417,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Count session reference'**
   String get staffCountReference;
-
-  /// No description provided for @staffInventoryExceptions.
-  ///
-  /// In en, this message translates to:
-  /// **'Inventory exceptions'**
-  String get staffInventoryExceptions;
 
   /// No description provided for @staffOperationalPending.
   ///

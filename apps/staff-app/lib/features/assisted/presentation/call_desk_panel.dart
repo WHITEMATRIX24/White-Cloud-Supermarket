@@ -41,6 +41,8 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
   String? _after;
   CallQuote? _quote;
   CallOrder? _order;
+  CallPolicy? _policy;
+  List<CallMonitor>? _monitor;
   Failure? _failure;
   bool _busy = false;
   bool _identity = false;
@@ -123,7 +125,33 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
     _expired = false;
     final result = await _repo.lookup(phone);
     if (mounted) _phone.clear();
-    _apply(result, _begin);
+    if (_apply(result, _begin) && _authorized && _policy == null) {
+      _apply(await _repo.policy(), (policy) => _policy = policy);
+    }
+  });
+
+  Future<void> _monitorSessions() => _run(() async {
+    _apply(await _repo.policy(), (policy) => _policy = policy);
+    if (_authorized) {
+      _apply(await _repo.monitor(), (items) => _monitor = items);
+    }
+  });
+
+  Future<void> _resume(CallSession session) => _run(() async {
+    _apply(await _repo.recover(session.id), (work) {
+      _reset();
+      _order = null;
+      _expired = false;
+      _begin(work.session);
+      _revision = work.revision;
+      for (final item in work.items) {
+        final product = item.product;
+        _cart[product.id] = (_products[product.id] ?? product, item.quantity);
+      }
+    });
+    if (_authorized && _policy == null) {
+      _apply(await _repo.policy(), (policy) => _policy = policy);
+    }
   });
 
   Future<void> _consent(CallSession session) async {
@@ -291,9 +319,47 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
     final quote = _quote;
     final uncertain = _uncertainPayment;
     final order = _order;
+    final policy = _policy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        TextButton(
+          onPressed: _busy ? null : _monitorSessions,
+          child: Text(s.staffAssistedMonitoring),
+        ),
+        if (policy != null)
+          Text(
+            s.staffAssistedLimits(
+              policy.minutes,
+              _amount(policy.maxAmount),
+              policy.methods.contains(CallPayment.atDoor)
+                  ? s.staffAtDoorEnabled
+                  : s.staffAtDoorDisabled,
+            ),
+          ),
+        if (_monitor case final history?)
+          for (final entry in history)
+            ListTile(
+              title: Text(entry.reference ?? s.staffActiveCall),
+              subtitle: Text(
+                [
+                  entry.status ?? s.staffActiveCall,
+                  if (entry.consentedAt case final at?)
+                    '${s.staffConsent} · ${at.toLocal()}',
+                  if (entry.confirmedAt case final at?)
+                    '${s.staffConfirm} · ${at.toLocal()}',
+                  if (entry.link case final link?)
+                    '${s.staffPaymentLink} · $link',
+                  ?entry.collection,
+                ].join('\n'),
+              ),
+              trailing: entry.total == null
+                  ? null
+                  : Text(_amount(entry.total!)),
+              onTap: _busy || uncertain != null || entry.reference != null
+                  ? null
+                  : () => _resume(entry.session),
+            ),
         if (_busy) LinearProgressIndicator(semanticsLabel: s.staffReload),
         if (_failure case final error?)
           Semantics(
@@ -425,14 +491,16 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
                 ],
               ),
             ),
-            if (uncertain == null || uncertain == CallPayment.hosted)
+            if ((uncertain == null || uncertain == CallPayment.hosted) &&
+                (policy == null || policy.methods.contains(CallPayment.hosted)))
               TextButton(
                 onPressed: _busy
                     ? null
                     : () => _place(session, quote, CallPayment.hosted),
                 child: Text(s.staffHostedLink),
               ),
-            if (uncertain == null || uncertain == CallPayment.atDoor)
+            if ((uncertain == null || uncertain == CallPayment.atDoor) &&
+                policy?.methods.contains(CallPayment.atDoor) == true)
               TextButton(
                 onPressed: _busy
                     ? null

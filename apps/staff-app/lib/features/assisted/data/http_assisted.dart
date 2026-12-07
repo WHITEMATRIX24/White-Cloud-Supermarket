@@ -14,6 +14,71 @@ class HttpAssisted implements CallRepository {
   String get _path => '/v1/call-desk/stores/$_store/assisted';
 
   @override
+  Future<Result<CallPolicy>> policy() =>
+      _api.request('GET', '$_path/policy', (body) {
+        final row = jsonObject(body);
+        final methods = jsonList(row['payment_modes']);
+        return (
+          maxAmount: row['max_order_paise'] as int,
+          minutes: row['session_minutes'] as int,
+          methods: CallPayment.values
+              .where((method) => methods.contains(method.code))
+              .toSet(),
+        );
+      }, cancelToken: _reads);
+
+  @override
+  Future<Result<List<CallMonitor>>> monitor() =>
+      _api.request('GET', '$_path/sessions', (body) {
+        DateTime? instant(Object? raw) =>
+            raw == null ? null : DateTime.parse(raw as String);
+        return jsonList(body)
+            .map((entry) {
+              final data = jsonObject(entry);
+              return (
+                session: _session(data),
+                consentedAt: instant(data['consented_at']),
+                confirmedAt: instant(data['confirmed_at']),
+                reference: data['order_reference'] as String?,
+                status: data['order_status'] as String?,
+                total: data['payable_paise'] as int?,
+                link: data['payment_link_status'] as String?,
+                collection: data['collection_status'] as String?,
+              );
+            })
+            .toList(growable: false);
+      }, cancelToken: _reads);
+
+  @override
+  Future<Result<CallRecovery>> recover(String session) =>
+      _api.request('GET', '$_path/sessions/$session', (body) {
+        final row = jsonObject(body);
+        final cart = row['cart'] as Json?;
+        return (
+          session: _session(row),
+          revision: cart?['revision'] as int?,
+          items: jsonList(cart?['items'] ?? const [])
+              .map((entry) {
+                final line = jsonObject(entry);
+                final id = line['sku_id'] as String;
+                return (
+                  product: (
+                    id: id,
+                    name: id,
+                    price:
+                        (line['current_price_paise'] ??
+                                line['advisory_price_paise'])
+                            as int,
+                    available: line['available'] as int,
+                  ),
+                  quantity: line['quantity'] as int,
+                );
+              })
+              .toList(growable: false),
+        );
+      }, cancelToken: _reads);
+
+  @override
   Future<Result<CallSession>> lookup(String phone) => _api.request(
     'POST',
     '$_path/lookup',

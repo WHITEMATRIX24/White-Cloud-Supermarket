@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/core/error/failure.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
@@ -29,10 +30,10 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
   String? _task;
   PickWork? _pick;
   RiderWork? _delivery;
+  List<ReturnReviewLine> _returnReview = [];
   List<ShortPick> _shortages = [];
   List<UnpickWork> _unpick = [];
-  final _bags = <String, Bag>{};
-  final _confirmedScans = <String>[];
+  List<RiderSettlement>? _settlements;
   DeliveryChallenge? _challenge;
   UpiSession? _upi;
   Failure? _failure;
@@ -75,6 +76,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
   }
 
   Future<void> _list(WorkQueue queue) => _run(() async {
+    _settlements = null;
     _queue = queue;
     _select(null);
     _tasks = null;
@@ -85,10 +87,9 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
     _task = task;
     _pick = null;
     _delivery = null;
+    _returnReview = [];
     _shortages = [];
     _unpick = [];
-    _bags.clear();
-    _confirmedScans.clear();
     _challenge = null;
     _upi = null;
   }
@@ -117,6 +118,14 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
           _upi = null;
         }
       });
+      if (_role == StaffRole.manager &&
+          _authorized &&
+          (_delivery?.bagsReturned ?? 0) > 0) {
+        _apply(
+          await _repo.returnReview(task),
+          (items) => _returnReview = items,
+        );
+      }
     }
   }
 
@@ -175,12 +184,26 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
 
   Future<void> _scan(PickWork work, PickAllocation allocation) async {
     final s = context.l10n;
-    final validateId = identifier(context);
+    final invalid = s.staffInvalidInput;
     final quantity = units(context, maximum: allocation.remaining.clamp(1, 99));
     final inputs = await requestFields(context, s.staffPickScan, [
-      field(s.staffSku, error: validateId),
-      field(s.staffLot, error: validateId),
-      field(s.staffBin, error: validateId),
+      field(
+        s.staffSku,
+        error: (value) => value == allocation.sku || value == allocation.skuCode
+            ? ''
+            : invalid,
+      ),
+      field(
+        s.staffLot,
+        error: (value) =>
+            value == allocation.lot || value == allocation.batch ? '' : invalid,
+      ),
+      field(
+        s.staffBin,
+        error: (value) => value == allocation.bin || value == allocation.binCode
+            ? ''
+            : invalid,
+      ),
       field(s.staffQuantity, error: quantity, numeric: true),
     ]);
     if (inputs == null || !_authorized) return;
@@ -188,14 +211,12 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
       () => _repo.scan(
         work,
         allocation,
-        sku: inputs[0],
-        lot: inputs[1],
-        bin: inputs[2],
+        sku: allocation.sku,
+        lot: allocation.lot,
+        bin: allocation.bin,
         count: int.parse(inputs[3]),
       ),
-      (id) {
-        if (!_confirmedScans.contains(id)) _confirmedScans.add(id);
-      },
+      (_) {},
     );
   }
 
@@ -234,29 +255,57 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
     ),
   );
 
-  Future<void> _bagItem(String task, Bag bag) async {
+  Future<void> _bagItem(PickWork work, Bag bag) async {
     final s = context.l10n;
+    final packed = <String, int>{};
+    for (final entry in work.bags.where(
+      (entry) => entry.bag.state != 'VOIDED',
+    )) {
+      for (final item in entry.items) {
+        packed.update(
+          item.scan,
+          (total) => total + item.quantity,
+          ifAbsent: () => item.quantity,
+        );
+      }
+    }
+    final available = {
+      for (final scan in work.scans)
+        if (scan.inCustody > (packed[scan.id] ?? 0))
+          scan.id: scan.inCustody - (packed[scan.id] ?? 0),
+    };
+    final scan = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(s.staffScanRef),
+        children: [
+          for (final entry in available.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, entry.key),
+              child: Text('${entry.key} · ${entry.value}'),
+            ),
+        ],
+      ),
+    );
+    if (scan == null || !mounted || !_authorized) return;
     final values = await requestFields(context, s.staffAddToBag, [
       field(
-        s.staffScanRef,
-        initial: _confirmedScans.length == 1 ? _confirmedScans.first : null,
-        error: identifier(context),
+        s.staffQuantity,
+        error: units(context, maximum: available[scan]),
+        numeric: true,
       ),
-      field(s.staffQuantity, error: units(context), numeric: true),
     ]);
     if (values == null || !_authorized) return;
     await _command(
-      () => _repo.bagItem(task, bag.id, values[0], int.parse(values[1])),
-      _saveBag,
+      () => _repo.bagItem(work.task.id, bag.id, scan, int.parse(values.single)),
+      (_) {},
     );
   }
-
-  void _saveBag(Bag bag) => _bags[bag.id] = bag;
 
   Future<void> _seal(String task, Bag bag) async {
     final label = await _barcode(context.l10n.staffBagCode);
     if (label == null || !_authorized) return;
-    await _command(() => _repo.seal(task, bag, label), _saveBag);
+    await _command(() => _repo.seal(task, bag, label), (_) {});
   }
 
   Future<void> _printLabel(Bag bag) => showBagLabel(context, bag.label);
@@ -348,9 +397,12 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
     final owned =
         _role == StaffRole.picker && work.task.assignee == widget.scope.staffId;
     final picking =
-        owned && const {'ASSIGNED', 'PICKING'}.contains(work.task.state);
+        owned &&
+        !work.safetyBlocked &&
+        const {'ASSIGNED', 'PICKING'}.contains(work.task.state);
     return [
       SectionHeader(title: s.staffAssignedStock),
+      if (work.safetyBlocked) Text(s.staffPickingSafetyHold),
       for (final allocation in work.allocations)
         Card(
           child: Padding(
@@ -358,9 +410,23 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (allocation.name case final name?)
+                  Text(name, style: Theme.of(context).textTheme.titleMedium),
+                if (allocation.image case final image?)
+                  Image.network(
+                    image.toString(),
+                    width: 96,
+                    height: 96,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 SelectableText(
-                  '${s.staffSku} · ${allocation.sku}\n${s.staffLot} · ${allocation.lot}\n${s.staffBin} · ${allocation.bin}\n${s.staffQuantity} · ${allocation.remaining}',
+                  '${s.staffSku} · ${allocation.skuCode ?? allocation.sku}\n'
+                  '${s.staffLot} · ${allocation.batch ?? allocation.lot}\n'
+                  '${s.staffBin} · ${allocation.binCode ?? allocation.bin}\n'
+                  '${s.staffQuantity} · ${allocation.remaining}',
                 ),
+                if (allocation.expiry case final expiry?)
+                  Text('${s.staffExpires} · $expiry'),
                 if (picking && allocation.remaining > 0)
                   Wrap(
                     spacing: AppSpacing.sm,
@@ -383,8 +449,18 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             ),
           ),
         ),
-      for (final scan in _confirmedScans)
-        SelectableText('${s.staffScanRef} · $scan'),
+      for (final scan in work.scans)
+        ListTile(
+          title: Text('${s.staffScanRef} · ${scan.id}'),
+          subtitle: Text(
+            s.staffPickScanCustody(
+              scan.inCustody,
+              scan.unpicked,
+              scan.dispatched,
+            ),
+          ),
+          trailing: Text('${scan.quantity}'),
+        ),
       for (final shortage in _shortages)
         ListTile(
           title: Text(shortage.state),
@@ -406,8 +482,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             TextButton(
               onPressed: _blocked
                   ? null
-                  : () =>
-                        _command(() => _repo.createBag(work.task.id), _saveBag),
+                  : () => _command(() => _repo.createBag(work.task.id), (_) {}),
               child: Text(s.staffNewBag),
             ),
             TextButton(
@@ -418,41 +493,48 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             ),
           ],
         ),
-        for (final bag in _bags.values)
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  title: Text(bag.label),
-                  subtitle: Text(bag.state),
-                  trailing: IconButton(
-                    tooltip: s.staffBagCode,
-                    onPressed: () => _printLabel(bag),
-                    icon: const Icon(Icons.qr_code),
-                  ),
-                ),
-                if (bag.state == 'OPEN')
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    children: [
-                      TextButton(
-                        onPressed: _blocked
-                            ? null
-                            : () => _bagItem(work.task.id, bag),
-                        child: Text(s.staffAddToBag),
-                      ),
-                      TextButton(
-                        onPressed: _blocked
-                            ? null
-                            : () => _seal(work.task.id, bag),
-                        child: Text(s.staffSealBag),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
       ],
+      for (final (bag: bag, items: items) in work.bags)
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(bag.label),
+                subtitle: Text(bag.state),
+                trailing: IconButton(
+                  tooltip: s.staffBagCode,
+                  onPressed: () => _printLabel(bag),
+                  icon: const Icon(Icons.qr_code),
+                ),
+              ),
+              for (final item in items)
+                ListTile(
+                  title: Text(item.scan),
+                  trailing: Text('${item.quantity}'),
+                ),
+              if (picking && bag.state == 'OPEN')
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  children: [
+                    TextButton(
+                      onPressed:
+                          _blocked ||
+                              !work.scans.any((scan) => scan.inCustody > 0)
+                          ? null
+                          : () => _bagItem(work, bag),
+                      child: Text(s.staffAddToBag),
+                    ),
+                    TextButton(
+                      onPressed: _blocked
+                          ? null
+                          : () => _seal(work.task.id, bag),
+                      child: Text(s.staffSealBag),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
     ];
   }
 
@@ -465,11 +547,122 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
     final challenge = _challenge;
     final upi = _upi;
     return [
+      if (work.orderStatus case final status? when status != task.state)
+        Text(status.replaceAll('_', ' ')),
+      if (work.attemptNumber case final number?)
+        Text('${s.staffAttempt} $number · ${work.attemptState ?? ''}'),
       if (work.address case final address?) Text(address),
+      if (work.contactPhone case final phone?
+          when owned && RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone))
+        TextButton.icon(
+          icon: const Icon(Icons.phone_outlined),
+          label: Text(s.staffCallRecipient),
+          onPressed: () async {
+            if (!_authorized) return;
+            var launched = false;
+            try {
+              launched = await launchUrl(Uri(scheme: 'tel', path: phone));
+            } on Exception {
+              // The platform may have no telephone handler.
+            }
+            if (_authorized && !launched) {
+              setState(() => _failure = const DataFailure());
+            }
+          },
+        ),
       if (work.instructions case final instructions?
           when instructions.isNotEmpty)
         Text(instructions),
       Text('${s.staffBagCode} · ${work.outstandingBags}'),
+      if (work.bagsReturned > 0)
+        Text('${s.staffBagsReturned} · ${work.bagsReturned}'),
+      if (_role == StaffRole.manager) ...[
+        for (final line in _returnReview)
+          ListTile(
+            title: Text(line.label),
+            subtitle: Text(
+              '${line.received} / ${line.expected} · ${line.decision ?? s.staffReviewRequired}',
+            ),
+            onTap: _blocked || line.decision != null
+                ? null
+                : () async {
+                    final decision = line.received == 0
+                        ? 'MISSING_REVIEWED'
+                        : 'KEEP_BLOCKED';
+                    final reason = await requestFields(
+                      context,
+                      s.staffReviewReturn,
+                      [field(s.staffReason)],
+                    );
+                    if (reason == null || !_authorized) return;
+                    await _command(
+                      () => _repo.disposition(
+                        task.id,
+                        line,
+                        decision,
+                        reason.single,
+                      ),
+                      (_) {},
+                    );
+                  },
+          ),
+        if (work.orderStatus == 'RETURN_RECEIVED' &&
+            _returnReview.isNotEmpty &&
+            _returnReview.every((line) => line.decision != null))
+          TextButton(
+            onPressed: _blocked
+                ? null
+                : () async {
+                    final reason = await requestFields(
+                      context,
+                      s.staffConfirmReturnReview,
+                      [
+                        field(
+                          s.staffReason,
+                          error: (value) =>
+                              value.length >= 8 ? '' : s.staffInvalidInput,
+                        ),
+                      ],
+                    );
+                    if (reason == null || !_authorized) return;
+                    await _command(
+                      () => _repo.closeReturn(task.id, reason.single),
+                      (_) {},
+                    );
+                  },
+            child: Text(s.staffConfirmReturnReview),
+          ),
+      ],
+      if (work.collectionState case final state?)
+        Text(state.replaceAll('_', ' ')),
+      if (work.payment case final payment?)
+        Text('${payment.method} · ${_amount(payment.amount)}'),
+      for (final exception in work.exceptions)
+        Text(exception.replaceAll('_', ' ')),
+      if (owned &&
+          work.orderStatus == 'DELIVERY_FAILED' &&
+          task.state == 'ASSIGNED')
+        Text(s.staffReattemptAuthorized),
+      if (_role == StaffRole.manager &&
+          work.reattemptAvailable &&
+          task.assignee != null)
+        TextButton(
+          onPressed: _blocked
+              ? null
+              : () async {
+                  final reason = await _choose([
+                    'CUSTOMER_RESCHEDULED',
+                    'ADDRESS_CONFIRMED',
+                    'COLLECTION_RESOLVED',
+                  ]);
+                  if (reason == null || !_authorized) return;
+                  await _command(
+                    () => _repo.reattempt(task.id, task.assignee!, reason),
+                    (_) {},
+                  );
+                },
+          child: Text(s.staffAuthorizeReattempt),
+        ),
       if (due != null) Text('${s.staffCollectionDue} · ${_amount(due)}'),
       if (owned && task.state == 'ASSIGNED')
         AppButton(
@@ -580,6 +773,21 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
                 onPressed: _blocked ? null : () => _list(WorkQueue.deliveries),
                 child: Text(s.staffDeliveries),
               ),
+            if (_role == StaffRole.rider)
+              TextButton(
+                onPressed: _blocked
+                    ? null
+                    : () => _run(() async {
+                        _queue = null;
+                        _tasks = null;
+                        _select(null);
+                        _apply(
+                          await _repo.settlements(),
+                          (items) => _settlements = items,
+                        );
+                      }),
+                child: Text(s.staffCashSettlements),
+              ),
           ],
         ),
         if (_busy) LinearProgressIndicator(semanticsLabel: s.staffReload),
@@ -594,6 +802,22 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             onPressed: _busy ? null : retry,
           ),
         if (_tasks?.isEmpty == true) EmptyView(message: s.staffNoWork),
+        if (_settlements case final settlements?)
+          if (settlements.isEmpty)
+            EmptyView(message: s.staffNoWork)
+          else
+            for (final settlement in settlements)
+              ListTile(
+                title: Text(settlement.state.replaceAll('_', ' ')),
+                subtitle: Text(
+                  MaterialLocalizations.of(
+                    context,
+                  ).formatMediumDate(settlement.at.toLocal()),
+                ),
+                trailing: Text(
+                  '${_amount(settlement.received)} / ${_amount(settlement.expected)}',
+                ),
+              ),
         if (_task == null)
           for (final task in _tasks ?? const <TaskSummary>[])
             Card(

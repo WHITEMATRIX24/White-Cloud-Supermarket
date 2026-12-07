@@ -42,6 +42,7 @@ class StaffApi {
 
   static const protected = 'staffSessionRequired';
   static const retried = 'staffSessionRetried';
+  static const expectedStaff = 'staffExpectedIdentity';
 
   Future<Result<T>> request<T>(
     String method,
@@ -50,6 +51,7 @@ class StaffApi {
     Object? body,
     Json? query,
     String? key,
+    String? staffId,
     bool signedIn = true,
     CancelToken? cancelToken,
   }) async {
@@ -67,7 +69,7 @@ class StaffApi {
               : null,
           validateStatus: (status) =>
               status != null && status >= 200 && status < 300,
-          extra: {protected: signedIn},
+          extra: {protected: signedIn, expectedStaff: ?staffId},
           headers: {'Idempotency-Key': ?key},
         ),
       );

@@ -49,6 +49,110 @@ class ReceiptView(BaseModel):
     received_at: datetime
 
 
+class ReturnExpectedLine(BaseModel):
+    pick_scan_id: UUID
+    sku_id: UUID
+    lot_id: UUID
+    expected: int
+
+
+class ReturnBagWork(BaseModel):
+    task_id: UUID
+    label_code: str
+    lines: list[ReturnExpectedLine]
+
+
+class ReturnReviewLine(BaseModel):
+    receipt_id: UUID
+    label_code: str
+    pick_scan_id: UUID
+    expected: int
+    received: int
+    decision: str | None
+
+
+async def return_review(
+    db: AsyncSession,
+    store_id: UUID,
+    task_id: UUID,
+) -> list[ReturnReviewLine]:
+    task, _ = await locked_delivery(db, store_id, task_id)
+    rows = await db.execute(
+        select(ReturnReceiptItem, OrderBag.label_code, ReturnDisposition.decision)
+        .join(ReturnReceipt, ReturnReceipt.id == ReturnReceiptItem.receipt_id)
+        .join(OrderBag, OrderBag.id == ReturnReceipt.bag_id)
+        .outerjoin(
+            ReturnDisposition,
+            (ReturnDisposition.receipt_id == ReturnReceiptItem.receipt_id)
+            & (ReturnDisposition.pick_scan_id == ReturnReceiptItem.pick_scan_id),
+        )
+        .where(ReturnReceipt.task_id == task.id)
+        .order_by(ReturnReceipt.received_at, ReturnReceipt.id, ReturnReceiptItem.pick_scan_id)
+    )
+    return [
+        ReturnReviewLine(
+            receipt_id=item.receipt_id,
+            label_code=label,
+            pick_scan_id=item.pick_scan_id,
+            expected=item.expected,
+            received=item.received,
+            decision=decision,
+        )
+        for item, label, decision in rows
+    ]
+
+
+def _expected_lines(bag_id: UUID):
+    return (
+        select(BagItem, ReservationAllocation)
+        .join(PickScan, PickScan.id == BagItem.pick_scan_id)
+        .join(DispatchLine, DispatchLine.pick_scan_id == PickScan.id)
+        .join(ReservationAllocation, ReservationAllocation.id == PickScan.allocation_id)
+        .where(BagItem.bag_id == bag_id)
+        .order_by(ReservationAllocation.sku_id, ReservationAllocation.lot_id, BagItem.pick_scan_id)
+    )
+
+
+async def return_bag_work(db: AsyncSession, store: UUID, label: str) -> ReturnBagWork:
+    from app.modules.delivery.models import DeliveryTask
+    from app.modules.orders.models import Order
+
+    result = (
+        await db.execute(
+            select(OrderBag.id, DeliveryTask.id)
+            .join(PickTask, PickTask.id == OrderBag.task_id)
+            .join(DeliveryTask, DeliveryTask.order_id == PickTask.order_id)
+            .join(Order, Order.id == DeliveryTask.order_id)
+            .outerjoin(ReturnReceipt, ReturnReceipt.bag_id == OrderBag.id)
+            .where(
+                DeliveryTask.store_id == store,
+                DeliveryTask.state == "DELIVERY_FAILED",
+                Order.status == "DELIVERY_FAILED",
+                OrderBag.label_code == label,
+                OrderBag.state == "DISPATCHED",
+                ReturnReceipt.id.is_(None),
+            )
+        )
+    ).one_or_none()
+    if result is None:
+        raise CommandProblem(404, "RETURN_BAG_NOT_FOUND")
+    bag_id, task_id = result
+    rows = await db.execute(_expected_lines(bag_id))
+    return ReturnBagWork(
+        task_id=task_id,
+        label_code=label,
+        lines=[
+            ReturnExpectedLine(
+                pick_scan_id=item.pick_scan_id,
+                sku_id=allocation.sku_id,
+                lot_id=allocation.lot_id,
+                expected=item.quantity,
+            )
+            for item, allocation in rows
+        ],
+    )
+
+
 class DispositionInput(Body):
     decision: Literal["KEEP_BLOCKED", "SELLABLE", "MISSING_REVIEWED"]
     reason: str = Field(min_length=3, max_length=160)
@@ -90,14 +194,7 @@ async def receive_bag(
     )
     if location is None:
         raise CommandProblem(404, "RETURN_BIN_NOT_FOUND")
-    result = await db.execute(
-        select(BagItem, ReservationAllocation)
-        .join(PickScan, PickScan.id == BagItem.pick_scan_id)
-        .join(DispatchLine, DispatchLine.pick_scan_id == PickScan.id)
-        .join(ReservationAllocation, ReservationAllocation.id == PickScan.allocation_id)
-        .where(BagItem.bag_id == bag.id)
-        .order_by(ReservationAllocation.sku_id, ReservationAllocation.lot_id)
-    )
+    result = await db.execute(_expected_lines(bag.id))
     expected = {item.pick_scan_id: (item, allocation) for item, allocation in result}
     actual = {line.pick_scan_id: line for line in body.lines}
     if len(actual) != len(body.lines) or set(expected) != set(actual):

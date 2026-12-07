@@ -11,8 +11,10 @@ import 'package:white_cloud_staff/features/auth/domain/staff_auth.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/features/home/presentation/barcode_camera.dart';
 import 'package:white_cloud_staff/features/home/presentation/operation_dialog.dart';
+import 'package:white_cloud_staff/features/receiving/data/offline_evidence.dart';
 import 'package:white_cloud_staff/features/receiving/domain/receiving.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/receiving_providers.dart';
+import 'package:white_cloud_staff/features/receiving/presentation/receiving_selector.dart';
 import 'package:white_cloud_staff/l10n/failure_l10n.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
 
@@ -34,15 +36,21 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
   DraftComparison? _comparison;
   List<SavedDraft> _saved = [];
   List<StockLot>? _lots;
+  List<DraftHistoryItem>? _draftHistory;
+  List<ReceiptHistoryItem>? _receiptHistory;
   Failure? _failure;
   String? _receipt;
+  String? _returnReceipt;
   String? _uploadedEvidence;
   String? _ocrStatus;
   bool _busy = false;
   bool _loaded = false;
+  int _pendingPhotos = 0;
 
   ReceivingRepository get _repository =>
       ref.read(receivingProvider(widget.scope));
+  OfflineEvidence get _photos =>
+      ref.read(offlineEvidenceProvider(widget.scope));
 
   bool get _authorized {
     if (!mounted) return false;
@@ -96,6 +104,9 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
       _saved = items;
       _loaded = true;
     });
+    if (_authorized && offlineEvidenceSupported) {
+      _apply(await _photos.pending(), (count) => _pendingPhotos = count);
+    }
   }
 
   BarcodeQuery get _query => (scheme: _scheme, barcode: _barcode.text.trim());
@@ -201,6 +212,17 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
         return;
       }
     }
+    if (_authorized && offlineEvidenceSupported) {
+      final photos = await _photos.synchronize(_repository, {
+        for (final item in _saved) item.key: ?item.server,
+      }, () => _authorized);
+      _apply(photos, (_) {});
+      if (!_authorized) return;
+      _apply(await _photos.pending(), (count) => _pendingPhotos = count);
+      if (_comparison case final current? when _authorized && photos.isOk) {
+        await _open(current.draft.id);
+      }
+    }
   });
 
   Future<void> _open(String id) async => _apply(
@@ -210,12 +232,9 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
 
   Future<void> _edit(IntakeDraft draft) async {
     final strings = context.l10n;
+    final quantity = RegExp(r'^\d{1,8}(\.\d{1,4})?$');
+    final amountError = units(context, minimum: 0);
     final values = await requestFields(context, strings.staffResumeDraft, [
-      field(
-        strings.staffSupplier,
-        initial: draft.supplierId,
-        error: identifier(context, optional: true),
-      ),
       field(
         strings.staffPurchase,
         initial: draft.purchaseRef,
@@ -223,20 +242,174 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
       ),
       field(strings.staffProductName, error: (_) => ''),
       field(strings.staffProductBrand, error: (_) => ''),
+      field(strings.staffVariant, error: (_) => ''),
+      field(
+        strings.staffNetQuantity,
+        error: (value) =>
+            value.isEmpty || quantity.hasMatch(value) && double.parse(value) > 0
+            ? ''
+            : strings.staffInvalidInput,
+      ),
+      field(strings.staffQuantityUnit, error: (_) => ''),
+      field(
+        strings.staffPrintedMrp,
+        error: (value) => value.isEmpty ? '' : amountError(value),
+        numeric: true,
+      ),
+      field(strings.staffBatch, error: (_) => ''),
+      field(strings.staffManufactured, error: (_) => ''),
+      field(strings.staffExpiry, error: (_) => ''),
     ]);
     if (values == null || !_authorized) return;
+    if (values[4].isEmpty != values[5].isEmpty) {
+      setState(() => _failure = const ServerFailure(statusCode: 422));
+      return;
+    }
     await _run(() async {
       final result = await _repository.edit(
         draft,
-        supplier: optionalText(values[0]),
-        purchase: optionalText(values[1]),
+        purchase: optionalText(values[0]),
         fields: {
-          if (values[2].isNotEmpty) 'name': values[2],
-          if (values[3].isNotEmpty) 'brand': values[3],
+          if (values[1].isNotEmpty) 'name': values[1],
+          if (values[2].isNotEmpty) 'brand': values[2],
+          if (values[3].isNotEmpty) 'variant': values[3],
+          if (values[4].isNotEmpty) 'net_quantity': values[4],
+          if (values[5].isNotEmpty) 'quantity_unit': values[5],
+          if (values[6].isNotEmpty) 'mrp_paise': int.parse(values[6]),
+          if (values[7].isNotEmpty) 'batch_no': values[7],
+          if (values[8].isNotEmpty) 'manufactured_printed': values[8],
+          if (values[9].isNotEmpty) 'expiry_printed': values[9],
         },
       );
       await _afterDraftWrite(result);
     });
+  }
+
+  Future<String?> _chooseLabelValue(
+    String title,
+    List<(String, String)> values,
+  ) => showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(title),
+      children: [
+        for (final (key, label) in values)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, key),
+            child: Text(label),
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _declaration(IntakeDraft draft) async {
+    final s = context.l10n;
+    final fields = {
+      'is_packaged_food': s.staffPackagedFood,
+      'manufacturer': s.staffManufacturer,
+      'importer': s.staffImporter,
+      'country_of_origin': s.staffOrigin,
+      'storage_instructions': s.staffStorageInstructions,
+      'consumer_care': s.staffConsumerCare,
+      'ingredients': s.staffIngredients,
+      'nutrition': s.staffNutrition,
+      'nutrition_basis': s.staffNutritionBasis,
+      'serving_size': s.staffServingSize,
+      'allergens': s.staffAllergens,
+      'may_contain': s.staffMayContain,
+      'veg_non_veg': s.staffVegDeclaration,
+      'fssai': 'FSSAI',
+    };
+    final key = await _chooseLabelValue(
+      s.staffLabelDeclarations,
+      fields.entries.map((item) => (item.key, item.value)).toList(),
+    );
+    if (key == null || !mounted || !_authorized) return;
+    final label = fields[key]!;
+    if (key == 'is_packaged_food') {
+      final food = await _chooseLabelValue(label, [
+        ('true', s.staffYes),
+        ('false', s.staffNo),
+      ]);
+      if (food == null || !_authorized) return;
+      await _run(
+        () async => _afterDraftWrite(
+          await _repository.edit(draft, fields: {key: food == 'true'}),
+        ),
+      );
+      return;
+    }
+    final declaration = await _chooseLabelValue(label, [
+      ('CAPTURED', s.staffDeclared),
+      ('NOT_DECLARED', s.staffNotDeclared),
+      ('NOT_APPLICABLE', s.staffNotApplicable),
+      ('UNCAPTURED', s.staffUncaptured),
+    ]);
+    if (declaration == null || !mounted || !_authorized) return;
+    Object? value;
+    if (declaration == 'CAPTURED') {
+      final list = const {
+        'ingredients',
+        'allergens',
+        'may_contain',
+      }.contains(key);
+      final values = await requestFields(context, label, [
+        field(
+          key == 'nutrition'
+              ? s.staffNutritionEntries
+              : list
+              ? s.staffListEntries
+              : label,
+        ),
+      ]);
+      if (values == null || !_authorized) return;
+      final text = values.single;
+      if (key == 'nutrition') {
+        final entries = text
+            .split(';')
+            .map(
+              (entry) => entry.split('|').map((value) => value.trim()).toList(),
+            )
+            .toList();
+        if (entries.length > 100 ||
+            entries.any(
+              (entry) =>
+                  entry.length < 3 ||
+                  entry.length > 4 ||
+                  entry.any((value) => value.isEmpty),
+            )) {
+          setState(() => _failure = const ServerFailure(statusCode: 422));
+          return;
+        }
+        value = [
+          for (final entry in entries)
+            {
+              'name': entry[0],
+              'value': entry[1],
+              'unit': entry[2],
+              if (entry.length == 4) 'percent_rda': entry[3],
+            },
+        ];
+      } else if (list) {
+        value = text
+            .split(';')
+            .map((item) => item.trim())
+            .where((item) => item.isNotEmpty)
+            .toList();
+      } else {
+        value = text;
+      }
+    }
+    await _run(
+      () async => _afterDraftWrite(
+        await _repository.edit(
+          draft,
+          fields: {
+            key: {'state': declaration, 'value': ?value},
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _afterDraftWrite(Result<IntakeDraft> result) async {
@@ -248,18 +421,29 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
 
   Future<void> _confirmField(IntakeDraft draft, DraftObservation entry) async {
     final strings = context.l10n;
+    final evidence = _comparison?.evidence ?? const <String>[];
+    if (evidence.isEmpty) {
+      setState(
+        () => _failure = const ServerFailure(code: 'LABEL_EVIDENCE_REQUIRED'),
+      );
+      return;
+    }
+    final selected = evidence.contains(entry.evidenceId)
+        ? entry.evidenceId
+        : evidence.length == 1
+        ? evidence.single
+        : await _chooseLabelValue(
+            strings.staffApprovedEvidenceId,
+            evidence.map((id) => (id, id)).toList(growable: false),
+          );
+    if (selected == null || !_authorized || !mounted) return;
     final values = await requestFields(context, strings.staffConfirmField, [
-      field(
-        strings.staffApprovedEvidenceId,
-        initial: entry.evidenceId,
-        error: identifier(context),
-      ),
       field(strings.staffReason),
     ]);
     if (values == null || !_authorized) return;
     await _run(
       () async => _afterDraftWrite(
-        await _repository.confirm(draft, entry, values[0], values[1]),
+        await _repository.confirm(draft, entry, selected, values.single),
       ),
     );
   }
@@ -281,6 +465,15 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
 
   Future<void> _upload(IntakeDraft draft) => _run(() async {
     try {
+      final s = context.l10n;
+      final category = await _chooseLabelValue(s.staffUploadLabel, [
+        ('LABEL', s.staffUploadLabel),
+        ('PRODUCT_IMAGE', s.staffProductImage),
+        ('LOT', s.staffLot),
+        ('EXPIRY', s.staffExpiry),
+        ('PRINTED_MRP', s.staffPrintedMrp),
+      ]);
+      if (category == null || !_authorized) return;
       final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
       if (photo == null || !_authorized) return;
       final size = await photo.length();
@@ -299,7 +492,7 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
       }
       final bytes = await photo.readAsBytes();
       if (!_authorized) return;
-      final uploaded = await _repository.upload(bytes, type, 'LABEL');
+      final uploaded = await _repository.upload(bytes, type, category);
       _apply(uploaded, (id) => _uploadedEvidence = id);
       if (uploaded.valueOrNull case final id? when _authorized) {
         await _afterDraftWrite(await _repository.attach(draft, id));
@@ -309,34 +502,150 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
     }
   });
 
+  Future<void> _capture(String id, {required bool local, int? revision}) =>
+      _run(() async {
+        XFile? photo;
+        try {
+          photo = await ImagePicker().pickImage(
+            source: ImageSource.camera,
+            maxWidth: 2400,
+          );
+          if (photo == null || !_authorized) return;
+          final size = await photo.length();
+          final name = photo.name.toLowerCase();
+          final mime = switch (name) {
+            _ when name.endsWith('.png') => 'image/png',
+            _ when name.endsWith('.jpg') || name.endsWith('.jpeg') =>
+              'image/jpeg',
+            _ => null,
+          };
+          if (!_authorized) return;
+          if (mime == null || size <= 0 || size > OfflineEvidence.maxBytes) {
+            setState(
+              () => _failure = const ServerFailure(code: 'LABEL_FILE_INVALID'),
+            );
+            return;
+          }
+          final bytes = await photo.readAsBytes();
+          if (!_authorized) return;
+          _apply(
+            await _photos.capture(
+              bytes,
+              mime,
+              id,
+              local: local,
+              revision: revision,
+            ),
+            (_) {},
+          );
+          if (_authorized) {
+            _apply(await _photos.pending(), (count) => _pendingPhotos = count);
+          }
+        } on Exception {
+          if (_authorized) setState(() => _failure = const CacheFailure());
+        } finally {
+          if (photo != null) {
+            try {
+              await clearCameraTemporaryFile(photo.path);
+            } on Exception {
+              if (_authorized) setState(() => _failure = const CacheFailure());
+            }
+          }
+        }
+      });
+
   Future<void> _extract(IntakeDraft draft, String evidence) => _run(() async {
     final result = await _repository.extract(draft, evidence);
     _apply(result, (state) => _ocrStatus = state);
     if (_authorized && result.isOk) await _open(draft.id);
   });
 
+  Future<ReceivingChoice?> _choose(ReceivingOption kind, String title) =>
+      showDialog<ReceivingChoice>(
+        context: context,
+        builder: (_) => ReceivingSelector(
+          title: title,
+          search: (query) => _repository.choices(kind, query),
+        ),
+      );
+
+  Future<void> _classify(IntakeDraft draft) async {
+    final s = context.l10n;
+    final field = await _chooseLabelValue(s.staffDraftClassification, [
+      ('supplier', s.staffSupplier),
+      ('category_id', s.staffProductCategory),
+      ('tax_classification_id', s.staffTaxClassification),
+    ]);
+    if (field == null || !_authorized) return;
+    final (kind, title) = switch (field) {
+      'supplier' => (ReceivingOption.suppliers, s.staffSupplier),
+      'category_id' => (ReceivingOption.categories, s.staffProductCategory),
+      _ => (ReceivingOption.tax, s.staffTaxClassification),
+    };
+    final choice = await _choose(kind, title);
+    if (choice == null || !_authorized) return;
+    await _run(
+      () async => _afterDraftWrite(
+        await _repository.edit(
+          draft,
+          supplier: field == 'supplier' ? choice.id : null,
+          fields: {if (field != 'supplier') field: choice.id},
+        ),
+      ),
+    );
+  }
+
   Future<void> _receive() async {
     final strings = context.l10n;
+    final supplier = await _choose(
+      ReceivingOption.suppliers,
+      strings.staffSupplier,
+    );
+    if (supplier == null || !_authorized) return;
+    final version = await _choose(
+      ReceivingOption.versions,
+      strings.staffVersion,
+    );
+    if (version == null || !_authorized) return;
+    final bin = await _choose(ReceivingOption.bins, strings.staffBin);
+    if (bin == null || !_authorized || !mounted) return;
+    String date(String value) {
+      if (value.isEmpty) return '';
+      final parsed = DateTime.tryParse(value);
+      return value.length == 10 &&
+              parsed?.toIso8601String().split('T').first == value
+          ? ''
+          : strings.staffInvalidInput;
+    }
+
     final values = await requestFields(context, strings.staffReceipt, [
-      field(strings.staffSupplier, error: identifier(context)),
-      field(strings.staffVersion, error: identifier(context)),
       field(strings.staffBatch),
-      field(strings.staffBin, error: identifier(context)),
-      field(strings.staffQuantity, error: units(context), numeric: true),
+      field(
+        strings.staffQuantity,
+        error: units(context, maximum: 1000000),
+        numeric: true,
+      ),
       field(
         strings.staffPrintedMrp,
-        error: units(context, minimum: 0),
+        error: units(context, minimum: 0, maximum: 1000000000000),
         numeric: true,
       ),
       field(strings.staffPurchase, error: (_) => ''),
-      field(strings.staffManufactured, error: (_) => ''),
-      field(strings.staffExpiry, error: (_) => ''),
+      field(strings.staffManufactured, error: date),
+      field(strings.staffExpiry, error: date),
     ]);
     if (values == null || !mounted || !_authorized) return;
     if (!await showConfirmDialog(
           context,
           title: strings.staffReceipt,
-          message: strings.staffReceiptBlocked,
+          message: [
+            supplier.label,
+            '${version.label} · ${version.detail}',
+            '${bin.label} · ${values[0]} · ${strings.staffQuantity} ${values[1]}',
+            '${strings.staffPrintedMrp} · ${values[2]}',
+            if (values[5].isNotEmpty) '${strings.staffExpires} · ${values[5]}',
+            strings.staffReceiptBlocked,
+          ].join('\n'),
           confirmLabel: strings.staffConfirm,
           cancelLabel: strings.cancel,
         ) ||
@@ -346,19 +655,70 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
     await _run(
       () async => _apply(
         await _repository.receive(
-          supplier: values[0],
-          version: values[1],
-          batch: values[2],
-          bin: values[3],
-          quantity: int.parse(values[4]),
-          mrp: int.parse(values[5]),
-          purchase: optionalText(values[6]),
-          manufactured: optionalText(values[7]),
-          expires: optionalText(values[8]),
+          supplier: supplier.id,
+          version: version.id,
+          batch: values[0],
+          bin: bin.id,
+          quantity: int.parse(values[1]),
+          mrp: int.parse(values[2]),
+          purchase: optionalText(values[3]),
+          manufactured: optionalText(values[4]),
+          expires: optionalText(values[5]),
         ),
         (receipt) => _receipt = receipt,
       ),
     );
+  }
+
+  Future<void> _receiveReturn() async {
+    final strings = context.l10n;
+    final labelPattern = RegExp(r'^[A-Z0-9-]{6,48}$');
+    final label = await requestFields(context, strings.staffReturnHandoff, [
+      field(
+        strings.staffBagCode,
+        error: (value) =>
+            labelPattern.hasMatch(value) ? '' : strings.staffInvalidInput,
+      ),
+    ]);
+    if (label == null || !_authorized) return;
+    ReturnBag? bag;
+    await _run(
+      () async => _apply(
+        await _repository.returnBag(label.single),
+        (value) => bag = value,
+      ),
+    );
+    if (bag case final work? when mounted && _authorized) {
+      final bin = await _choose(ReceivingOption.bins, strings.staffBin);
+      if (bin == null || !mounted || !_authorized) return;
+      final counts = await requestFields(context, strings.staffReturnHandoff, [
+        for (final line in work.lines)
+          field(
+            '${strings.staffLot} ${line.lot} · ${strings.staffQuantity} ≤ ${line.expected}',
+            numeric: true,
+            error: units(context, minimum: 0, maximum: line.expected),
+          ),
+      ]);
+      if (counts == null || !mounted || !_authorized) return;
+      final confirm = await showConfirmDialog(
+        context,
+        title: strings.staffReturnHandoff,
+        message: '${work.label} · ${bin.label}\n${strings.staffReceiptBlocked}',
+        confirmLabel: strings.staffConfirm,
+        cancelLabel: strings.cancel,
+      );
+      if (!confirm || !_authorized) return;
+      await _run(
+        () async => _apply(
+          await _repository.receiveReturn(
+            work,
+            bin.id,
+            counts.map(int.parse).toList(growable: false),
+          ),
+          (receipt) => _returnReceipt = receipt,
+        ),
+      );
+    }
   }
 
   String _draftState(DraftSyncState state) => switch (state) {
@@ -375,6 +735,9 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
   Widget build(BuildContext context) {
     ref.watch(receivingProvider(widget.scope));
     ref.watch(offlineDraftStoreProvider(widget.scope));
+    if (offlineEvidenceSupported) {
+      ref.watch(offlineEvidenceProvider(widget.scope));
+    }
     final strings = context.l10n;
     final draft = _comparison?.draft;
     final canEdit =
@@ -477,6 +840,8 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
             ),
         ],
         SectionHeader(title: strings.staffSavedDrafts),
+        if (offlineEvidenceSupported && _pendingPhotos > 0)
+          Text(strings.staffPendingPhotos(_pendingPhotos)),
         Wrap(
           spacing: AppSpacing.sm,
           children: [
@@ -494,10 +859,41 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
           ListTile(
             title: Text(item.query.barcode),
             subtitle: Text(_draftState(item.state)),
+            trailing:
+                offlineEvidenceSupported &&
+                    item.server == null &&
+                    item.state != DraftSyncState.conflict &&
+                    item.state != DraftSyncState.review
+                ? IconButton(
+                    tooltip: strings.staffCaptureOfflineLabel,
+                    onPressed: _busy
+                        ? null
+                        : () => _capture(item.key, local: true),
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                  )
+                : null,
             onTap: _busy || item.server == null
                 ? null
                 : () => _run(() => _open(item.server!.id)),
           ),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => _run(() async {
+                  _apply(
+                    await _repository.draftHistory(),
+                    (items) => _draftHistory = items,
+                  );
+                }),
+          child: Text(strings.staffDraftHistory),
+        ),
+        if (_draftHistory case final history?)
+          for (final entry in history)
+            ListTile(
+              title: Text(entry.draft.barcode),
+              subtitle: Text([entry.draft.state, ?entry.outcome].join(' · ')),
+              onTap: _busy ? null : () => _run(() => _open(entry.draft.id)),
+            ),
         AppTextField(
           label: strings.staffDraftReference,
           controller: _draftRef,
@@ -549,6 +945,14 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
                   child: Text(strings.staffEditDraft),
                 ),
                 TextButton(
+                  onPressed: _busy ? null : () => _declaration(draft),
+                  child: Text(strings.staffLabelDeclarations),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : () => _classify(draft),
+                  child: Text(strings.staffDraftClassification),
+                ),
+                TextButton(
                   onPressed: _busy ? null : () => _attachEvidence(draft),
                   child: Text(strings.staffAttachEvidence),
                 ),
@@ -556,28 +960,59 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
                   onPressed: _busy ? null : () => _upload(draft),
                   child: Text(strings.staffUploadLabel),
                 ),
+                if (offlineEvidenceSupported)
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _capture(
+                            draft.id,
+                            local: false,
+                            revision: draft.revision,
+                          ),
+                    child: Text(strings.staffCaptureOfflineLabel),
+                  ),
                 TextButton(
                   onPressed: _busy
                       ? null
                       : () async {
-                          final accepted = await showConfirmDialog(
+                          final reason = await requestFields(
                             context,
-                            title: strings.staffSubmitDraft,
-                            message: strings.staffReviewRequired,
-                            confirmLabel: strings.staffConfirm,
-                            cancelLabel: strings.cancel,
+                            strings.staffRequestDraftReview,
+                            [field(strings.staffReason)],
                           );
-                          if (accepted && _authorized) {
-                            await _run(
-                              () async => _afterDraftWrite(
-                                await _repository.submit(draft),
+                          if (reason == null || !_authorized) return;
+                          await _run(
+                            () async => _afterDraftWrite(
+                              await _repository.requestReview(
+                                draft,
+                                reason.single,
                               ),
-                            );
-                          }
+                            ),
+                          );
                         },
-                  child: Text(strings.staffSubmitDraft),
+                  child: Text(strings.staffRequestDraftReview),
                 ),
               ],
+            ),
+          if (draft.state == 'REVIEW')
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final accepted = await showConfirmDialog(
+                        context,
+                        title: strings.staffSubmitDraft,
+                        message: strings.staffReviewRequired,
+                        confirmLabel: strings.staffConfirm,
+                        cancelLabel: strings.cancel,
+                      );
+                      if (!accepted || !_authorized) return;
+                      await _run(
+                        () async =>
+                            _afterDraftWrite(await _repository.submit(draft)),
+                      );
+                    },
+              child: Text(strings.staffSubmitDraft),
             ),
         ],
         const Gap(AppSpacing.md),
@@ -586,6 +1021,35 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
           onPressed: _busy ? null : _receive,
         ),
         if (_receipt case final receipt?) SelectableText(receipt),
+        TextButton(
+          onPressed: _busy ? null : _receiveReturn,
+          child: Text(strings.staffReturnHandoff),
+        ),
+        if (_returnReceipt case final receipt?) SelectableText(receipt),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => _run(() async {
+                  _apply(
+                    await _repository.receiptHistory(),
+                    (items) => _receiptHistory = items,
+                  );
+                }),
+          child: Text(strings.staffReceiptHistory),
+        ),
+        if (_receiptHistory case final history?)
+          for (final entry in history)
+            ListTile(
+              title: Text(entry.reference ?? entry.id),
+              subtitle: Text(
+                MaterialLocalizations.of(
+                  context,
+                ).formatMediumDate(entry.date.toLocal()),
+              ),
+              trailing: Text(
+                strings.staffReceiptCustody(entry.lots, entry.blocked),
+              ),
+            ),
         TextButton(
           onPressed: _busy
               ? null

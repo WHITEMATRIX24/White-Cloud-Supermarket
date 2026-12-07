@@ -1,17 +1,21 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, ConfigDict
 from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
+from app.core.config import settings
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.delivery import cash_settlement, dispatch, proof, returns, upi
-from app.modules.delivery.models import DeliveryTask, DispatchBagScan
-from app.modules.delivery.returns_models import CashSettlement
+from app.modules.delivery.models import DeliveryAttempt, DeliveryTask, DispatchBagScan
+from app.modules.delivery.proof_models import DoorPayment
+from app.modules.delivery.returns_models import CashSettlement, ReturnReceipt
 from app.modules.fulfilment.models import OrderBag, PickTask
 from app.modules.fulfilment.packing import BagLabel
 from app.modules.identity.address_router import private_address_response
@@ -21,6 +25,7 @@ from app.modules.identity.login_limits import allow_attempts, login_redis
 from app.modules.orders.adjustments import adjusted_payable
 from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import OrderRef
+from app.modules.orders.models import OrderException
 from app.modules.orders.router import Limit, _staff
 from app.modules.payments.providers import DynamicUpiProvider
 
@@ -55,16 +60,66 @@ async def queue(
         ):
             raise CommandProblem(403, "DELIVERY_RIDER_SCOPE_DENIED")
         query = query.where(DeliveryTask.rider_id == actor.user_id)
-    rows = await db.scalars(query.order_by(DeliveryTask.created_at, DeliveryTask.id).limit(limit))
+    active_first = DeliveryTask.state.in_(
+        ("ASSIGNED", "ACCEPTED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED")
+    )
+    rows = await db.scalars(
+        query.order_by(active_first.desc(), DeliveryTask.created_at.desc(), DeliveryTask.id).limit(
+            limit
+        )
+    )
     return [dispatch.DeliveryTaskView.model_validate(task) for task in rows]
+
+
+class RiderSettlement(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    expected_paise: int
+    received_paise: int
+    variance_paise: int
+    state: str
+    received_at: datetime
+
+
+@router.get("/cash-settlements/me")
+async def rider_settlements(
+    store_id: UUID, db: Db, actor: Actor, limit: Limit = 25
+) -> list[RiderSettlement]:
+    if not await has_permission(
+        db,
+        actor,
+        PermissionCode.DELIVERY_COLLECT,
+        store_id=store_id,
+        resource_user_id=actor.user_id,
+    ):
+        raise CommandProblem(403, "DELIVERY_RIDER_SCOPE_DENIED")
+    rows = await db.scalars(
+        select(CashSettlement)
+        .where(CashSettlement.store_id == store_id, CashSettlement.rider_id == actor.user_id)
+        .order_by(CashSettlement.received_at.desc(), CashSettlement.id)
+        .limit(limit)
+    )
+    return [RiderSettlement.model_validate(row) for row in rows]
 
 
 @router.get("/{task_id}")
 async def work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> dispatch.DispatchWork:
     task, order = await dispatch.locked_delivery(db, store_id, task_id)
-    if not await has_permission(db, actor, PermissionCode.DELIVERY_MONITOR, store_id=store_id):
+    manager = await has_permission(db, actor, PermissionCode.DELIVERY_MONITOR, store_id=store_id)
+    if not manager:
         await dispatch.require_rider(db, task, actor)
+    assigned_rider = task.rider_id == actor.user_id and await has_permission(
+        db,
+        actor,
+        PermissionCode.DELIVERY_COMPLETE,
+        store_id=store_id,
+        resource_user_id=task.rider_id,
+    )
     attempt = await dispatch.active_attempt(db, task)
+    attempt_query = select(DeliveryAttempt).where(DeliveryAttempt.task_id == task.id)
+    if not manager:
+        attempt_query = attempt_query.where(DeliveryAttempt.rider_id == actor.user_id)
+    last = await db.scalar(attempt_query.order_by(DeliveryAttempt.number.desc()).limit(1))
     expected = "SEALED" if order.status == "PACKED" else "DISPATCHED"
     count = await db.scalar(
         select(func.count(OrderBag.id))
@@ -79,6 +134,27 @@ async def work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> dispatch.
             .where(DispatchBagScan.attempt_id == attempt.id, OrderBag.state == expected)
         )
     collection = await db.get(DoorCollection, order.id)
+    payment = await db.get(DoorPayment, order.id)
+    returned = await db.scalar(
+        select(func.count(ReturnReceipt.id)).where(ReturnReceipt.task_id == task.id)
+    )
+    exceptions = []
+    if last and order.status in {"OUT_FOR_DELIVERY", "DELIVERY_FAILED", "RETURN_RECEIVED"}:
+        exceptions = list(
+            await db.scalars(
+                select(OrderException.code)
+                .where(
+                    OrderException.order_id == order.id,
+                    OrderException.resource_id == last.id,
+                    OrderException.code.in_(
+                        ("PAYMENT_COLLECTED_PROOF_FAILED", "PAID_DELIVERY_FAILED")
+                    ),
+                )
+                .order_by(OrderException.code)
+            )
+        )
+    if order.safety_blocked:
+        exceptions.append("DELIVERY_SAFETY_HOLD")
     return dispatch.DispatchWork(
         **dispatch.DeliveryTaskView.model_validate(task).model_dump(),
         order_revision=order.revision,
@@ -86,8 +162,27 @@ async def work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> dispatch.
         outstanding_bags=count - scanned,
         address=(
             dispatch.RiderAddress.model_validate(order.address_snapshot)
-            if attempt and task.rider_id == actor.user_id
+            if attempt and assigned_rider
             else None
+        ),
+        order_status=order.status,
+        last_attempt=dispatch.AttemptView.model_validate(last) if last else None,
+        collection_state=collection.state if collection else None,
+        collected_payment=(
+            dispatch.CollectedPayment.model_validate(payment)
+            if payment and (manager or payment.rider_id == actor.user_id)
+            else None
+        ),
+        exceptions=exceptions,
+        bags_returned=returned,
+        reattempt_available=(
+            manager
+            and task.state == "DELIVERY_FAILED"
+            and order.status == "DELIVERY_FAILED"
+            and not order.safety_blocked
+            and not returned
+            and last is not None
+            and last.number < settings.delivery_max_attempts
         ),
         collection_due_paise=(
             await adjusted_payable(db, order)
@@ -283,11 +378,28 @@ async def reattempt(
     )
 
 
+async def _require_return_handoff(db: Db, actor: Actor, store_id: UUID) -> None:
+    if await has_permission(db, actor, PermissionCode.RECEIPT_SUBMIT, store_id=store_id):
+        return
+    await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+
+
+@router.get("/return-bags/{label}")
+async def return_bag_work(
+    store_id: UUID,
+    label: Annotated[str, Path(pattern=r"^[A-Z0-9-]{6,48}$")],
+    db: Db,
+    actor: Actor,
+) -> returns.ReturnBagWork:
+    await _require_return_handoff(db, actor, store_id)
+    return await returns.return_bag_work(db, store_id, label)
+
+
 @router.post("/{task_id}/returns", status_code=201)
 async def return_bag(
     store_id: UUID, task_id: UUID, body: returns.ReturnInput, key: RequestId, db: Db, actor: Actor
 ) -> returns.ReceiptView:
-    await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+    await _require_return_handoff(db, actor, store_id)
     return await commit_command(
         db,
         actor.user_id,
@@ -297,6 +409,14 @@ async def return_bag(
         returns.ReceiptView,
         lambda: returns.receive_bag(db, store_id, task_id, actor.user_id, key, body),
     )
+
+
+@router.get("/{task_id}/returns")
+async def return_review(
+    store_id: UUID, task_id: UUID, db: Db, actor: Actor
+) -> list[returns.ReturnReviewLine]:
+    await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+    return await returns.return_review(db, store_id, task_id)
 
 
 @router.post("/{task_id}/returns/{receipt_id}/items/{scan_id}/disposition")

@@ -1,0 +1,671 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:white_cloud_staff/core/error/failure.dart';
+import 'package:white_cloud_staff/core/network/staff_api.dart';
+import 'package:white_cloud_staff/core/network/staff_commands.dart';
+import 'package:white_cloud_staff/core/utils/result.dart';
+import 'package:white_cloud_staff/features/assisted/data/http_assisted.dart';
+import 'package:white_cloud_staff/features/assisted/domain/assisted.dart';
+import 'package:white_cloud_staff/features/auth/data/staff_session.dart';
+import 'package:white_cloud_staff/features/operations/data/http_work.dart';
+import 'package:white_cloud_staff/features/operations/domain/work.dart';
+import 'package:white_cloud_staff/features/receiving/data/http_receiving.dart';
+import 'package:white_cloud_staff/features/receiving/data/http_stock_count.dart';
+import 'package:white_cloud_staff/features/receiving/data/offline_evidence.dart';
+import 'package:white_cloud_staff/features/receiving/domain/receiving.dart';
+import 'package:white_cloud_staff/features/receiving/domain/stock_count.dart';
+
+import '../test/support/recording_transport.dart';
+
+T accepted<T>(Result<T> result) => result.when(
+  ok: (value) => value,
+  err: (failure) => throw StateError(switch (failure) {
+    ServerFailure(:final statusCode, :final code) =>
+      'Staff API $statusCode ($code)',
+    _ => failure.toString(),
+  }),
+);
+
+void main() {
+  const endpoint = String.fromEnvironment('STAFF_E2E_ORIGIN');
+  late Uri origin;
+  late Dio control;
+  late Json fixture;
+  late String store;
+  late String riderId;
+  late StaffApi receiverApi;
+  late StaffApi managerApi;
+  late StaffApi pickerApi;
+  late HttpAssisted desk;
+  late HttpWork picker;
+  late HttpWork manager;
+  late HttpWork rider;
+  late HttpReceiving receiver;
+  late String newReceiptLot;
+  final clients = <(Dio, StaffSession)>[];
+
+  Future<StaffApi> login(String role) async {
+    final dio = Dio(BaseOptions(baseUrl: origin.toString()));
+    final api = StaffApi(dio);
+    final session = StaffSession(api, MemorySecureStore(), origin);
+    dio.interceptors.add(session);
+    clients.add((dio, session));
+    final staff = accepted(
+      await session.login(
+        '$role.workflow',
+        'fixture-password-for-white-cloud',
+        role == 'manager' ? fixture['manager_code'] as String : null,
+      ),
+    );
+    expect(staff.grants.single.storeId, store);
+    expect(staff.stores[store]?.code, 'STORE');
+    expect(staff.mfaVerified, role == 'manager');
+    return api;
+  }
+
+  Future<Json> command(StaffApi api, String path, Json body) async =>
+      accepted(await StaffCommands(api).send(path, jsonObject, body: body));
+
+  setUpAll(() async {
+    origin = Uri.parse(endpoint);
+    expect(origin.host, '127.0.0.1');
+    control = Dio(BaseOptions(baseUrl: origin.origin));
+    fixture = jsonObject(
+      (await control.get<Object?>('/__staff_test__/context')).data,
+    );
+    store = fixture['store'] as String;
+    riderId = fixture['rider_id'] as String;
+    managerApi = await login('manager');
+    receiverApi = await login('receiver');
+    receiver = HttpReceiving(receiverApi, store);
+    desk = HttpAssisted(await login('call_desk_agent'), store);
+    pickerApi = await login('picker_packer');
+    picker = HttpWork(pickerApi, store);
+    manager = HttpWork(managerApi, store);
+    rider = HttpWork(await login('rider'), store);
+  });
+
+  tearDownAll(() async {
+    for (final (dio, session) in clients) {
+      dio.close(force: true);
+      await session.dispose();
+    }
+    await control.post<Object?>('/__staff_test__/completed');
+    control.close(force: true);
+  });
+
+  String deliveryPath(String id) => '/v1/delivery/stores/$store/tasks/$id';
+  Future<Json> records() async =>
+      jsonObject((await control.get<Object?>('/__staff_test__/records')).data);
+
+  Future<CallOrder> assistedOrder(String reference) async {
+    final policy = accepted(await desk.policy());
+    expect(policy.methods, contains(CallPayment.atDoor));
+    final session = accepted(await desk.lookup('+919810000001'));
+    expect(accepted(await desk.monitor()).first.session.id, session.id);
+    expect((await desk.addresses(session.id)).isErr, isTrue);
+    accepted(await desk.consent(session.id, reference));
+    final address = accepted(await desk.addresses(session.id)).single;
+    final revision = accepted(await desk.address(session.id, address.id));
+    final product = accepted(await desk.catalogue(null)).products.single;
+    final edited = accepted(
+      await desk.change(session.id, revision, product.id, CartEdit.add, 1),
+    );
+    final recovered = accepted(await desk.recover(session.id));
+    expect(recovered.revision, edited);
+    expect(recovered.items.single.quantity, 1);
+    final quote = accepted(await desk.quote(session.id, edited));
+    expect(quote.total, greaterThan(0));
+    expect(quote.total, lessThanOrEqualTo(policy.maxAmount));
+    final order = accepted(
+      await desk.place(session.id, quote, CallPayment.atDoor),
+    );
+    final monitored = accepted(
+      await desk.monitor(),
+    ).firstWhere((row) => row.reference == order.reference);
+    expect(monitored.status, 'CONFIRMED');
+    expect(monitored.collection, 'COLLECTION_DUE');
+    expect(monitored.consentedAt, isNotNull);
+    expect(monitored.confirmedAt, isNotNull);
+    return order;
+  }
+
+  Future<({String task, Bag bag, PickAllocation allocation, String pick})>
+  pack() async {
+    final queued = accepted(
+      await picker.queue(WorkQueue.picks),
+    ).singleWhere((task) => task.state == 'QUEUED');
+    accepted(await picker.claim(queued.id));
+    final assigned = accepted(await picker.pick(queued.id));
+    final allocation = assigned.allocations.single;
+    expect(allocation.name, 'Cleaner');
+    expect(allocation.skuCode, 'CLEANER');
+    expect(allocation.binCode, 'PENDING');
+    expect(allocation.batch, 'B1');
+    final scan = accepted(
+      await picker.scan(
+        assigned,
+        allocation,
+        sku: allocation.sku,
+        lot: allocation.lot,
+        bin: allocation.bin,
+        count: 1,
+      ),
+    );
+    final bag = accepted(await picker.createBag(queued.id));
+    accepted(await picker.bagItem(queued.id, bag.id, scan, 1));
+    final restarted = HttpWork(pickerApi, store);
+    final recovered = accepted(await restarted.pick(queued.id));
+    expect(recovered.scans.single.id, scan);
+    expect(recovered.bags.single.items.single.scan, scan);
+    expect(recovered.bags.single.bag.label, bag.label);
+    accepted(await restarted.seal(queued.id, bag, bag.label));
+    accepted(await restarted.pack(accepted(await restarted.pick(queued.id))));
+    expect(accepted(await restarted.pick(queued.id)).task.state, 'PACKED');
+    final delivery = accepted(
+      await manager.queue(WorkQueue.deliveries),
+    ).firstWhere((task) => task.orderId == queued.orderId);
+    accepted(await manager.delivery(delivery.id));
+    await command(managerApi, '${deliveryPath(delivery.id)}/assignment', {
+      'rider_id': riderId,
+    });
+    accepted(await rider.accept(delivery.id));
+    accepted(await rider.bagScan(delivery.id, bag.label));
+    return (
+      task: delivery.id,
+      bag: bag,
+      allocation: allocation,
+      pick: queued.id,
+    );
+  }
+
+  test(
+    'D → B → C through Staff clients with persisted bags, exact cash and proof',
+    () async {
+      final order = await assistedOrder('CALL-STAFF-WIRE-ONE');
+      final task = await pack();
+      final ready = accepted(await rider.delivery(task.task));
+      expect(ready.contactPhone, '+919810000001');
+      expect(ready.outstandingBags, 0);
+      expect(accepted(await manager.delivery(task.task)).contactPhone, isNull);
+      accepted(await rider.dispatch(ready));
+      final active = accepted(await rider.delivery(task.task));
+      final due = active.amountDue!;
+      expect((await rider.cash(active, due - 1)).isErr, isTrue);
+      accepted(await rider.cash(active, due));
+      expect((await rider.cash(active, due)).isErr, isTrue);
+      final proof = accepted(await rider.requestProof(task.task));
+      final otp =
+          jsonObject(
+                (await control.get<Object?>(
+                  '/__staff_test__/otp/${proof.id}',
+                )).data,
+              )['code']
+              as String;
+      final wrong = otp == '000000' ? '111111' : '000000';
+      expect((await rider.verifyProof(task.task, proof, wrong)).isErr, isTrue);
+      final pending = accepted(await rider.delivery(task.task));
+      expect(pending.exceptions, contains('PAYMENT_COLLECTED_PROOF_FAILED'));
+      expect(pending.payment?.amount, due);
+      expect(pending.amountDue, isNull);
+      accepted(await rider.verifyProof(task.task, proof, otp));
+      final finalState = accepted(await rider.delivery(task.task));
+      expect(finalState.contactPhone, isNull);
+      expect(finalState.task.state, 'DELIVERED');
+      final database = await records();
+      expect(jsonObject(database['orders'])[order.reference], 'DELIVERED');
+      expect(database['dispatches'], 1);
+      expect(database['physical'], 11);
+      expect(database['payments'], 1);
+      expect(database['proofs'], 1);
+      final payer = finalState.task.orderId;
+      await command(managerApi, '/v1/manager/stores/$store/cash-settlements', {
+        'rider_id': riderId,
+        'order_ids': [payer],
+        'received_paise': due,
+      });
+      expect(accepted(await rider.settlements()).single.state, 'VERIFIED');
+    },
+  );
+
+  test(
+    'G failed delivery, approved reattempt and Receiver blocked handoff',
+    () async {
+      final order = await assistedOrder('CALL-STAFF-WIRE-TWO');
+      final work = await pack();
+      accepted(await rider.dispatch(accepted(await rider.delivery(work.task))));
+      accepted(await rider.failDelivery(work.task, 'CUSTOMER_UNAVAILABLE'));
+      expect(
+        accepted(await manager.delivery(work.task)).reattemptAvailable,
+        isTrue,
+      );
+      accepted(
+        await manager.reattempt(work.task, riderId, 'CUSTOMER_RESCHEDULED'),
+      );
+      accepted(await rider.accept(work.task));
+      accepted(await rider.bagScan(work.task, work.bag.label));
+      accepted(await rider.dispatch(accepted(await rider.delivery(work.task))));
+      accepted(await rider.failDelivery(work.task, 'DELIVERY_REFUSED'));
+      final read = accepted(await receiver.returnBag(work.bag.label));
+      expect(read.task, work.task);
+      expect(
+        (await HttpReceiving(
+          receiverApi,
+          fixture['other'] as String,
+        ).returnBag(work.bag.label)).isErr,
+        isTrue,
+      );
+      expect(
+        (await receiverApi.request(
+          'GET',
+          deliveryPath(work.task),
+          jsonObject,
+        )).isErr,
+        isTrue,
+      );
+      final receipt = accepted(
+        await receiver.receiveReturn(read, fixture['bin'] as String, [1]),
+      );
+      expect((await receiver.returnBag(work.bag.label)).isErr, isTrue);
+      final disposition =
+          '${deliveryPath(work.task)}/returns/$receipt/items/${read.lines.single.scan}/disposition';
+      final body = {
+        'decision': 'KEEP_BLOCKED',
+        'reason': 'Reviewed physical return with Receiver',
+      };
+      expect(
+        (await StaffCommands(
+          receiverApi,
+        ).send(disposition, jsonObject, body: body)).isErr,
+        isTrue,
+      );
+      final review = accepted(await manager.returnReview(work.task)).single;
+      expect(review.received, 1);
+      expect(review.decision, isNull);
+      accepted(
+        await manager.disposition(
+          work.task,
+          review,
+          'KEEP_BLOCKED',
+          'Reviewed physical return with Receiver',
+        ),
+      );
+      expect(
+        accepted(await manager.returnReview(work.task)).single.decision,
+        'KEEP_BLOCKED',
+      );
+      accepted(
+        await manager.closeReturn(
+          work.task,
+          'Confirmed no collection and reviewed support outcome',
+        ),
+      );
+      expect(
+        accepted(await rider.delivery(work.task)).collectionState,
+        'VOIDED',
+      );
+      final database = await records();
+      expect(jsonObject(database['orders'])[order.reference], 'CLOSED_FAILED');
+      expect(database['physical'], 11);
+      expect(database['blocked'], 1);
+      expect(database['returns'], 1);
+      expect(database['dispatches'], 2);
+    },
+  );
+
+  test(
+    'F recall blocks dispatch and an assigned picker returns stock to blocked custody',
+    () async {
+      await assistedOrder('CALL-STAFF-WIRE-RECALL');
+      final work = await pack();
+      final ready = accepted(await rider.delivery(work.task));
+      final lot = fixture['lot'] as String;
+      final bin = fixture['bin'] as String;
+      final path = '/v1/staff/stores/$store/inventory';
+      final detail = accepted(
+        await managerApi.request('GET', '$path/lots/$lot', jsonObject),
+      );
+      await command(managerApi, '$path/damage-reports', {
+        'lot_id': lot,
+        'bin_id': bin,
+        'quantity': 1,
+        'reason': 'Fixture confirmed recall',
+        'evidence_id': jsonObject(fixture['evidence'])['LOT'],
+        'expected_revision': detail['revision'],
+        'cause': 'RECALL',
+      });
+      expect((await rider.dispatch(ready)).isErr, isTrue);
+      await control.post<Object?>('/__staff_test__/reconcile');
+      final unpick = accepted(await picker.unpick(work.pick)).single;
+      expect(unpick.reason, 'SAFETY_HOLD');
+      accepted(
+        await picker.confirmUnpick(
+          work.pick,
+          unpick,
+          sku: work.allocation.sku,
+          lot: lot,
+          bin: bin,
+          damaged: false,
+          bagLabels: [work.bag.label],
+        ),
+      );
+      expect((await records())['dispatches'], 2);
+    },
+  );
+
+  test(
+    'A Receiver intake, independent review, searchable version and blocked receipt',
+    () async {
+      final lookup = accepted(
+        await receiver.lookup((
+          scheme: BarcodeScheme.internal,
+          barcode: 'WC-WIRE-APPROVAL',
+        )),
+      );
+      var draft = accepted(
+        await receiver.sync((
+          key: commandKey(),
+          query: (scheme: BarcodeScheme.internal, barcode: lookup.barcode),
+          lookupId: lookup.id,
+          state: DraftSyncState.local,
+          server: null,
+          attempts: 0,
+        )),
+      );
+      final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
+      final label = accepted(await receiver.upload(png, 'image/png', 'LABEL'));
+      final photo = accepted(
+        await receiver.upload(png, 'image/png', 'PRODUCT_IMAGE'),
+      );
+      draft = accepted(await receiver.attach(draft, label));
+      draft = accepted(await receiver.attach(draft, photo));
+      final tax = accepted(
+        await receiver.choices(ReceivingOption.tax, ''),
+      ).first.id;
+      final supplier = accepted(
+        await receiver.choices(ReceivingOption.suppliers, ''),
+      ).single.id;
+      final bin = accepted(
+        await receiver.choices(ReceivingOption.bins, 'PENDING'),
+      ).single.id;
+      draft = accepted(
+        await receiver.edit(
+          draft,
+          supplier: supplier,
+          fields: {
+            'name': 'Staff wire test package',
+            'brand': 'Fixture',
+            'net_quantity': '250',
+            'quantity_unit': 'ml',
+            'mrp_paise': 5200,
+            'is_packaged_food': false,
+            'category_id': fixture['category'],
+            'tax_classification_id': tax,
+            'manufacturer': {
+              'state': 'CAPTURED',
+              'value': 'Fixture manufacturer',
+            },
+          },
+        ),
+      );
+      for (final field in accepted(
+        await receiver.comparison(draft.id),
+      ).observations) {
+        draft = accepted(
+          await receiver.confirm(
+            draft,
+            field,
+            label,
+            'Read directly from test packaging',
+          ),
+        );
+      }
+      draft = accepted(
+        await receiver.requestReview(
+          draft,
+          'All fixture label declarations captured',
+        ),
+      );
+      draft = accepted(await receiver.submit(draft));
+      expect(draft.state, 'SUBMITTED');
+      final version = accepted(
+        await receiver.choices(
+          ReceivingOption.versions,
+          'Staff wire test package',
+        ),
+      ).single;
+      final approval = '/v1/manager/products/${version.id}/approval/approve';
+      final body = {
+        'store_id': store,
+        'reason': 'Independent physical label review',
+        'expected_decision_id': null,
+        'evidence_ids': [label, photo],
+      };
+      expect(
+        (await StaffCommands(
+          receiverApi,
+        ).send(approval, jsonObject, body: body)).isErr,
+        isTrue,
+      );
+      await command(managerApi, approval, body);
+      final reviewed = accepted(
+        await receiver.draftHistory(),
+      ).firstWhere((entry) => entry.draft.id == draft.id);
+      expect(reviewed.outcome, 'APPROVED');
+      final receipt = accepted(
+        await receiver.receive(
+          supplier: supplier,
+          version: version.id,
+          batch: 'WIRE-RECEIPT',
+          bin: bin,
+          quantity: 2,
+          mrp: 5200,
+          expires: '2028-08-25',
+        ),
+      );
+      final row = accepted(
+        await receiver.receiptHistory(),
+      ).firstWhere((entry) => entry.id == receipt);
+      expect(row.lots, 1);
+      expect(row.blocked, 2);
+      final received = accepted(
+        await receiver.lots(),
+      ).singleWhere((entry) => entry.batch == 'WIRE-RECEIPT');
+      expect(received.available, 0);
+      expect(received.blocked, 2);
+      newReceiptLot = received.id;
+    },
+  );
+
+  test(
+    'E offline photos survive restart and exact retry, with stale count review',
+    () async {
+      final support = await Directory.systemTemp.createTemp(
+        'staff-offline-evidence-',
+      );
+      final original = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _FixturePaths(support.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = original;
+        await support.delete(recursive: true);
+      });
+      final storage = MemorySecureStore();
+      final identity = accepted(
+        await receiverApi.request('GET', '/v1/staff/auth/me', jsonObject),
+      );
+      final staffId = identity['user_id'] as String;
+      final scoped = HttpReceiving(receiverApi, store, staffId: staffId);
+      OfflineEvidence photos([String? staff]) => OfflineEvidence(
+        storage,
+        origin: endpoint,
+        staff: staff ?? staffId,
+        store: store,
+      );
+      final backlog = LocalDraftStore(
+        storage,
+        origin: endpoint,
+        staff: staffId,
+        store: store,
+      );
+      final png = base64Decode(fixture['png'] as String);
+      final saved = (
+        key: commandKey(),
+        query: (scheme: BarcodeScheme.internal, barcode: 'WC-OFFLINE-IMAGE'),
+        lookupId: null as String?,
+        state: DraftSyncState.local,
+        server: null as IntakeDraft?,
+        attempts: 0,
+      );
+      accepted(await backlog.save([saved]));
+      accepted(
+        await photos().capture(png, 'image/png', saved.key, local: true),
+      );
+      final encryptedDir = Directory(
+        '${support.path}${Platform.pathSeparator}staff-labels',
+      );
+      final encrypted = await (encryptedDir.listSync().single as File)
+          .readAsBytes();
+      expect(encrypted, isNot(orderedEquals(png)));
+      expect(accepted(await photos(commandKey()).pending()), 0);
+      final wrongStore = OfflineEvidence(
+        storage,
+        origin: endpoint,
+        staff: staffId,
+        store: commandKey(),
+      );
+      expect(accepted(await wrongStore.pending()), 0);
+      final restored = accepted(await backlog.read()).single;
+      expect(
+        (await HttpReceiving(
+          receiverApi,
+          store,
+          staffId: commandKey(),
+        ).sync(restored)).isErr,
+        isTrue,
+      );
+      final created = accepted(await scoped.sync(restored));
+      expect(accepted(await scoped.sync(restored)).id, created.id);
+      bool loseResponse = true;
+      final replayKeys = <String>[];
+      final interceptor = InterceptorsWrapper(
+        onResponse: (response, handler) {
+          if (response.requestOptions.path.endsWith(
+            '/drafts/${created.id}/evidence',
+          )) {
+            replayKeys.add(
+              response.requestOptions.headers['Idempotency-Key'] as String,
+            );
+            if (loseResponse) {
+              loseResponse = false;
+              handler.reject(
+                DioException.connectionError(
+                  requestOptions: response.requestOptions,
+                  reason: 'fixture dropped accepted response',
+                ),
+              );
+              return;
+            }
+          }
+          handler.next(response);
+        },
+      );
+      receiverApi.dio.interceptors.add(interceptor);
+      addTearDown(() => receiverApi.dio.interceptors.remove(interceptor));
+      expect(
+        (await photos().synchronize(scoped, {
+          restored.key: created,
+        }, () => true)).isErr,
+        isTrue,
+      );
+      expect(encryptedDir.listSync(), hasLength(1));
+      expect(
+        accepted(
+          await photos().synchronize(scoped, {
+            restored.key: created,
+          }, () => true),
+        ),
+        1,
+      );
+      expect(replayKeys, hasLength(2));
+      expect(replayKeys.toSet(), hasLength(1));
+      expect(
+        accepted(await receiver.comparison(created.id)).evidence,
+        hasLength(1),
+      );
+      expect(encryptedDir.listSync(), isEmpty);
+
+      final counts = HttpStockCount(receiverApi, store);
+      final localCounts = LocalCountStore(
+        storage,
+        origin: endpoint,
+        staff: staffId,
+        store: store,
+      );
+      final bin = fixture['bin'] as String;
+      final session = accepted(
+        await counts.create([(lot: newReceiptLot, bin: bin)]),
+      );
+      final line = session.lines.single;
+      final pending = (
+        session: session.id,
+        key: commandKey(),
+        state: DraftSyncState.local,
+        attempts: 0,
+        observations: <CountObservation>[
+          (
+            line: line.id,
+            revision: line.revision,
+            quantity: line.expected,
+            at: DateTime.now().toUtc(),
+            remarks: null,
+            evidence: null,
+          ),
+        ],
+        review: null as String?,
+      );
+      accepted(await localCounts.save(pending));
+      final path = '/v1/staff/stores/$store/inventory';
+      final detail = accepted(
+        await receiverApi.request(
+          'GET',
+          '$path/lots/$newReceiptLot',
+          jsonObject,
+        ),
+      );
+      await command(receiverApi, '$path/bin-transfers', {
+        'lot_id': newReceiptLot,
+        'bin_id': bin,
+        'destination_bin_id': fixture['transfer_bin'],
+        'cause': 'RECEIVING',
+        'quantity': 1,
+        'expected_revision': detail['revision'],
+        'reason': 'Count fixture stock moved after capture',
+      });
+      final restoredCount = accepted(await localCounts.read())!;
+      expect(accepted(await counts.submit(restoredCount)).review, 'STALE');
+      expect(accepted(await counts.submit(restoredCount)).review, 'STALE');
+      final reviewed = await command(
+        managerApi,
+        '/v1/manager/stores/$store/inventory/counts/${session.id}/review',
+        {
+          'action': 'recount',
+          'reason': 'Inventory changed after offline count capture',
+        },
+      );
+      expect(reviewed['review_status'], 'RECOUNT_REQUIRED');
+    },
+  );
+}
+
+class _FixturePaths extends PathProviderPlatform {
+  _FixturePaths(this.path);
+  final String path;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+}

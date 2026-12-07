@@ -17,6 +17,7 @@ class StaffSession extends Interceptor implements StaffAuth {
   final _expiration = StreamController<void>.broadcast(sync: true);
   final _identity = '/v1/staff/auth/me';
   _Tokens? _tokens;
+  String? _staffId;
   Future<Result<_Tokens>>? _refresh;
   Future<void> _storageWrites = Future<void>.value();
   int _generation = 0;
@@ -36,7 +37,8 @@ class StaffSession extends Interceptor implements StaffAuth {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (!_trusted(options)) {
+    final expected = options.extra[StaffApi.expectedStaff];
+    if (!_trusted(options) || expected != null && expected != _staffId) {
       handler.reject(
         DioException(requestOptions: options, type: DioExceptionType.cancel),
       );
@@ -157,6 +159,7 @@ class StaffSession extends Interceptor implements StaffAuth {
     _generation++;
     _refresh = null;
     _tokens = null;
+    _staffId = null;
     if (!_expiration.isClosed) _expiration.add(null);
     try {
       await _writeStorage(() => _store.delete(_storageKey));
@@ -167,8 +170,14 @@ class StaffSession extends Interceptor implements StaffAuth {
   }
 
   @override
-  Future<Result<StaffIdentity>> identity() =>
-      _api.request('GET', _identity, _decodeIdentity);
+  Future<Result<StaffIdentity>> identity() async {
+    final generation = _generation;
+    final result = await _api.request('GET', _identity, _decodeIdentity);
+    if (result case Ok(:final value) when generation == _generation) {
+      _staffId = value.id;
+    }
+    return result;
+  }
 
   @override
   Future<Result<StaffIdentity?>> restore() async {
@@ -215,6 +224,7 @@ class StaffSession extends Interceptor implements StaffAuth {
     if (result case Err(:final failure)) return Result.err(failure);
     final tokens = result.valueOrNull!;
     try {
+      if (_generation == generation) _staffId = null;
       await _save(tokens, generation);
       if (_generation != generation) {
         return const Result.err(ServerFailure(statusCode: 401));
@@ -256,6 +266,7 @@ StaffIdentity _decodeIdentity(Object? body) {
   final json = jsonObject(body);
   final mfa = json['mfa_verified'] as bool;
   final grants = <StaffGrant>[];
+  final stores = <String, StaffStore>{};
   for (final entry in jsonList(json['roles'])) {
     final role = jsonObject(entry);
     final code = role['role_code'] as String;
@@ -264,6 +275,14 @@ StaffIdentity _decodeIdentity(Object? body) {
       if (match.privileged && !mfa) continue;
       if ((match == StaffRole.superAdmin) != (store == null)) continue;
       grants.add((role: match, storeId: store));
+      if (store != null && role['store'] != null) {
+        final details = jsonObject(role['store']);
+        stores[store] = (
+          name: details['name'] as String,
+          code: details['code'] as String,
+          active: details['is_active'] as bool,
+        );
+      }
     }
   }
   return StaffIdentity(
@@ -271,5 +290,6 @@ StaffIdentity _decodeIdentity(Object? body) {
     name: json['display_name'] as String,
     mfaVerified: mfa,
     grants: List.unmodifiable(grants),
+    stores: Map.unmodifiable(stores),
   );
 }

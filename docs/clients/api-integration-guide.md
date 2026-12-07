@@ -1,6 +1,6 @@
 # API integration guide
 
-The [OpenAPI snapshot](../../contracts/openapi/v1.json) is generated from the FastAPI application. It covers 173 operations across 164 paths. The API uses `/v1` for business routes and exposes unversioned health and readiness. The [security and permissions matrix](../architecture/security-and-permissions.md) defines scope that the OpenAPI bearer scheme does not encode.
+The FastAPI contract covers 182 operations across 171 paths. Business routes use `/v1`. Health and readiness use unversioned paths. Store, role, and ownership checks are documented separately from bearer authentication. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [Security and permissions matrix](../architecture/security-and-permissions.md)
 
 ## Shared client rules
 
@@ -24,8 +24,20 @@ See the [customer](customer-app-specification.md), [staff](staff-app-specificati
 
 ## Frontend integration
 
-The Flutter starters use Riverpod, GoRouter, Dio and secure storage. Keep API transport and session refresh in the shared data layer. UI components consume typed repositories. Treat route guards as presentation logic and keep backend authorization on every protected call. Persist only authorized offline ingestion drafts and count observations with their original revision and requester context. On reconnect, show per-item synchronization results and keep rejected or conflicting records available for review.
+The Flutter clients use Riverpod, GoRouter, Dio and secure storage. Keep API transport and session refresh in the data layer. UI components consume typed repositories. Treat route guards as presentation logic and keep backend authorization on every protected call. Staff can persist authorized intake drafts, count observations and native label photo captures with their original requester context. On reconnect, send the original command keys and payloads. A rejected or conflicting photo stays encrypted for review.
 
 The Next.js starter uses App Router and TanStack Query. The client specification assigns White Cloud auth to server-side session handling and scoped API calls. An administrative gateway should keep refresh credentials on the server or in appropriately protected cookies. Browser caches must be keyed by actor, store, resource and filter. Evict store data when scope is changed or revoked. The current Next.js starter still includes example pages and mock data.
 
 The versioned OpenAPI JSON is the shared type generation source. Generate only the types and clients for implemented paths. Planned screens and actions are labeled in the specifications and must stay hidden or disabled until their contracts are implemented.
+
+## Staff operational reads
+
+| Read | Client behavior |
+| --- | --- |
+| `GET /v1/staff/auth/me` | Use the nested store code, name, timezone and operational flag on active grants. A global assignment can have a null store. |
+| `GET /v1/staff/stores/{store_id}/receiving/options/{kind}` | Search active suppliers, active store bins, applicable versions, categories or tax classifications with `q`. Use the selected ID in the receipt or draft command. Version labels can include an exact store review outcome. |
+| `GET /v1/staff/stores/{store_id}/receiving/receipts` and `GET /v1/staff/ingestion/drafts?store_id=…` | Show bounded latest receipts with current blocked units and the caller’s recent drafts with their submitted version review outcome. |
+| `GET /v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}` | Reload current order revision, allocation labels and published image reference, accepted scan custody, bag contents and safety status after opening work or reconnecting. Resolve a published image through `/v1/catalogue/media/{media_id}` with the same store. |
+| `GET /v1/delivery/stores/{store_id}/tasks/{task_id}` and `GET /v1/delivery/stores/{store_id}/tasks/cash-settlements/me` | Show assigned Rider contact during an active attempt. Use the collection and proof states for separate controls. Cash history is limited to the authenticated Rider in that store. |
+| `GET /v1/delivery/stores/{store_id}/tasks/return-bags/{label}` and `GET /v1/delivery/stores/{store_id}/tasks/{task_id}/returns` | The Receiver can look up a dispatched bag eligible for handoff and submit the observed quantities into a selected active bin. Manager review is a separate scoped read and decision. |
+| `GET /v1/call-desk/stores/{store_id}/assisted/policy`, `/sessions` and `/sessions/{session_id}` | Display payment modes, order value limit and session lifetime. Monitor only the calling agent’s sessions and placed orders. Recover an unexpired editable session, then obtain a fresh quote before the customer confirms. |

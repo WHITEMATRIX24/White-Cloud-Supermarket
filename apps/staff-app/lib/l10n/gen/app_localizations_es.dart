@@ -211,6 +211,210 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffAssignedStore => 'Tienda asignada';
 
   @override
+  String get staffStoreActive => 'Activa';
+
+  @override
+  String get staffStoreInactive => 'Inactiva';
+
+  @override
+  String get staffPickingSafetyHold =>
+      'Retención de seguridad. La preparación y el embalaje están en pausa.';
+
+  @override
+  String staffPickScanCustody(int held, int unpicked, int dispatched) {
+    return 'En custodia: $held · Devuelto: $unpicked · Despachado: $dispatched';
+  }
+
+  @override
+  String get staffExpires => 'Vence';
+
+  @override
+  String get staffSearchOptions => 'Buscar';
+
+  @override
+  String get staffVariant => 'Variante';
+
+  @override
+  String get staffNetQuantity => 'Cantidad neta';
+
+  @override
+  String get staffQuantityUnit => 'Unidad de cantidad neta';
+
+  @override
+  String get staffPackagedFood => 'Alimento envasado';
+
+  @override
+  String get staffManufacturer => 'Fabricante';
+
+  @override
+  String get staffImporter => 'Importador';
+
+  @override
+  String get staffOrigin => 'País de origen';
+
+  @override
+  String get staffStorageInstructions => 'Instrucciones de conservación';
+
+  @override
+  String get staffConsumerCare => 'Atención al consumidor';
+
+  @override
+  String get staffIngredients => 'Ingredientes';
+
+  @override
+  String get staffNutrition => 'Nutrición';
+
+  @override
+  String get staffNutritionBasis => 'Base nutricional';
+
+  @override
+  String get staffServingSize => 'Tamaño de la porción';
+
+  @override
+  String get staffAllergens => 'Alérgenos';
+
+  @override
+  String get staffMayContain => 'Puede contener';
+
+  @override
+  String get staffVegDeclaration => 'Declaración vegetariana';
+
+  @override
+  String get staffLabelDeclarations => 'Declaraciones de la etiqueta';
+
+  @override
+  String get staffProductImage => 'Foto del producto';
+
+  @override
+  String get staffDraftClassification => 'Proveedor y clasificación';
+
+  @override
+  String get staffProductCategory => 'Categoría de producto';
+
+  @override
+  String get staffTaxClassification => 'Clasificación fiscal';
+
+  @override
+  String get staffRequestDraftReview => 'Enviar borrador a revisión';
+
+  @override
+  String get staffYes => 'Sí';
+
+  @override
+  String get staffNo => 'No';
+
+  @override
+  String get staffDeclared => 'Capturar declaración impresa';
+
+  @override
+  String get staffNotDeclared => 'No declarado';
+
+  @override
+  String get staffNotApplicable => 'No aplicable';
+
+  @override
+  String get staffUncaptured => 'Sin capturar';
+
+  @override
+  String get staffNutritionEntries =>
+      'Nombre | valor | unidad | % VRN opcional. Separa las entradas con punto y coma.';
+
+  @override
+  String get staffListEntries => 'Separa las entradas con punto y coma.';
+
+  @override
+  String get staffInventoryExceptions => 'Excepciones de inventario';
+
+  @override
+  String get staffInventoryCounts => 'Revisión de recuentos';
+
+  @override
+  String get staffInventoryDecisions => 'Decisiones de inventario';
+
+  @override
+  String get staffAcknowledgeException => 'Acusar recibo';
+
+  @override
+  String get staffRequestRecount => 'Solicitar recuento';
+
+  @override
+  String get staffApproveAction => 'Aprobar';
+
+  @override
+  String get staffRejectAction => 'Rechazar';
+
+  @override
+  String get staffCaptureOfflineLabel => 'Capturar etiqueta para sincronizar';
+
+  @override
+  String get staffExportBagLabel => 'Exportar etiqueta PDF';
+
+  @override
+  String staffPendingPhotos(int count) {
+    return 'Fotos de etiquetas pendientes: $count';
+  }
+
+  @override
+  String get staffAssistedMonitoring => 'Cargar sesiones y pedidos asistidos';
+
+  @override
+  String staffAssistedLimits(int minutes, Object amount, Object door) {
+    return 'Sesiones de $minutes minutos · Límite $amount · $door';
+  }
+
+  @override
+  String get staffAtDoorEnabled => 'Pago en puerta disponible';
+
+  @override
+  String get staffAtDoorDisabled => 'Pago en puerta no disponible';
+
+  @override
+  String get staffActiveCall => 'Sesión asistida activa';
+
+  @override
+  String get staffPaymentLink => 'Enlace de pago';
+
+  @override
+  String get staffReturnHandoff => 'Recibir una bolsa devuelta';
+
+  @override
+  String get staffReviewReturn =>
+      'Revisar las unidades devueltas para custodia bloqueada';
+
+  @override
+  String get staffConfirmReturnReview =>
+      'Confirmar la revisión de soporte y cerrar la devolución';
+
+  @override
+  String get staffCallRecipient => 'Llamar al destinatario';
+
+  @override
+  String get staffAttempt => 'Intento de entrega';
+
+  @override
+  String get staffBagsReturned => 'Bolsas devueltas';
+
+  @override
+  String get staffAuthorizeReattempt => 'Autorizar otro intento';
+
+  @override
+  String get staffReattemptAuthorized => 'La gerencia autorizó otro intento';
+
+  @override
+  String get staffCashSettlements => 'Liquidaciones de efectivo';
+
+  @override
+  String get staffDraftHistory => 'Historial de borradores';
+
+  @override
+  String get staffReceiptHistory => 'Recepciones recientes';
+
+  @override
+  String staffReceiptCustody(int lots, int blocked) {
+    return '$lots lotes · $blocked unidades bloqueadas';
+  }
+
+  @override
   String get staffGlobal => 'Asignación global';
 
   @override
@@ -502,9 +706,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffCountReference => 'Referencia del recuento';
-
-  @override
-  String get staffInventoryExceptions => 'Excepciones de inventario';
 
   @override
   String get staffOperationalPending =>

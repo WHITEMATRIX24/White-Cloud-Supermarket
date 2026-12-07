@@ -98,7 +98,33 @@ typedef DraftComparison = ({
   List<String> conflicts,
 });
 
+enum ReceivingOption { suppliers, bins, versions, categories, tax }
+
+typedef ReceivingChoice = ({String id, String label, String detail});
+typedef DraftHistoryItem = ({IntakeDraft draft, String? outcome});
+typedef ReceiptHistoryItem = ({
+  String id,
+  DateTime date,
+  String? reference,
+  int lots,
+  int blocked,
+});
+typedef ReturnLine = ({String scan, String sku, String lot, int expected});
+typedef ReturnBag = ({String task, String label, List<ReturnLine> lines});
+
 abstract interface class ReceivingRepository {
+  Future<Result<List<ReceivingChoice>>> choices(
+    ReceivingOption kind,
+    String search,
+  );
+  Future<Result<List<DraftHistoryItem>>> draftHistory();
+  Future<Result<List<ReceiptHistoryItem>>> receiptHistory();
+  Future<Result<ReturnBag>> returnBag(String label);
+  Future<Result<String>> receiveReturn(
+    ReturnBag bag,
+    String bin,
+    List<int> counts,
+  );
   Future<Result<Lookup>> lookup(BarcodeQuery query);
   Future<Result<IntakeDraft>> sync(SavedDraft draft);
   Future<Result<DraftComparison>> comparison(String draft);
@@ -108,12 +134,23 @@ abstract interface class ReceivingRepository {
     String? purchase,
     required Map<String, Object?> fields,
   });
-  Future<Result<IntakeDraft>> attach(IntakeDraft draft, String evidence);
+  Future<Result<IntakeDraft>> attach(
+    IntakeDraft draft,
+    String evidence, {
+    String? key,
+  });
+  Future<Result<IntakeDraft>> attachRevision(
+    String draft,
+    int revision,
+    String evidence, {
+    required String key,
+  });
   Future<Result<String>> upload(
     List<int> bytes,
     String mimeType,
-    String category,
-  );
+    String category, {
+    String? key,
+  });
   Future<Result<String>> extract(IntakeDraft draft, String evidence);
   Future<Result<IntakeDraft>> confirm(
     IntakeDraft draft,
@@ -122,6 +159,7 @@ abstract interface class ReceivingRepository {
     String reason,
   );
   Future<Result<IntakeDraft>> submit(IntakeDraft draft);
+  Future<Result<IntakeDraft>> requestReview(IntakeDraft draft, String reason);
   Future<Result<List<StockLot>>> lots();
   Future<Result<String>> receive({
     required String supplier,
