@@ -58,7 +58,7 @@ docker compose %SYSTEM_COMPOSE% run --rm --no-deps --publish 127.0.0.1:18046:800
 
 The service check initializes the isolated bucket and checks storage and worker connectivity. The network fixture on `18046` gives all three clients one FastAPI process and one scenario dataset. The service stack on `18045` serves the migrated test environment. Wait for `http://127.0.0.1:18046/health/live` to return `ok`. Launch an isolated Chromium profile with CDP on `9333`. Set Admin API origin to `http://127.0.0.1:18046`, Admin app origin to `http://127.0.0.1:3033`, and Redis URL to `redis://127.0.0.1:16391/3`. Use a fresh local session key.
 
-From `apps/admin-web`, run `bun run build` and `bun run start --hostname 127.0.0.1 --port 3033`. Run the following three checks together, one in each client directory. Start a fresh network fixture for each coordinated run. The identities, one-time codes and stage signals belong to the fixture.
+From `apps/admin-web`, run `bun run build` and `bun run start --hostname 127.0.0.1 --port 3033`. Run the following three checks together, one in each client directory. They exercise setup, product publication, one continuous order and an escalated support refund. Start a fresh network fixture for each coordinated run. The identities, one-time codes and stage signals belong to the fixture.
 
 ```cmd
 rem apps\customer-app

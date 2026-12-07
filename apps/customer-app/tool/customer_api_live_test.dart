@@ -264,6 +264,39 @@ void main() {
         requireResult(await repo.supportCase(support.id)).messages,
         hasLength(2),
       );
+      if (system) {
+        await control.post<Object?>('/__system__/case/${support.id}');
+        var current = requireResult(await repo.supportCase(support.id));
+        for (
+          var retry = 0;
+          retry < 100 && current.state != 'RESOLVED';
+          retry++
+        ) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+          current = requireResult(await repo.supportCase(support.id));
+        }
+        expect(current.state, 'RESOLVED');
+        expect(
+          current.messages.map((message) => message.text),
+          contains(
+            'We reviewed your order and are escalating your adjustment.',
+          ),
+        );
+        final refund = requireResult(
+          await repo.payment(placed.id),
+        ).refunds.single;
+        expect((refund.state, refund.amount), ('SETTLED', 500));
+        final summary = requireResult(await repo.credits(placed.id)).single;
+        final credit = requireResult(await repo.credit(placed.id, summary.id));
+        expect(credit.note.amount, 500);
+        expect(credit.invoiceNumber, invoice.number);
+        expect(
+          requireResult(await repo.invoice(placed.id)).total,
+          quote.payable,
+        );
+        final creditPdf = await fiscalPdf(invoice, credit: credit);
+        expect(String.fromCharCodes(creditPdf.take(4)), '%PDF');
+      }
       expect(
         requireResult(await repo.orders()).items.single.order.id,
         placed.id,

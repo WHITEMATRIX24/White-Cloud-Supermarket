@@ -17,6 +17,7 @@ interface State {
   sellable: number;
   draft: {draft:string;version:string;label:string;photo:string;source:string;lot_evidence:string} | null;
   lot: string | null;
+  support_case: string | null;
 }
 
 async function untilState(predicate: (state: State) => boolean) {
@@ -42,16 +43,23 @@ async function operation<T>(browser: Browser, template: string, workspace: strin
   return result.value;
 }
 
-test('Admin observes the actual Customer order and issues its invoice after Staff delivery',
-  {skip: !enabled, timeout: 180000}, async () => {
+test('Admin follows the Customer order through Staff delivery, invoicing and escalated support',
+  {skip: !enabled, timeout: 230000}, async () => {
     const browser = await Browser.open(origin);
     try {
+      let usedSuperCode: string | undefined;
       const login = async (account: 'manager' | 'super') => {
         await browser.navigate('/login');
         await browser.until("!!document.querySelector('form button[type=submit]:not(:disabled)')", 'Admin login');
-        const codes = await fetch(fixture + '/__system__/admin').then((response) => response.json()) as {
+        const readCodes = async () => await fetch(fixture + '/__system__/admin').then((response) => response.json()) as {
           code:string;super_code:string;tax_profile:string
         };
+        let codes = await readCodes();
+        while (account === 'super' && codes.super_code === usedSuperCode) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          codes = await readCodes();
+        }
+        if (account === 'super') usedSuperCode = codes.super_code;
         await browser.eval(`(() => {
           const form = document.querySelector('form');
           form.elements.login_name.value = ${JSON.stringify(account + '.system-web')};
@@ -168,8 +176,42 @@ test('Admin observes the actual Customer order and issues its invoice after Staf
       assert.equal(delivered?.status, 'DELIVERED');
       const checks = await operation<{issue_count:number}>(browser, manager + '/inventory/reconciliation', ready.store, {}, 'POST');
       assert.equal(checks.issue_count, 0);
-      const issued = await operation<{total_paise:number}>(browser, manager + '/orders/{order_id}/invoice', ready.store, uuid, 'POST', 201);
+      const issued = await operation<{id:string;total_paise:number}>(browser, manager + '/orders/{order_id}/invoice', ready.store, uuid, 'POST', 201);
       assert.equal(issued.total_paise, payment.current_payable_paise);
+      const invoice = await operation<{lines:{id:string}[]}>(browser,
+        manager + '/orders/{order_id}/invoice', ready.store, uuid);
+      const support = await untilState((state) => state.order === order_id && !!state.support_case);
+      const caseId = {case_id:support.support_case!};
+      const casePath = manager + '/support-cases/{case_id}';
+      const supportCase = await operation<{order_id:string}>(browser,casePath,ready.store,caseId);
+      assert.equal(supportCase.order_id,order_id);
+      await operation(browser,casePath+'/messages',ready.store,caseId,'POST',201,{
+        message:'We reviewed your order and are escalating your adjustment.', internal:false
+      });
+      const state = (expected_revision:number, value:string, reason:string) =>
+        operation<{revision:number;state:string}>(browser,casePath+'/state',ready.store,caseId,'POST',200,
+          {expected_revision,state:value,reason});
+      const currentCase = await operation<{revision:number}>(browser,casePath,ready.store,caseId);
+      const reviewed = await state(currentCase.revision,'UNDER_REVIEW','Checked the delivered order');
+      const remedy = (revision:number) => ({expected_revision:revision,amount_paise:500,
+        reason:'Verified customer support adjustment'});
+      const denied = await operation<{detail:{code:string}}>(browser,casePath+'/refund',ready.store,caseId,
+        'POST',403,remedy(reviewed.revision));
+      assert.equal(denied.detail.code,'REFUND_REQUIRES_SUPER_ADMIN');
+      const escalated = await state(reviewed.revision,'ESCALATED','Refund exceeds Manager authority');
+      await login('super');
+      const refund = await operation<{reference:string}>(browser,casePath+'/refund',ready.store,caseId,
+        'POST',201,remedy(escalated.revision));
+      const processed = await fetch(fixture+'/__system__/process-refund',{method:'POST'});
+      assert.deepEqual(await processed.json(),{applied:1});
+      const credit = await operation<{amount_paise:number}>(browser,manager+'/invoices/{invoice_id}/credit-notes',
+        ready.store,{invoice_id:issued.id},'POST',201,{
+          refund_id:refund.reference, reason:'Refund confirmed by the local provider', review_ref:'CA-SYSTEM-TEST',
+          items:[{invoice_line_id:invoice.lines[0].id,quantity:0,tax:{taxable_paise:500}}]
+        });
+      assert.equal(credit.amount_paise,500);
+      const afterRefund = await operation<{revision:number}>(browser,casePath,ready.store,caseId);
+      assert.equal((await state(afterRefund.revision,'RESOLVED','Verified refund and credit note')).state,'RESOLVED');
     } finally {
       browser.close();
     }

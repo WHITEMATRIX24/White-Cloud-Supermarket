@@ -1,6 +1,6 @@
 # Phase 3.4 system integration report
 
-Phase 3.4 remains in progress. The coordinated acceptance covers store setup and Staff enrollment, product onboarding and publication, and one online order through payment, Staff delivery, Admin reconciliation and fiscal export. D–N still have acceptance gaps. [Scenario-by-scenario tracker](phase-3-4-integration-tracker.md)
+Phase 3.4 remains in progress. The coordinated acceptance covers A, B, C and J. It exercises store setup and Staff enrollment, product publication, and one online order through payment, delivery, invoicing, support and escalated refund. Other scenarios still have acceptance gaps. [Scenario-by-scenario tracker](phase-3-4-integration-tracker.md)
 
 ## Runtime and contracts
 
@@ -23,17 +23,18 @@ The OpenAPI snapshot has 232 operations across 211 paths. The Admin projection d
 - A verified store readiness before activation, the approved staff grant, another-store denial, and Customer serviceability for the configured postcode.
 - B linked the approved version across private evidence, independent review, receipt, lot verification, released custody and the visible listing. Customer read two available units, ₹49.00 selling price and ₹52.00 MRP from the API.
 - C checked verified capture, firm inventory reservations and committed capacity before fulfilment. After delivery, Admin checked a one-unit stock deduction and zero inventory reconciliation issues. The issued invoice total matched the accepted and captured amount. Customer received the delivered state, transactional inbox and invoice for that same order, then produced PDF bytes.
-- Existing regressions cover other inventory, payment, capacity, document and notification invariants. The full cross-domain results for D–N require coordinated execution. [Integration tracker](phase-3-4-integration-tracker.md)
+- J continued on the delivered C order. The Manager exceeded a fixture limit of 400 paise and escalated a 500-paise adjustment. A separate Super Admin approved it. The fixture drove the normal refund processor with the deterministic local payment provider. Customer saw the Manager reply, resolved state, settled refund and matching credit note. The original invoice total stayed fixed. Both invoice and credit PDF bytes were verified.
+- Existing regressions cover other inventory, payment, capacity, document and notification invariants. The remaining cross-domain cases require the additional runs in the tracker. [Integration tracker](phase-3-4-integration-tracker.md)
 
 ## Verification
 
 | Check | Result |
 | --- | --- |
-| Full backend regression | 198 passed, 0 failed, 0 skipped. Pytest reported 183 warnings. |
+| Full backend regression | 198 passed, 0 failed, 0 skipped. Pytest reported 183 warnings. The four new contention checks ran subsequently as the targeted set below. |
 | Targeted checkout boundary regression | 4 passed, 0 failed, 46 other commerce tests deselected. The final-capacity case fixes the quote clock and matches hold durations so both channels target exactly one available delivery window. |
 | Backend lint and formatting | Ruff lint and formatting passed. |
 | Database and contract | Clean migration passed. A seeded `0022` database reached `0023` with the prior profile intact. `alembic check` found no pending changes. OpenAPI and Admin projections matched. |
-| Customer and Staff shared wire suite | 1 Customer test, 1 Staff test and 1 Admin production browser test passed together. Fixture completed successfully. |
+| Shared cross-application suite | 1 Customer test, 1 Staff test and 1 Admin production browser test passed together for A, B, C and J. Each reported 0 failed and 0 skipped. The fixture also passed. |
 | Flutter automated regression | Customer 24 passed and Staff 38 passed. Both reported 0 failed and 0 skipped. Both analyzers and Dart format checks passed. |
 | Flutter builds | Both web production builds and both JDK 17 Android debug builds passed. The Staff emulator APK was built for x86-64. |
 | Android emulator | API 36. Customer and Staff cold activity launches passed. The final Customer rebuild could not replace the older installed debug APK after the emulator ran low on disk. |
@@ -46,9 +47,9 @@ The OpenAPI snapshot has 232 operations across 211 paths. The Admin projection d
 
 - The Customer cache keeps a single unfiltered first page of up to 48 public cards for 24 hours. It matches the API origin, Customer scope and store. Offline search filters those cached cards. The cold-start flow still needs a resolved authenticated store to display its snapshot. Checkout, payment and reservations require the API.
 - The inbox loads up to 100 recent transactional events. Verified phone changes and promotional messaging require separate scope. The app reads saved notification preferences regardless of the configured delivery provider.
-- Customer documents use the device's PDF printing and sharing infrastructure. A generated invoice was verified through the network fixture. Device print dialogs, OS export interoperability and non-Latin PDF glyph rendering remain checks.
+- Customer documents use the device's PDF printing and sharing infrastructure. Generated invoice and credit-note PDFs were verified through the network fixture. Device print dialogs, OS export interoperability and non-Latin PDF glyph rendering remain checks.
 - Live payment, Dynamic UPI, SMS, certified provider settlement and production deployment depend on separate environment setup. Local verification used synthetic identities and deterministic adapters. iOS runtime requires macOS and Xcode.
 - Follow-up security acceptance should include already-open revoked clients across all grant types, customer document and private evidence isolation under interruptions, Redis recovery and replay after ambiguous external responses. These are verification items for Phase 3.5 and the applicable Phase 3.4 acceptance gaps.
 - The repository-wide Admin format check reports 165 files, including the generated OpenAPI projection. Its generator check passed. The eight Admin lint warnings come from starter components and parsing utilities. The build also reported toolchain deprecation warnings for the current Android Gradle and Kotlin versions.
 
-The local checkpoint is identified by its Git subject `Implement Phase 3.4 system integration checkpoint`.
+The integration foundation is in local checkpoint `9873242`. The continuous support acceptance is in the subsequent local commit with subject `Verify continuous support and credit-note resolution`.

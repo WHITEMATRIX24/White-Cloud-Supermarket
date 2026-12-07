@@ -16,7 +16,7 @@ from pydantic import BaseModel, SecretStr
 from pyotp import parse_uri
 from sqlalchemy import func, select
 from test_business_operations import approve_invoice_policy
-from test_commerce_foundation import Shop, capture_notice, good, payment_webhook
+from test_commerce_foundation import ScopedSessions, Shop, capture_notice, good, payment_webhook
 from test_commerce_foundation import payment_secret as payment_secret
 from test_commerce_foundation import scenario as scenario
 from test_commerce_foundation import shop as shop
@@ -25,6 +25,7 @@ from test_staff_auth import PASSWORD
 
 from app.core.config import settings
 from app.main import app
+from app.modules.customer_support.models import SupportCase
 from app.modules.delivery import proof
 from app.modules.delivery.models import DispatchLine
 from app.modules.delivery.proof_models import DeliveryProof, DoorPayment
@@ -40,6 +41,8 @@ from app.modules.invoicing.models import Invoice
 from app.modules.notifications.models import OutboxEvent
 from app.modules.orders.models import Order
 from app.modules.payments.models import PaymentAttempt
+from app.modules.payments.providers import LocalHostedProvider
+from app.modules.payments.refunds import process_refunds
 from app.modules.taxation.models import DeliveryTaxProfile
 
 
@@ -106,8 +109,10 @@ async def test_serve_operational_fixture(
     approved = False
     published = False
     system_setup = None
+    system_case = None
     if system:
         monkeypatch.setattr(settings, "customer_otp_secret", SecretStr(uuid4().hex + uuid4().hex))
+        monkeypatch.setattr(settings, "payment_manager_refund_limit_paise", 400)
         monkeypatch.setitem(app.dependency_overrides, get_otp_sender, lambda: customer_codes)
         await approve_invoice_policy(shop)
     async with shop.sessions() as db:
@@ -223,6 +228,7 @@ async def test_serve_operational_fixture(
                     "lot": system_lot,
                     "product_approved": approved,
                     "product_published": published,
+                    "support_case": system_case,
                 }
 
         @fixture.post("/__system__/draft")
@@ -287,6 +293,25 @@ async def test_serve_operational_fixture(
                 raise HTTPException(409)
             observed = True
             return {"ok": True}
+
+        @fixture.post("/__system__/case/{case_id}")
+        async def customer_case_ready(case_id: UUID):
+            nonlocal system_case
+            async with shop.sessions() as db:
+                case = await db.get(SupportCase, case_id)
+                if case is None or case.order_id != system_order:
+                    raise HTTPException(409)
+            system_case = case_id
+            return {"ok": True}
+
+        @fixture.post("/__system__/process-refund")
+        async def settle_local_refund():
+            if system_case is None:
+                raise HTTPException(409)
+            applied = await process_refunds(
+                ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret)
+            )
+            return {"applied": applied}
 
         @fixture.get("/__customer_test__/otp/{challenge}")
         async def customer_otp(challenge: UUID):
