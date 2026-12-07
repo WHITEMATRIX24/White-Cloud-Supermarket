@@ -160,4 +160,436 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffRole => 'Personal';
+
+  @override
+  String get staffLoginName => 'Usuario del personal';
+
+  @override
+  String get staffLoginNameInvalid => 'Introduce tu usuario del personal.';
+
+  @override
+  String get staffPasswordRequired => 'Introduce tu contraseña.';
+
+  @override
+  String get staffMfaCode => 'Código del autenticador';
+
+  @override
+  String get staffMfaInvalid => 'Introduce el código de seis dígitos.';
+
+  @override
+  String get staffUseAuthenticator => 'Usar un código del autenticador';
+
+  @override
+  String get staffCredentialsRejected =>
+      'No se pudo iniciar sesión. Comprueba tus credenciales y el código si es obligatorio.';
+
+  @override
+  String get staffThrottled =>
+      'Demasiados intentos. Espera cinco minutos e inténtalo de nuevo.';
+
+  @override
+  String get staffApiRequired =>
+      'Configura la dirección de la API de White Cloud para esta versión.';
+
+  @override
+  String get staffMfaVerified => 'Autenticador verificado';
+
+  @override
+  String get staffRestoring => 'Verificando la sesión';
+
+  @override
+  String get staffChooseWorkspace => 'Elegir espacio de trabajo';
+
+  @override
+  String get staffAssignmentChanged => 'Esta asignación ya no está disponible.';
+
+  @override
+  String get staffNoAssignments =>
+      'Esta cuenta no tiene espacios de trabajo asignados.';
+
+  @override
+  String get staffAssignedStore => 'Tienda asignada';
+
+  @override
+  String get staffGlobal => 'Asignación global';
+
+  @override
+  String get staffReceiver => 'Recepción';
+
+  @override
+  String get staffPicker => 'Preparación y embalaje';
+
+  @override
+  String get staffRider => 'Reparto';
+
+  @override
+  String get staffCallDesk => 'Atención telefónica';
+
+  @override
+  String get staffManager => 'Operaciones de tienda';
+
+  @override
+  String get staffSuperAdmin => 'Superadministración';
+
+  @override
+  String get staffChangeWorkspace => 'Cambiar espacio de trabajo';
+
+  @override
+  String get staffWorkQueue => 'Cola de trabajo';
+
+  @override
+  String get staffNoWork => 'No hay trabajo en esta cola.';
+
+  @override
+  String get staffReload => 'Volver a cargar';
+
+  @override
+  String get staffTasks => 'Tareas de preparación';
+
+  @override
+  String get staffDeliveries => 'Tareas de reparto';
+
+  @override
+  String get staffClaim => 'Tomar tarea';
+
+  @override
+  String get staffAccept => 'Aceptar asignación';
+
+  @override
+  String get staffConfirm => 'Confirmar';
+
+  @override
+  String get staffScanBag => 'Registrar código de bolsa';
+
+  @override
+  String get staffBagCode => 'Código de la bolsa';
+
+  @override
+  String get staffDispatch => 'Confirmar despacho';
+
+  @override
+  String get staffCollectionDue => 'Importe pendiente';
+
+  @override
+  String get staffCollectCash => 'Confirmar cobro exacto en efectivo';
+
+  @override
+  String get staffCashPrompt =>
+      'Cuenta el efectivo y confirma que coincide con el importe mostrado.';
+
+  @override
+  String get staffRequestProof => 'Enviar código de entrega';
+
+  @override
+  String get staffVerifyProof => 'Verificar código de entrega';
+
+  @override
+  String get staffDeliveryCode => 'Código de entrega del destinatario';
+
+  @override
+  String get staffReportFailure => 'Notificar entrega fallida';
+
+  @override
+  String get staffFailures => 'Selecciona un motivo';
+
+  @override
+  String get staffEnterBarcode => 'Código de barras';
+
+  @override
+  String get staffLookup => 'Buscar código de barras';
+
+  @override
+  String get staffInvalidBarcode =>
+      'Introduce un código en el formato seleccionado.';
+
+  @override
+  String get staffSaveDraft => 'Guardar borrador sin conexión';
+
+  @override
+  String get staffSync => 'Sincronizar borradores';
+
+  @override
+  String get staffSavedDrafts => 'Borradores guardados';
+
+  @override
+  String get staffLocalDraft => 'Borrador local';
+
+  @override
+  String get staffPendingUpload => 'Carga pendiente';
+
+  @override
+  String get staffSyncing => 'Sincronizando';
+
+  @override
+  String get staffAccepted => 'Aceptado';
+
+  @override
+  String get staffConflict => 'Conflicto';
+
+  @override
+  String get staffSyncFailed => 'Error de sincronización';
+
+  @override
+  String get staffReviewRequired => 'Requiere revisión';
+
+  @override
+  String get staffDraftReference => 'Referencia del borrador';
+
+  @override
+  String get staffResumeDraft => 'Abrir borrador';
+
+  @override
+  String get staffTrustTier => 'Nivel de confianza';
+
+  @override
+  String get staffNoMatch =>
+      'No hay coincidencias. Puedes guardar un borrador sin verificar.';
+
+  @override
+  String get staffBarcodeScheme => 'Tipo de código';
+
+  @override
+  String get staffPickScan => 'Confirmar recogida';
+
+  @override
+  String get staffSku => 'Referencia de SKU';
+
+  @override
+  String get staffLot => 'Referencia de lote';
+
+  @override
+  String get staffBin => 'Referencia de ubicación';
+
+  @override
+  String get staffQuantity => 'Cantidad';
+
+  @override
+  String get staffShortPick => 'Notificar faltante';
+
+  @override
+  String get staffScanRef => 'Referencia de escaneo confirmado';
+
+  @override
+  String get staffNewBag => 'Crear bolsa';
+
+  @override
+  String get staffPack => 'Completar embalaje';
+
+  @override
+  String get staffAddToBag => 'Añadir artículos a la bolsa';
+
+  @override
+  String get staffSealBag => 'Sellar bolsa';
+
+  @override
+  String get staffUnpick => 'Retirar artículos preparados';
+
+  @override
+  String get staffAssignedStock => 'Existencias asignadas';
+
+  @override
+  String get staffOrderReference => 'Referencia del pedido';
+
+  @override
+  String get staffTaskReference => 'Referencia de la tarea';
+
+  @override
+  String get staffUnknownWork =>
+      'La operación no está disponible en el estado actual.';
+
+  @override
+  String get staffPhone => 'Teléfono del cliente con prefijo internacional';
+
+  @override
+  String get staffLookupCustomer => 'Buscar cliente';
+
+  @override
+  String get staffConsent => 'Registrar identidad y consentimiento';
+
+  @override
+  String get staffConfirmIdentity => 'Confirmé la identidad del cliente';
+
+  @override
+  String get staffConfirmConsent =>
+      'El cliente aceptó realizar el pedido asistido';
+
+  @override
+  String get staffCallReference => 'Referencia de llamada';
+
+  @override
+  String get staffChooseAddress => 'Elegir dirección guardada';
+
+  @override
+  String get staffQuote => 'Consultar cotización vigente';
+
+  @override
+  String get staffOrderPlace => 'Confirmar y realizar pedido';
+
+  @override
+  String get staffHostedLink => 'Enviar enlace de pago seguro';
+
+  @override
+  String get staffPayDoor => 'Pagar en la entrega';
+
+  @override
+  String get staffReadBack =>
+      'Leí los artículos, el total y la estimación de entrega y el cliente los confirmó';
+
+  @override
+  String get staffAddItem => 'Indicar cantidad del artículo';
+
+  @override
+  String get staffRemoveItem => 'Quitar artículo';
+
+  @override
+  String get staffSessionExpired =>
+      'La sesión asistida caducó. Vuelve a buscar al cliente.';
+
+  @override
+  String get staffGetCatalogue => 'Ver catálogo de la tienda';
+
+  @override
+  String get staffApprovedEvidenceId => 'Referencia de evidencia cargada';
+
+  @override
+  String get staffLots => 'Lotes de existencias';
+
+  @override
+  String get staffReceipt => 'Registrar recepción';
+
+  @override
+  String get staffReceiptBlocked =>
+      'Las existencias recibidas quedan bloqueadas hasta su verificación autorizada.';
+
+  @override
+  String get staffSupplier => 'Referencia del proveedor';
+
+  @override
+  String get staffVersion => 'Referencia de versión aprobada';
+
+  @override
+  String get staffBatch => 'Número de lote';
+
+  @override
+  String get staffPrintedMrp => 'Precio impreso en paise';
+
+  @override
+  String get staffExpiry => 'Fecha de vencimiento (AAAA-MM-DD)';
+
+  @override
+  String get staffManufactured => 'Fecha de fabricación (AAAA-MM-DD)';
+
+  @override
+  String get staffPurchase => 'Referencia de compra';
+
+  @override
+  String get staffCount => 'Recuento';
+
+  @override
+  String get staffObserved => 'Unidades observadas';
+
+  @override
+  String get staffRemarks => 'Observaciones';
+
+  @override
+  String get staffDamage => 'Notificar daño';
+
+  @override
+  String get staffReason => 'Motivo';
+
+  @override
+  String get staffRecount => 'Volver a contar';
+
+  @override
+  String get staffCountReference => 'Referencia del recuento';
+
+  @override
+  String get staffInventoryExceptions => 'Excepciones de inventario';
+
+  @override
+  String get staffOperationalPending =>
+      'Esta asignación no tiene acciones operativas en la aplicación del personal.';
+
+  @override
+  String get staffConflictMessage =>
+      'El servidor rechazó un cambio desactualizado o en conflicto. Actualiza los datos antes de reintentar.';
+
+  @override
+  String get staffForbidden =>
+      'La operación no está disponible para esta asignación.';
+
+  @override
+  String get staffInvalidInput => 'Comprueba el valor e inténtalo de nuevo.';
+
+  @override
+  String get staffRetryUncertain =>
+      'No se pudo confirmar el resultado. El mismo intento conserva su identificador de solicitud.';
+
+  @override
+  String get staffProductName => 'Nombre del producto';
+
+  @override
+  String get staffProductBrand => 'Marca del producto';
+
+  @override
+  String get staffConfirmField => 'Confirmar campo observado';
+
+  @override
+  String get staffAttachEvidence => 'Adjuntar evidencia';
+
+  @override
+  String get staffEditDraft => 'Editar borrador';
+
+  @override
+  String get staffSubmitDraft => 'Enviar a revisión';
+
+  @override
+  String get staffUseCamera => 'Usar cámara';
+
+  @override
+  String get staffCameraUnavailable =>
+      'Cámara no disponible. Introduce el código manualmente.';
+
+  @override
+  String get staffManualEntry => 'Introducir manualmente';
+
+  @override
+  String get staffChooseScan =>
+      'Escanea la etiqueta o introduce su código manualmente.';
+
+  @override
+  String get staffStartUpi => 'Solicitar pago UPI';
+
+  @override
+  String get staffVerifyUpi => 'Verificar pago UPI';
+
+  @override
+  String get staffLinkQueued => 'Enlace de pago en cola';
+
+  @override
+  String get staffCatalogueSearch => 'Buscar productos cargados';
+
+  @override
+  String get staffMore => 'Cargar más';
+
+  @override
+  String get staffDeliveryFee => 'Gastos de entrega';
+
+  @override
+  String get staffTax => 'Impuestos';
+
+  @override
+  String get staffPayable => 'Total a pagar';
+
+  @override
+  String get staffQuoteExpires => 'Vencimiento de la cotización';
+
+  @override
+  String get staffUploadLabel => 'Cargar foto de la etiqueta';
+
+  @override
+  String get staffExtract => 'Solicitar sugerencias de OCR';
+
+  @override
+  String get staffEvidenceTooLarge => 'Elige un JPEG o PNG de hasta 8 MB.';
 }

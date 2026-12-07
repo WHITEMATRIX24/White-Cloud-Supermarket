@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:white_cloud_staff/core/config/app_config.dart';
-import 'package:white_cloud_staff/core/network/logging_interceptor.dart';
 
 /// Builds a configured [Dio] instance for the app.
 ///
@@ -15,6 +14,7 @@ abstract final class DioClient {
         connectTimeout: const Duration(milliseconds: AppConfig.apiTimeoutMs),
         receiveTimeout: const Duration(milliseconds: AppConfig.apiTimeoutMs),
         sendTimeout: const Duration(milliseconds: AppConfig.apiTimeoutMs),
+        followRedirects: false,
         headers: const {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -25,10 +25,7 @@ abstract final class DioClient {
       ),
     );
 
-    dio.interceptors.addAll([
-      ...?interceptors,
-      if (AppConfig.enableLogging) LoggingInterceptor(),
-    ]);
+    if (interceptors != null) dio.interceptors.addAll(interceptors);
 
     return dio;
   }

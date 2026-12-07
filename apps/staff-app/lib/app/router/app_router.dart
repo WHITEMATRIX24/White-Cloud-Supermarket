@@ -1,114 +1,74 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_staff/app/router/app_routes.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/features/auth/presentation/login_page.dart';
-import 'package:white_cloud_staff/features/counter/presentation/counter_page.dart';
-import 'package:white_cloud_staff/features/home/presentation/home_page.dart';
-import 'package:white_cloud_staff/features/posts/presentation/pages/post_detail_page.dart';
-import 'package:white_cloud_staff/features/posts/presentation/pages/posts_page.dart';
+import 'package:white_cloud_staff/features/home/presentation/workspace_page.dart';
 import 'package:white_cloud_staff/features/profile/presentation/profile_page.dart';
-import 'package:white_cloud_staff/features/shell/presentation/scaffold_with_nav_bar.dart';
-import 'package:white_cloud_staff/features/showcase/presentation/components_gallery_page.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
 
-/// The app's [GoRouter], exposed as a provider so routing can depend on the
-/// auth state (for redirects/guards) and be overridden in tests.
 final routerProvider = Provider<GoRouter>((ref) {
-  // Rebuild the redirect logic whenever auth state changes.
-  final refresh = _AuthRefreshNotifier(ref);
-  ref.onDispose(refresh.dispose);
-
-  return GoRouter(
+  final refresh = _StaffRouteRefresh();
+  ref.listen(authControllerProvider, (_, _) => refresh.changed());
+  ref.listen(selectedGrantProvider, (_, _) => refresh.changed());
+  final router = GoRouter(
     initialLocation: AppRoute.home.path,
-    debugLogDiagnostics: kDebugMode,
     refreshListenable: refresh,
     redirect: (context, state) {
-      final loggedIn = ref.read(authControllerProvider);
-      final onLoginPage = state.matchedLocation == AppRoute.login.path;
-
-      if (!loggedIn) return onLoginPage ? null : AppRoute.login.path;
-      if (onLoginPage) return AppRoute.home.path;
+      final auth = ref.read(authControllerProvider);
+      final path = state.matchedLocation;
+      if (auth.isLoading || auth.hasError) {
+        return path == AppRoute.splash.path ? null : AppRoute.splash.path;
+      }
+      if (auth.asData?.value == null) {
+        return path == AppRoute.login.path ? null : AppRoute.login.path;
+      }
+      final grant = ref.read(selectedGrantProvider);
+      if (path == AppRoute.splash.path ||
+          path == AppRoute.login.path ||
+          (grant == null && path == AppRoute.home.path)) {
+        return AppRoute.selection.path;
+      }
       return null;
     },
     routes: [
+      GoRoute(path: '/', redirect: (_, _) => AppRoute.home.path),
       GoRoute(
-        path: AppRoute.login.path,
-        name: AppRoute.login.name,
-        builder: (context, state) => const LoginPage(),
+        path: AppRoute.splash.path,
+        builder: (_, _) => const StaffSplashPage(),
       ),
-      // The tabbed app shell. Each branch keeps its own navigation stack.
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            ScaffoldWithNavBar(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoute.home.path,
-                name: AppRoute.home.name,
-                builder: (context, state) => const HomePage(),
-                routes: [
-                  GoRoute(
-                    path: 'counter',
-                    name: AppRoute.counter.name,
-                    builder: (context, state) => const CounterPage(),
-                  ),
-                  GoRoute(
-                    path: 'components',
-                    name: AppRoute.components.name,
-                    builder: (context, state) => const ComponentsGalleryPage(),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoute.posts.path,
-                name: AppRoute.posts.name,
-                builder: (context, state) => const PostsPage(),
-                routes: [
-                  GoRoute(
-                    path: ':id',
-                    name: AppRoute.postDetail.name,
-                    builder: (context, state) {
-                      final id = int.parse(state.pathParameters['id']!);
-                      return PostDetailPage(postId: id);
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoute.profile.path,
-                name: AppRoute.profile.name,
-                builder: (context, state) => const ProfilePage(),
-              ),
-            ],
-          ),
-        ],
+      GoRoute(path: AppRoute.login.path, builder: (_, _) => const LoginPage()),
+      GoRoute(
+        path: AppRoute.selection.path,
+        builder: (_, _) => const WorkspaceSelectionPage(),
+      ),
+      GoRoute(
+        path: AppRoute.home.path,
+        builder: (_, _) => const StaffWorkspacePage(),
+      ),
+      GoRoute(
+        path: AppRoute.profile.path,
+        builder: (_, _) => const ProfilePage(),
       ),
     ],
-    errorBuilder: (context, state) => Scaffold(
-      appBar: AppBar(),
+    errorBuilder: (context, _) => Scaffold(
+      appBar: AppBar(title: Text(context.l10n.appTitle)),
       body: Center(
-        child: Text(context.l10n.routeNotFound(state.uri.toString())),
+        child: TextButton(
+          onPressed: () => context.go(AppRoute.home.path),
+          child: Text(context.l10n.staffChooseWorkspace),
+        ),
       ),
     ),
   );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
 });
 
-/// Bridges the Riverpod auth state to a [Listenable] that go_router can watch,
-/// so navigation redirects re-run when the user logs in or out.
-class _AuthRefreshNotifier extends ChangeNotifier {
-  _AuthRefreshNotifier(Ref ref) {
-    ref.listen(authControllerProvider, (_, _) => notifyListeners());
-  }
+class _StaffRouteRefresh extends ChangeNotifier {
+  void changed() => notifyListeners();
 }

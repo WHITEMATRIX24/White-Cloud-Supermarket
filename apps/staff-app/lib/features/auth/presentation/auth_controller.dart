@@ -1,23 +1,109 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:async';
 
-/// Holds the (very simplified) authentication state: whether a user is signed
-/// in. The router watches this to guard routes and redirect.
-///
-/// This template ships **no real authentication** â€” [login] just flips the
-/// flag so you can see the navigation flow. Replace the body with real calls
-/// (and persist a token via `SecureStore`) when you wire up a backend.
-class AuthController extends Notifier<bool> {
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:white_cloud_staff/core/config/app_config.dart';
+import 'package:white_cloud_staff/core/error/failure.dart';
+import 'package:white_cloud_staff/core/network/staff_api.dart';
+import 'package:white_cloud_staff/core/providers/core_providers.dart';
+import 'package:white_cloud_staff/core/utils/result.dart';
+import 'package:white_cloud_staff/features/auth/data/staff_session.dart';
+import 'package:white_cloud_staff/features/auth/domain/staff_auth.dart';
+
+final _staffTransportProvider =
+    Provider<({StaffApi api, StaffSession session})>((ref) {
+      final dio = ref.watch(dioProvider);
+      final api = StaffApi(dio);
+      final session = StaffSession(
+        api,
+        ref.watch(secureStoreProvider),
+        AppConfig.parseOrigin(dio.options.baseUrl),
+      );
+      dio.interceptors.add(session);
+      ref.onDispose(() {
+        dio.interceptors.remove(session);
+        unawaited(session.dispose());
+      });
+      return (api: api, session: session);
+    });
+
+final staffApiProvider = Provider<StaffApi>(
+  (ref) => ref.watch(_staffTransportProvider).api,
+);
+final staffAuthProvider = Provider<StaffAuth>(
+  (ref) => ref.watch(_staffTransportProvider).session,
+);
+
+final authControllerProvider =
+    AsyncNotifierProvider<AuthController, StaffIdentity?>(AuthController.new);
+
+class AuthController extends AsyncNotifier<StaffIdentity?> {
   @override
-  bool build() => false;
+  Future<StaffIdentity?> build() async {
+    final auth = ref.watch(staffAuthProvider);
+    final subscription = auth.expiration.listen((_) {
+      if (ref.mounted && !state.isLoading) state = const AsyncData(null);
+    });
+    ref.onDispose(subscription.cancel);
+    final restored = await auth.restore();
+    return restored.when(
+      ok: (identity) => identity,
+      err: (failure) => throw failure,
+    );
+  }
 
-  /// Marks the user as signed in.
-  void login() => state = true;
+  Future<Failure?> login(String name, String password, String? code) async {
+    final result = await ref
+        .read(staffAuthProvider)
+        .login(name, password, code);
+    if (result case Ok(:final value) when ref.mounted) {
+      state = AsyncData(value);
+    }
+    return result.failureOrNull;
+  }
 
-  /// Signs the user out.
-  void logout() => state = false;
+  Future<Failure?> refreshIdentity() async {
+    final previous = state.asData?.value;
+    final result = await ref.read(staffAuthProvider).identity();
+    if (result case Ok(:final value)
+        when ref.mounted &&
+            previous != null &&
+            identical(state.asData?.value, previous)) {
+      state = AsyncData(value);
+    }
+    return result.failureOrNull;
+  }
+
+  Future<Failure?> logout() async {
+    final result = await ref.read(staffAuthProvider).logout();
+    if (ref.mounted) state = const AsyncData(null);
+    return result.failureOrNull;
+  }
 }
 
-/// `true` when a user is signed in.
-final authControllerProvider = NotifierProvider<AuthController, bool>(
-  AuthController.new,
+final selectedGrantProvider = NotifierProvider<SelectedGrant, StaffGrant?>(
+  SelectedGrant.new,
 );
+
+class SelectedGrant extends Notifier<StaffGrant?> {
+  @override
+  StaffGrant? build() {
+    ref.listen(authControllerProvider, (before, after) {
+      final identity = after.asData?.value;
+      if (identity == null ||
+          identity.id != before?.asData?.value?.id ||
+          !identity.grants.contains(state)) {
+        state = null;
+      }
+    });
+    return null;
+  }
+
+  bool select(StaffGrant grant) {
+    final identity = ref.read(authControllerProvider).asData?.value;
+    if (identity == null || !identity.grants.contains(grant)) return false;
+    state = grant;
+    return true;
+  }
+
+  void clear() => state = null;
+}

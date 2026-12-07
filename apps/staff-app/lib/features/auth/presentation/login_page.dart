@@ -1,17 +1,13 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart';
+import 'package:white_cloud_staff/core/error/failure.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/core/widgets/widgets.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
+import 'package:white_cloud_staff/l10n/failure_l10n.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
 
-/// Sign-in screen.
-///
-/// Intentionally has **no real auth logic** â€” submitting simply flips the
-/// [authControllerProvider] flag, which the router observes and redirects into
-/// the app shell. It doubles as a live example of the shared widget kit
-/// (`AppTextField`, `AppButton`).
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
@@ -21,28 +17,41 @@ class LoginPage extends ConsumerStatefulWidget {
 
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'demo@example.com');
-  final _passwordController = TextEditingController(text: 'password');
+  final _nameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _codeController = TextEditingController();
   bool _submitting = false;
+  bool _showCode = false;
+  Failure? _failure;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _nameController.dispose();
     _passwordController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _submitting = true);
-
-    // Simulate a network round-trip so the loading state is visible.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (_submitting || _formKey.currentState?.validate() != true) return;
+    setState(() {
+      _submitting = true;
+      _failure = null;
+    });
+    final failure = await ref
+        .read(authControllerProvider.notifier)
+        .login(
+          _nameController.text.trim(),
+          _passwordController.text,
+          _codeController.text.isEmpty ? null : _codeController.text,
+        );
     if (!mounted) return;
-
-    // No real auth: just mark the session as signed in. The router redirect
-    // takes it from here.
-    ref.read(authControllerProvider.notifier).login();
+    _passwordController.clear();
+    _codeController.clear();
+    setState(() {
+      _submitting = false;
+      _failure = failure;
+    });
   }
 
   @override
@@ -85,14 +94,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const Gap(AppSpacing.xl),
                     AppTextField(
-                      label: l10n.emailLabel,
-                      controller: _emailController,
-                      prefixIcon: Icons.email_outlined,
-                      keyboardType: TextInputType.emailAddress,
+                      label: l10n.staffLoginName,
+                      controller: _nameController,
+                      prefixIcon: Icons.badge_outlined,
+                      enabled: !_submitting,
                       textInputAction: TextInputAction.next,
                       validator: (value) =>
-                          (value == null || !value.contains('@'))
-                          ? l10n.emailInvalid
+                          (value == null ||
+                              value.trim().length < 3 ||
+                              value.trim().length > 64)
+                          ? l10n.staffLoginNameInvalid
                           : null,
                     ),
                     const Gap(AppSpacing.md),
@@ -101,12 +112,52 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       controller: _passwordController,
                       prefixIcon: Icons.lock_outline,
                       obscurable: true,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _submit(),
-                      validator: (value) => (value == null || value.length < 4)
-                          ? l10n.passwordTooShort
+                      enabled: !_submitting,
+                      textInputAction: _showCode
+                          ? TextInputAction.next
+                          : TextInputAction.done,
+                      onSubmitted: _showCode ? null : (_) => _submit(),
+                      validator: (value) =>
+                          (value == null || value.isEmpty || value.length > 256)
+                          ? l10n.staffPasswordRequired
                           : null,
                     ),
+                    if (_showCode) ...[
+                      const Gap(AppSpacing.md),
+                      AppTextField(
+                        label: l10n.staffMfaCode,
+                        controller: _codeController,
+                        prefixIcon: Icons.security_outlined,
+                        obscurable: true,
+                        enabled: !_submitting,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _submit(),
+                        validator: (value) =>
+                            value != null &&
+                                RegExp(r'^[0-9]{6}$').hasMatch(value)
+                            ? null
+                            : l10n.staffMfaInvalid,
+                      ),
+                    ] else
+                      TextButton(
+                        onPressed: _submitting
+                            ? null
+                            : () => setState(() => _showCode = true),
+                        child: Text(l10n.staffUseAuthenticator),
+                      ),
+                    if (_failure case final failure?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(switch (failure) {
+                          ServerFailure(statusCode: 401) =>
+                            l10n.staffCredentialsRejected,
+                          ServerFailure(statusCode: 429) => l10n.staffThrottled,
+                          ServerFailure(code: 'API_ORIGIN_REQUIRED') =>
+                            l10n.staffApiRequired,
+                          _ => failure.localizedMessage(context),
+                        }, style: TextStyle(color: theme.colorScheme.error)),
+                      ),
                     const Gap(AppSpacing.xl),
                     AppButton(
                       label: l10n.loginButton,

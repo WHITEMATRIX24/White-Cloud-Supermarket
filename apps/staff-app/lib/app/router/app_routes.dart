@@ -4,6 +4,8 @@
 /// Reference routes as `AppRoute.posts.name` / `AppRoute.posts.path`.
 enum AppRoute {
   login('/login'),
+  splash('/splash'),
+  selection('/workspace'),
   home('/home'),
   counter('/home/counter'),
   components('/home/components'),

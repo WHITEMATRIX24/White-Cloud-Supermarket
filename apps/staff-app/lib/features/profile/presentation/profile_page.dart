@@ -6,11 +6,6 @@ import 'package:white_cloud_staff/core/widgets/widgets.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
 
-/// The "Profile" tab.
-///
-/// Shows placeholder account info and a logout action, and demonstrates
-/// several kit widgets (`AppAvatar`, `AppCard`, `SectionHeader`, the confirm
-/// dialog and the snackbar helper).
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
@@ -24,13 +19,14 @@ class ProfilePage extends ConsumerWidget {
       cancelLabel: l10n.cancel,
       isDestructive: true,
     );
-    if (!confirmed) return;
-    ref.read(authControllerProvider.notifier).logout();
+    if (!confirmed || !context.mounted) return;
+    await ref.read(authControllerProvider.notifier).logout();
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final identity = ref.watch(authControllerProvider).asData?.value;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.tabProfile)),
@@ -51,11 +47,13 @@ class ProfilePage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        l10n.guestName,
+                        identity?.name ?? l10n.staffRole,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        l10n.guestEmail,
+                        identity?.mfaVerified == true
+                            ? l10n.staffMfaVerified
+                            : l10n.staffRole,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -71,12 +69,6 @@ class ProfilePage extends ConsumerWidget {
           Card(
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
-                  title: Text(l10n.profileNotifications),
-                  trailing: Switch(value: true, onChanged: (_) {}),
-                ),
-                const Divider(height: 0),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: Text(l10n.profileAbout),

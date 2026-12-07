@@ -14,6 +14,9 @@ extension FailureL10n on Failure {
     final l10n = context.l10n;
     return switch (this) {
       NetworkFailure() => l10n.errorNetwork,
+      ServerFailure(statusCode: 403) => l10n.staffForbidden,
+      ServerFailure(statusCode: 409) => l10n.staffConflictMessage,
+      ServerFailure(statusCode: 422) => l10n.staffInvalidInput,
       ServerFailure() => l10n.errorServer,
       DataFailure() => l10n.errorData,
       CacheFailure() => l10n.errorCache,
