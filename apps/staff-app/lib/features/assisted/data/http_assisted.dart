@@ -203,8 +203,9 @@ class HttpAssisted implements CallRepository {
   Future<Result<CallOrder>> place(
     String session,
     CallQuote quote,
-    CallPayment mode,
-  ) => _commands.send(
+    CallPayment mode, {
+    String? key,
+  }) => _commands.send(
     '$_path/$session/orders',
     (body) {
       final data = jsonObject(body);
@@ -222,6 +223,7 @@ class HttpAssisted implements CallRepository {
       'customer_confirmed': true,
       'mode': mode.code,
     },
+    durableKey: key,
   );
 
   @override

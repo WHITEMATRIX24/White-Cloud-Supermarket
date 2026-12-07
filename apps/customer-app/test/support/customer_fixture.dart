@@ -145,6 +145,7 @@ class CustomerFixture {
 
   Json get orderDetail => {
     ...order,
+    'channel': 'APP',
     'created_at': stamp,
     'window_start': stamp,
     'window_end': future,

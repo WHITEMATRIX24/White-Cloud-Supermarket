@@ -5,6 +5,8 @@ import { Browser } from './browser-fixture';
 const origin = 'http://127.0.0.1:3033';
 const fixture = 'http://127.0.0.1:18046';
 const enabled = process.env.WHITE_CLOUD_SYSTEM_E2E === 'true';
+const assisted = enabled && process.env.WHITE_CLOUD_ASSISTED_E2E === 'true';
+const scenario = process.env.WHITE_CLOUD_SYSTEM_SCENARIO ?? '';
 const manager = '/v1/manager/stores/{store_id}';
 
 interface State {
@@ -44,7 +46,7 @@ async function operation<T>(browser: Browser, template: string, workspace: strin
 }
 
 test('Admin follows the Customer order through Staff delivery, invoicing and escalated support',
-  {skip: !enabled, timeout: 230000}, async () => {
+  {skip: !enabled || assisted || scenario !== '', timeout: 230000}, async () => {
     const browser = await Browser.open(origin);
     try {
       let usedSuperCode: string | undefined;
@@ -212,6 +214,473 @@ test('Admin follows the Customer order through Staff delivery, invoicing and esc
       assert.equal(credit.amount_paise,500);
       const afterRefund = await operation<{revision:number}>(browser,casePath,ready.store,caseId);
       assert.equal((await state(afterRefund.revision,'RESOLVED','Verified refund and credit note')).state,'RESOLVED');
+    } finally {
+      browser.close();
+    }
+  });
+
+interface AssistedOrderState {
+  id: string;
+  reference: string;
+  state: string;
+  store: string;
+  rider: string;
+  settlement: { id: string; state: string } | null;
+  observed: boolean;
+}
+
+test('Scenario D: Admin verifies hosted SMS, cash and Dynamic UPI assisted orders, settlement and variance review',
+  {skip: !assisted, timeout: 260000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      await browser.navigate('/login');
+      await browser.until("!!document.querySelector('form button[type=submit]:not(:disabled)')", 'Admin login');
+      const codes = await fetch(fixture + '/__system__/admin').then((r) => r.json()) as {
+        code: string; super_code: string; tax_profile: string;
+      };
+      await browser.eval(`(() => {
+        const form = document.querySelector('form');
+        form.elements.login_name.value = 'manager.system-web';
+        form.elements.password.value = 'fixture-password-for-white-cloud';
+        form.elements.totp_code.value = ${JSON.stringify(codes.code)};
+        form.querySelector('button[type=submit]').click();
+      })()`);
+      await browser.until("location.pathname === '/dashboard/overview'", 'Manager overview');
+
+      let orders: Record<'hosted' | 'cash' | 'upi', AssistedOrderState> | undefined;
+      for (let attempt = 0; attempt < 160; attempt++) {
+        const rows = await fetch(fixture + '/__assisted_test__/orders').then((r) => r.json()) as Partial<
+          Record<'hosted' | 'cash' | 'upi', AssistedOrderState>
+        >;
+        if (
+          rows.hosted?.state === 'DELIVERED' &&
+          rows.cash?.state === 'DELIVERED' &&
+          rows.upi?.state === 'DELIVERED' &&
+          rows.cash.settlement?.state === 'VARIANCE'
+        ) {
+          orders = rows as Record<'hosted' | 'cash' | 'upi', AssistedOrderState>;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      assert.ok(orders, 'Assisted orders did not reach DELIVERED + VARIANCE in time');
+      const storeId = orders.hosted.store;
+      await browser.navigate('/dashboard/orders?store=' + storeId);
+      await browser.until("document.querySelector('tbody')?.textContent.includes('Phone')", 'PHONE channel in Order board');
+
+      const tasks: { id: string; order_id: string; state: string }[] = await operation(
+        browser, '/v1/delivery/stores/{store_id}/tasks', storeId, {}
+      );
+      for (const mode of ['hosted', 'cash', 'upi'] as const) {
+        const entry: AssistedOrderState = orders[mode];
+        const uuid: Record<string, string> = { order_id: entry.id };
+        interface ManagerOrderCheckDetail {
+          channel: string;
+          status: string;
+          reservations: { state: string }[];
+          capacity_allocations: { state: string }[];
+        }
+        const detail: ManagerOrderCheckDetail = await operation<ManagerOrderCheckDetail>(
+          browser, manager + '/orders/{order_id}', storeId, uuid
+        );
+        assert.equal(detail.channel, 'PHONE');
+        assert.equal(detail.status, 'DELIVERED');
+        assert.ok(detail.reservations.some((r: { state: string }) => r.state === 'CLOSED'));
+        assert.ok(detail.capacity_allocations.some((c: { state: string }) => c.state === 'CONSUMED'));
+
+        const pay = await operation<{
+          status: string;
+          current_payable_paise: number;
+          captures: { outcome: string }[];
+          attempts: { id: string; state: string }[];
+          door_payment: { method: string; amount_paise: number; provider_reference: string | null } | null;
+        }>(browser, manager + '/orders/{order_id}/payment', storeId, uuid);
+        assert.equal(pay.status, 'PAID');
+        if (mode === 'hosted') {
+          assert.equal(pay.captures[0]?.outcome, 'CONFIRMED');
+          assert.ok(pay.attempts.some((a) => a.state === 'CAPTURED'));
+          const attempts = await operation<{ items: { order_id: string; state: string }[] }>(
+            browser, manager + '/payment-reconciliation/attempts', storeId, { order_id: entry.id }
+          );
+          assert.ok(attempts.items.some((a) => a.order_id === entry.id && a.state === 'CAPTURED'));
+        } else if (mode === 'cash') {
+          assert.equal(pay.door_payment?.method, 'CASH');
+          assert.equal(pay.door_payment?.amount_paise, pay.current_payable_paise);
+          assert.equal(pay.door_payment?.provider_reference, null);
+        } else {
+          assert.equal(pay.door_payment?.method, 'UPI');
+          assert.equal(pay.door_payment?.amount_paise, pay.current_payable_paise);
+          assert.ok(pay.door_payment?.provider_reference?.startsWith('local-'));
+        }
+
+        const task: { id: string; order_id: string; state: string } | undefined =
+          tasks.find((row) => row.order_id === entry.id);
+        assert.ok(task);
+        interface DeliveryTaskHistoryDetail {
+          assignments: { action: string }[];
+          attempts: { state: string; proof_verified_at: string | null; scans: unknown[] }[];
+        }
+        const history: DeliveryTaskHistoryDetail = await operation<DeliveryTaskHistoryDetail>(
+          browser, '/v1/delivery/stores/{store_id}/tasks/{task_id}/history', storeId, { task_id: task.id }
+        );
+        assert.ok(history.assignments.some((a: { action: string }) => a.action === 'ASSIGNED'));
+        assert.ok(history.assignments.some((a: { action: string }) => a.action === 'ACCEPTED'));
+        assert.equal(history.attempts[0]?.state, 'DELIVERED');
+        assert.ok(history.attempts[0]?.proof_verified_at);
+        assert.ok(history.attempts[0]?.scans.length >= 1);
+
+        const issued = await operation<{ id: string; number: string; total_paise: number }>(
+          browser, manager + '/orders/{order_id}/invoice', storeId, uuid, 'POST', 201
+        );
+        assert.equal(issued.total_paise, pay.current_payable_paise);
+        const printQuery = new URLSearchParams({
+          operation: manager + '/orders/{order_id}/invoice/print', workspace: storeId, order_id: entry.id
+        });
+        assert.equal(await browser.eval<boolean>(`(async()=>{
+          const response = await fetch('/api/admin/operations?${printQuery}');
+          const html = await response.text();
+          return response.ok && html.includes('White Cloud Supermarket') && html.includes(${JSON.stringify(issued.number)});
+        })()`), true);
+      }
+
+      const settlementId = orders.cash.settlement!.id;
+      const settlementDetail = await operation<{ state: string; variance_paise: number; order_ids: string[] }>(
+        browser, manager + '/cash-settlements/{settlement_id}', storeId, { settlement_id: settlementId }
+      );
+      assert.equal(settlementDetail.state, 'VARIANCE');
+      assert.equal(settlementDetail.variance_paise, -100);
+      assert.deepEqual(settlementDetail.order_ids, [orders.cash.id]);
+      const resolved = await operation<{ state: string; variance_paise: number }>(
+        browser, manager + '/cash-settlements/{settlement_id}/variance-review', storeId,
+        { settlement_id: settlementId }, 'POST', 200, { reason: 'Independent Admin variance verification for Scenario D' }
+      );
+      assert.equal(resolved.state, 'VARIANCE_RESOLVED');
+      const reconciled = await operation<{ issue_count: number }>(
+        browser, manager + '/inventory/reconciliation', storeId, {}, 'POST'
+      );
+      assert.equal(reconciled.issue_count, 0);
+
+      for (const mode of ['hosted', 'cash', 'upi'] as const) {
+        assert.equal((await fetch(fixture + '/__assisted_test__/' + mode + '/observed/admin', { method: 'POST' })).status, 200);
+      }
+    } finally {
+      browser.close();
+    }
+  });
+
+async function signInSystemAdmin(
+  browser: Browser,
+  account: 'manager' | 'super',
+  previousCode?: string,
+): Promise<{ usedCode: string; tax_profile: string }> {
+  await browser.navigate('/login');
+  await browser.until("!!document.querySelector('form button[type=submit]:not(:disabled)')", 'Admin login');
+  const readCodes = async () => await fetch(fixture + '/__system__/admin').then((r) => r.json()) as {
+    code: string; super_code: string; tax_profile: string;
+  };
+  let codes = await readCodes();
+  let code = account === 'manager' ? codes.code : codes.super_code;
+  while (previousCode && code === previousCode) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    codes = await readCodes();
+    code = account === 'manager' ? codes.code : codes.super_code;
+  }
+  await browser.eval(`(() => {
+    const form = document.querySelector('form');
+    form.elements.login_name.value = ${JSON.stringify(account + '.system-web')};
+    form.elements.password.value = 'fixture-password-for-white-cloud';
+    form.elements.totp_code.value = ${JSON.stringify(code)};
+    form.querySelector('button[type=submit]').click();
+  })()`);
+  await browser.until("location.pathname === '/dashboard/overview'", 'authenticated Admin overview');
+  return {
+    usedCode: code,
+    tax_profile: codes.tax_profile,
+  };
+}
+
+interface ScenarioEOutcome {
+  status?: number;
+  order_id?: string;
+  reference?: string;
+  code?: string;
+}
+
+interface ScenarioEState {
+  store: string;
+  stock: { customer?: ScenarioEOutcome; staff?: ScenarioEOutcome };
+  capacity: { customer?: ScenarioEOutcome; staff?: ScenarioEOutcome };
+  expiry: { customer?: ScenarioEOutcome };
+  closure: {
+    window?: { window_start?: string; window_end?: string };
+    customer?: ScenarioEOutcome;
+    staff?: ScenarioEOutcome;
+    sweep_count?: number | null;
+  };
+  observed_admin: boolean;
+}
+
+test('Scenario E: Admin closes store concurrently and verifies single-winner reservations, capacity and reconciliation',
+  {skip: !enabled || scenario !== 'E', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      let state: ScenarioEState | undefined;
+      for (let attempt = 0; attempt < 160; attempt++) {
+        const current = await fetch(fixture + '/__scenario_e__/state').then((r) => r.json()) as ScenarioEState;
+        if (
+          current.closure.window?.window_start &&
+          current.expiry.customer?.order_id &&
+          current.stock.staff?.status != null &&
+          current.capacity.staff?.status != null
+        ) {
+          state = current;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      assert.ok(state, 'Scenario E did not reach closure barrier in time');
+      const storeId = state.store;
+
+      for (const [label, pair, lossCode] of [
+        ['stock', state.stock, 'STOCK_UNAVAILABLE'],
+        ['capacity', state.capacity, 'CAPACITY_UNAVAILABLE'],
+      ] as const) {
+        const cust = pair.customer;
+        const staff = pair.staff;
+        assert.ok(cust && staff, label + ' outcomes missing');
+        const statuses = [cust.status, staff.status].sort();
+        assert.deepEqual(statuses, [201, 409]);
+        const loser = cust.status === 409 ? cust : staff;
+        assert.equal(loser.code, lossCode);
+      }
+      assert.equal(state.expiry.customer?.code, 'QUOTE_EXPIRED');
+      assert.ok(state.expiry.customer?.order_id);
+
+      const { usedCode: firstManagerCode } = await signInSystemAdmin(browser, 'manager');
+      const winnerId = (pair: { customer?: ScenarioEOutcome; staff?: ScenarioEOutcome }): string => {
+        const won = pair.customer?.status === 201 ? pair.customer : pair.staff!;
+        assert.ok(won.order_id);
+        return won.order_id;
+      };
+      const expectedIds = [
+        winnerId(state.stock),
+        winnerId(state.capacity),
+        state.expiry.customer!.order_id!,
+      ];
+      interface ManagerOrderState {
+        status: string;
+        reservations: { state: string }[];
+        capacity_allocations: { state: string }[];
+      }
+      for (const oid of expectedIds) {
+        const detail: ManagerOrderState = await operation<ManagerOrderState>(
+          browser, manager + '/orders/{order_id}', storeId, { order_id: oid }
+        );
+        assert.equal(detail.status, 'PENDING_PAYMENT');
+        assert.ok(detail.reservations.some((r: { state: string }) => r.state === 'ACTIVE'));
+        assert.ok(detail.capacity_allocations.some((c: { state: string }) => c.state === 'HELD'));
+      }
+
+      await signInSystemAdmin(browser, 'super');
+      const windowStart = state.closure.window!.window_start!;
+      const closureEnd = new Date(Date.parse(windowStart) + 8 * 86400000).toISOString();
+      assert.equal((await fetch(fixture + '/__scenario_e__/barrier/closure?parties=2', { method: 'POST' })).status, 200);
+      await operation(browser, '/v1/admin/stores/{store_id}/closures', storeId, {}, 'POST', 201, {
+        starts_at: windowStart,
+        ends_at: closureEnd,
+        expected_revision: 0,
+        reason: 'Scenario E operational safety closure',
+      });
+      assert.equal((await fetch(fixture + '/__scenario_e__/sweep', { method: 'POST' })).status, 200);
+
+      let afterClosure: ScenarioEState | undefined;
+      for (let attempt = 0; attempt < 160; attempt++) {
+        const current = await fetch(fixture + '/__scenario_e__/state').then((r) => r.json()) as ScenarioEState;
+        if (current.closure.customer?.status != null && current.closure.staff?.status === 409) {
+          afterClosure = current;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      assert.ok(afterClosure, 'Staff post-closure denial not recorded in time');
+
+      await signInSystemAdmin(browser, 'manager', firstManagerCode);
+      await browser.navigate('/dashboard/orders?store=' + storeId);
+      await browser.until("!!document.querySelector('tbody')", 'Scenario E order board');
+
+      for (const oid of expectedIds) {
+        const detail: ManagerOrderState = await operation<ManagerOrderState>(
+          browser, manager + '/orders/{order_id}', storeId, { order_id: oid }
+        );
+        assert.equal(detail.status, 'CANCELLED');
+        assert.ok(detail.reservations.some((r: { state: string }) => r.state === 'RELEASED'));
+        assert.ok(detail.capacity_allocations.some((c: { state: string }) => c.state === 'RELEASED'));
+      }
+      if (afterClosure.closure.customer?.status === 201 && afterClosure.closure.customer.order_id) {
+        const swept: ManagerOrderState = await operation<ManagerOrderState>(
+          browser, manager + '/orders/{order_id}', storeId, { order_id: afterClosure.closure.customer.order_id }
+        );
+        assert.equal(swept.status, 'CANCELLED');
+        assert.ok(swept.capacity_allocations.some((c: { state: string }) => c.state === 'RELEASED'));
+      }
+
+      interface WindowPageData {
+        items: { max_orders: number; held_orders: number; committed_orders: number; consumed_orders: number }[];
+      }
+      const windows: WindowPageData = await operation<WindowPageData>(
+        browser, manager + '/capacity-windows', storeId, {}
+      );
+      assert.ok(windows.items.length >= 1);
+      for (const win of windows.items) {
+        assert.ok(win.held_orders + win.committed_orders + win.consumed_orders <= win.max_orders);
+      }
+
+      const reconciled = await operation<{ issue_count: number }>(
+        browser, manager + '/inventory/reconciliation', storeId, {}, 'POST'
+      );
+      assert.equal(reconciled.issue_count, 0);
+      assert.equal((await fetch(fixture + '/__scenario_e__/observed/admin', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });
+
+interface ScenarioFOrderState {
+  id: string | null;
+  ref: string | null;
+  attempt_id?: string | null;
+  payable?: number | null;
+  state: string | null;
+  replayed_idempotent?: boolean;
+  admin_confirmed?: boolean;
+  delivered?: boolean;
+  admin_final?: boolean;
+  admin_exception?: boolean;
+  refunded?: boolean;
+  admin_settled?: boolean;
+}
+
+interface ScenarioFState {
+  store: string;
+  f1: ScenarioFOrderState;
+  f2: ScenarioFOrderState;
+  staff_verified_no_f2_pick: boolean;
+}
+
+test('Scenario F: Admin verifies late capture recovery generations and unrecoverable exception/refund flow',
+  {skip: !enabled || scenario !== 'F', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      await signInSystemAdmin(browser, 'manager');
+      const pollF = async (predicate: (s: ScenarioFState) => boolean, label: string): Promise<ScenarioFState> => {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const current = await fetch(fixture + '/__scenario_f__/state').then((r) => r.json()) as ScenarioFState;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario F: ' + label);
+      };
+
+      // Stage 1: Verify Gen 1 EXPIRED and Gen 2 FIRM + COMMITTED before Staff picks F1.
+      const confirmedState = await pollF((s) => s.f1.state === 'CONFIRMED' && Boolean(s.f1.replayed_idempotent), 'F1 CONFIRMED');
+      const storeId = confirmedState.store;
+      const f1Id = confirmedState.f1.id!;
+      await browser.navigate('/dashboard/orders?store=' + storeId);
+      await browser.until("document.querySelector('tbody')?.textContent.includes('Confirmed')", 'F1 Confirmed on Order board');
+
+      interface ScenarioFOrderDetail {
+        status: string;
+        reservations: { generation: number; state: string }[];
+        capacity_allocations: { state: string }[];
+      }
+      const f1Detail: ScenarioFOrderDetail = await operation<ScenarioFOrderDetail>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: f1Id }
+      );
+      assert.equal(f1Detail.status, 'CONFIRMED');
+      const gens = f1Detail.reservations
+        .map((r: { generation: number; state: string }) => `${r.generation}:${r.state}`)
+        .sort();
+      assert.deepEqual(gens, ['1:EXPIRED', '2:FIRM']);
+      const allocStates = f1Detail.capacity_allocations.map((c: { state: string }) => c.state).sort();
+      assert.deepEqual(allocStates, ['COMMITTED', 'RELEASED']);
+      const f1Pay = await operation<{ status: string; current_payable_paise: number; captures: { outcome: string }[] }>(
+        browser, manager + '/orders/{order_id}/payment', storeId, { order_id: f1Id }
+      );
+      assert.equal(f1Pay.status, 'PAID');
+      assert.equal(f1Pay.captures.length, 1);
+      assert.equal(f1Pay.captures[0].outcome, 'CONFIRMED');
+      assert.equal((await fetch(fixture + '/__scenario_f__/admin-observed/f1_confirmed', { method: 'POST' })).status, 200);
+
+      // Stage 2: Wait for F1 delivery + F2 unrecoverable cancellation + Staff zero-pick check.
+      const stage2 = await pollF(
+        (s) => Boolean(s.f1.delivered) && s.f2.state === 'CANCELLED' && s.staff_verified_no_f2_pick,
+        'F1 delivered and F2 cancelled',
+      );
+      const f1Final: ScenarioFOrderDetail = await operation<ScenarioFOrderDetail>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: f1Id }
+      );
+      assert.equal(f1Final.status, 'DELIVERED');
+      assert.deepEqual(
+        f1Final.reservations.map((r: { generation: number; state: string }) => `${r.generation}:${r.state}`).sort(),
+        ['1:EXPIRED', '2:CLOSED'],
+      );
+      assert.deepEqual(
+        f1Final.capacity_allocations.map((c: { state: string }) => c.state).sort(),
+        ['CONSUMED', 'RELEASED'],
+      );
+      const issued = await operation<{ total_paise: number }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: f1Id }, 'POST', 201
+      );
+      assert.equal(issued.total_paise, f1Pay.current_payable_paise);
+      assert.equal((await fetch(fixture + '/__scenario_f__/admin-observed/f1_final', { method: 'POST' })).status, 200);
+
+      // Verify F2 exception, capture, requested refund, settle refund and reconcile.
+      const f2Id = stage2.f2.id!;
+      const f2Detail: ScenarioFOrderDetail = await operation<ScenarioFOrderDetail>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: f2Id }
+      );
+      assert.equal(f2Detail.status, 'CANCELLED');
+      const exceptions = await operation<{ items: { order_id: string; code: string }[] }>(
+        browser, manager + '/order-exceptions', storeId, {}
+      );
+      assert.ok(exceptions.items.some((e: { order_id: string; code: string }) => e.order_id === f2Id && e.code === 'PAYMENT_CAPTURE_REVIEW'));
+
+      interface ScenarioFPayment {
+        status: string;
+        current_payable_paise: number;
+        captures: { outcome: string; refunds: { amount_paise: number; state: string }[] }[];
+      }
+      const f2Before: ScenarioFPayment = await operation<ScenarioFPayment>(
+        browser, manager + '/orders/{order_id}/payment', storeId, { order_id: f2Id }
+      );
+      assert.equal(f2Before.captures.length, 1);
+      assert.equal(f2Before.captures[0].outcome, 'STOCK_UNAVAILABLE');
+      assert.equal(f2Before.captures[0].refunds.length, 1);
+      assert.equal(f2Before.captures[0].refunds[0].state, 'REQUESTED');
+      const refundsBefore = await operation<{ items: { state: string }[] }>(
+        browser, manager + '/payment-reconciliation/refunds', storeId, { order_id: f2Id }
+      );
+      assert.equal(refundsBefore.items.length, 1);
+      assert.equal(refundsBefore.items[0].state, 'REQUESTED');
+      assert.equal((await fetch(fixture + '/__scenario_f__/admin-observed/f2_exception', { method: 'POST' })).status, 200);
+
+      const processed = await fetch(fixture + '/__scenario_f__/process-refunds', { method: 'POST' });
+      assert.deepEqual(await processed.json(), { applied: 1 });
+
+      const f2After: ScenarioFPayment = await operation<ScenarioFPayment>(
+        browser, manager + '/orders/{order_id}/payment', storeId, { order_id: f2Id }
+      );
+      assert.equal(f2After.status, 'REFUNDED');
+      assert.equal(f2After.captures[0].refunds[0].state, 'SETTLED');
+      const refundsAfter = await operation<{ items: { state: string }[] }>(
+        browser, manager + '/payment-reconciliation/refunds', storeId, { order_id: f2Id }
+      );
+      assert.equal(refundsAfter.items[0].state, 'SETTLED');
+      const reconciled = await operation<{ issue_count: number }>(
+        browser, manager + '/inventory/reconciliation', storeId, {}, 'POST'
+      );
+      assert.equal(reconciled.issue_count, 0);
+      assert.equal((await fetch(fixture + '/__scenario_f__/admin-observed/f2_settled', { method: 'POST' })).status, 200);
     } finally {
       browser.close();
     }

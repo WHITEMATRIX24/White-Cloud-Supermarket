@@ -40,6 +40,7 @@ class Page[T](BaseModel):
 class OrderSummary(OrderRef):
     store_id: UUID
     service_area_id: UUID
+    channel: carts.CartChannel
     created_at: datetime
     window_start: datetime
     window_end: datetime

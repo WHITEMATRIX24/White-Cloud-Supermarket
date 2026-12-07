@@ -4640,6 +4640,45 @@
         "title": "DispositionView",
         "type": "object"
       },
+      "DoorPaymentSummary": {
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "collected_at": {
+            "format": "date-time",
+            "title": "Collected At",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "CASH",
+              "UPI"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "provider_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Reference"
+          }
+        },
+        "required": [
+          "method",
+          "amount_paise",
+          "collected_at"
+        ],
+        "title": "DoorPaymentSummary",
+        "type": "object"
+      },
       "DraftDetails": {
         "properties": {
           "conflicts": {
@@ -7433,6 +7472,14 @@
             "title": "Capacity Allocations",
             "type": "array"
           },
+          "channel": {
+            "enum": [
+              "APP",
+              "PHONE"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7551,6 +7598,7 @@
           "reservation_deadline",
           "store_id",
           "service_area_id",
+          "channel",
           "created_at",
           "window_start",
           "window_end",
@@ -8268,6 +8316,14 @@
           "address": {
             "$ref": "#/components/schemas/AddressView"
           },
+          "channel": {
+            "enum": [
+              "APP",
+              "PHONE"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8374,6 +8430,7 @@
           "reservation_deadline",
           "store_id",
           "service_area_id",
+          "channel",
           "created_at",
           "window_start",
           "window_end",
@@ -8497,6 +8554,14 @@
       },
       "OrderSummary": {
         "properties": {
+          "channel": {
+            "enum": [
+              "APP",
+              "PHONE"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8560,6 +8625,7 @@
           "reservation_deadline",
           "store_id",
           "service_area_id",
+          "channel",
           "created_at",
           "window_start",
           "window_end",
@@ -9261,6 +9327,16 @@
           "current_payable_paise": {
             "title": "Current Payable Paise",
             "type": "integer"
+          },
+          "door_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoorPaymentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "offline_refunded_paise": {
             "default": 0,

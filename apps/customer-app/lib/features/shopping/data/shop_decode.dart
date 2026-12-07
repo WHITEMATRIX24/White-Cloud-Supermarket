@@ -153,6 +153,7 @@ OrderRef decodeOrderRef(Json data) => (
 
 OrderSummary decodeOrderSummary(Json data) => (
   order: decodeOrderRef(data),
+  channel: (data['channel'] as String?) ?? 'APP',
   createdAt: date(data, 'created_at'),
   payable: integer(data, 'payable_paise'),
   window: (start: date(data, 'window_start'), end: date(data, 'window_end')),
@@ -166,6 +167,7 @@ OrderDetail decodeOrder(Json data) {
         ? summary
         : (
             order: summary.order,
+            channel: summary.channel,
             createdAt: summary.createdAt,
             payable: summary.payable,
             window: _window(jsonObject(window)),
@@ -183,28 +185,41 @@ OrderDetail decodeOrder(Json data) {
   );
 }
 
-Payment decodePayment(Json data) => (
-  status: string(data, 'status'),
-  payable: integer(data, 'current_payable_paise'),
-  offlineRefunded: (data['offline_refunded_paise'] as int?) ?? 0,
-  attempts: rows(
-    data['attempts'],
-    (row) => (
-      id: string(row, 'id'),
-      state: string(row, 'state'),
-      expiresAt: date(row, 'expires_at'),
-    ),
-  ),
-  refunds: List.unmodifiable(
-    jsonList(data['captures']).expand(
-      (capture) => rows(
-        jsonObject(capture)['refunds'],
-        (row) =>
-            (amount: integer(row, 'amount_paise'), state: string(row, 'state')),
+Payment decodePayment(Json data) {
+  final door = data['door_payment'] as Json?;
+  return (
+    status: string(data, 'status'),
+    payable: integer(data, 'current_payable_paise'),
+    offlineRefunded: (data['offline_refunded_paise'] as int?) ?? 0,
+    attempts: rows(
+      data['attempts'],
+      (row) => (
+        id: string(row, 'id'),
+        state: string(row, 'state'),
+        expiresAt: date(row, 'expires_at'),
       ),
     ),
-  ),
-);
+    refunds: List.unmodifiable(
+      jsonList(data['captures']).expand(
+        (capture) => rows(
+          jsonObject(capture)['refunds'],
+          (row) => (
+            amount: integer(row, 'amount_paise'),
+            state: string(row, 'state'),
+          ),
+        ),
+      ),
+    ),
+    doorPayment: door == null
+        ? null
+        : (
+            method: string(door, 'method'),
+            amount: integer(door, 'amount_paise'),
+            reference: door['provider_reference'] as String?,
+            at: date(door, 'collected_at'),
+          ),
+  );
+}
 
 SupportCase decodeSupport(Json data) => (
   id: string(data, 'id'),

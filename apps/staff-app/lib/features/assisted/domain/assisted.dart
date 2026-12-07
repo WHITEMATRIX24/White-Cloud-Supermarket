@@ -69,7 +69,8 @@ abstract interface class CallRepository {
   Future<Result<CallOrder>> place(
     String session,
     CallQuote quote,
-    CallPayment mode,
-  );
+    CallPayment mode, {
+    String? key,
+  });
   void close();
 }

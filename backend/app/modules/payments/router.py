@@ -84,6 +84,14 @@ class AttemptState(BaseModel):
     expires_at: datetime
 
 
+class DoorPaymentSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    method: Literal["CASH", "UPI"]
+    amount_paise: int
+    provider_reference: str | None = None
+    collected_at: datetime
+
+
 class PaymentView(BaseModel):
     order_id: UUID
     payable_paise: int
@@ -104,6 +112,7 @@ class PaymentView(BaseModel):
     captures: list[CaptureView]
     attempts: list[AttemptState]
     offline_refunded_paise: int = 0
+    door_payment: DoorPaymentSummary | None = None
 
 
 @router.post("/orders/{order_id}/payment-attempts", status_code=201)
@@ -194,6 +203,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
     refunds = [refund for capture in accounted for refund in capture.refunds]
     settled = sum(refund.amount_paise for refund in refunds if refund.state == "SETTLED")
     offline_settled = 0
+    door_payment: DoorPayment | None = None
     if any(refund.state == "REVIEW" for refund in refunds):
         state = "REFUND_FAILED"
     elif any(refund.state in {"REQUESTED", "PROCESSING"} for refund in refunds):
@@ -220,7 +230,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
         ):
             state = "FAILED"
         if collection and collection.state == "PAID":
-            payment = await db.get(DoorPayment, order.id)
+            door_payment = await db.get(DoorPayment, order.id)
             offline = list(
                 await db.scalars(select(OfflineRefund).where(OfflineRefund.order_id == order.id))
             )
@@ -232,7 +242,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
             elif offline_settled > 0:
                 state = (
                     "REFUNDED"
-                    if payment and offline_settled == payment.amount_paise
+                    if door_payment and offline_settled == door_payment.amount_paise
                     else "PARTIALLY_REFUNDED"
                 )
     return PaymentView(
@@ -243,6 +253,7 @@ async def _payment_view(db: Db, order: Order) -> PaymentView:
         captures=related,
         attempts=attempts,
         offline_refunded_paise=offline_settled,
+        door_payment=DoorPaymentSummary.model_validate(door_payment) if door_payment else None,
     )
 
 

@@ -4,6 +4,7 @@ import asyncio
 import os
 from base64 import b64encode
 from contextlib import closing
+from datetime import datetime, timedelta
 from io import BytesIO
 from uuid import UUID, uuid4
 
@@ -25,11 +26,15 @@ from test_staff_auth import PASSWORD
 
 from app.core.config import settings
 from app.main import app
+from app.modules.assisted_orders import router as assisted_router
+from app.modules.assisted_orders import service as assisted_service
+from app.modules.assisted_orders.maintenance import deliver_payment_links
 from app.modules.customer_support.models import SupportCase
-from app.modules.delivery import proof
+from app.modules.delivery import proof, upi
 from app.modules.delivery.models import DispatchLine
 from app.modules.delivery.proof_models import DeliveryProof, DoorPayment
-from app.modules.delivery.returns_models import ReturnReceipt
+from app.modules.delivery.returns_models import CashSettlement, CashSettlementItem, ReturnReceipt
+from app.modules.delivery_capacity import service as capacity_service
 from app.modules.identity.authorization import RoleCode
 from app.modules.identity.customer_otp import get_otp_sender
 from app.modules.identity.provision_staff import provision_staff
@@ -39,9 +44,18 @@ from app.modules.ingestion.evidence_models import EvidenceObject
 from app.modules.inventory.models import Bin, Lot
 from app.modules.invoicing.models import Invoice
 from app.modules.notifications.models import OutboxEvent
+from app.modules.orders import carts as carts_module
+from app.modules.orders import checkout as checkout_module
+from app.modules.orders import lifecycle as lifecycle_module
+from app.modules.orders import quotes as quotes_module
+from app.modules.orders import router as orders_router
 from app.modules.orders.models import Order
-from app.modules.payments.models import PaymentAttempt
-from app.modules.payments.providers import LocalHostedProvider
+from app.modules.payments import admin_router as payments_admin_router
+from app.modules.payments import reconciliation as payments_reconciliation
+from app.modules.payments import refunds as payments_refunds
+from app.modules.payments import service as payments_service
+from app.modules.payments.models import PaymentAttempt, PaymentCapture, RefundRequest
+from app.modules.payments.providers import DynamicUpiCapture, DynamicUpiQr, LocalHostedProvider
 from app.modules.payments.refunds import process_refunds
 from app.modules.taxation.models import DeliveryTaxProfile
 
@@ -61,12 +75,48 @@ class SystemSetup(BaseModel):
     enrollment_code: str
 
 
+class AcceptanceUpi:
+    def __init__(self) -> None:
+        self.amounts: dict[str, int] = {}
+        self.captured: set[str] = set()
+
+    async def create_fixed_qr(
+        self, collection_reference: UUID, amount_paise: int, expires_at: datetime
+    ) -> DynamicUpiQr:
+        qr_id = str(collection_reference)
+        self.amounts[qr_id] = amount_paise
+        return DynamicUpiQr(qr_id, "https://example.invalid/acceptance-qr", expires_at)
+
+    async def lookup_qr_capture(self, qr_id: str) -> DynamicUpiCapture | None:
+        if qr_id not in self.captured:
+            return None
+        return DynamicUpiCapture(
+            qr_id=qr_id,
+            payment_id=f"local-{qr_id}",
+            amount_paise=self.amounts[qr_id],
+            currency="INR",
+        )
+
+
+class AcceptanceLinkSender:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, UUID]] = []
+
+    async def submit(self, phone: str, hosted_url: str, message_id: UUID) -> None:
+        self.sent.append((phone, hosted_url, message_id))
+
+
 async def test_serve_operational_fixture(
     shop: Shop, payment_secret: str, monkeypatch: pytest.MonkeyPatch
 ):
     assert os.getenv("WHITE_CLOUD_STAFF_E2E") == "true"
     assert settings.app_env == "test"
     system = os.getenv("WHITE_CLOUD_SYSTEM_E2E") == "true"
+    assisted = os.getenv("WHITE_CLOUD_ASSISTED_E2E") == "true"
+    system_scenario = os.getenv("WHITE_CLOUD_SYSTEM_SCENARIO", "").strip().upper()
+    assert not assisted or system
+    assert not system_scenario or system
+    coordinated_pair = assisted or system_scenario in {"E", "F"}
     store = shop.scenario.store
     monkeypatch.setattr(settings, "assisted_checkout_enabled", True)
     monkeypatch.setattr(settings, "assisted_pay_at_door_store_ids", [store])
@@ -103,6 +153,8 @@ async def test_serve_operational_fixture(
     browser_super = None
     system_order = None
     observed = False
+    staff_done = False
+    customer_done = False
     staff_evidence = None
     system_draft = None
     system_lot = None
@@ -110,6 +162,18 @@ async def test_serve_operational_fixture(
     published = False
     system_setup = None
     system_case = None
+    assisted_orders: dict[str, UUID] = {}
+    assisted_observations: set[tuple[str, str]] = set()
+    assisted_links: list[dict[str, object]] = []
+    local_upi = AcceptanceUpi()
+    link_sender = AcceptanceLinkSender()
+    if assisted:
+        monkeypatch.setitem(
+            app.dependency_overrides,
+            upi.get_dynamic_upi_provider,
+            lambda: local_upi,
+        )
+        monkeypatch.setattr(settings, "assisted_sms_local_enabled", True)
     if system:
         monkeypatch.setattr(settings, "customer_otp_secret", SecretStr(uuid4().hex + uuid4().hex))
         monkeypatch.setattr(settings, "payment_manager_refund_limit_paise", 400)
@@ -198,7 +262,9 @@ async def test_serve_operational_fixture(
 
     @fixture.post("/__staff_test__/completed")
     async def completed():
-        if not system:
+        nonlocal staff_done
+        staff_done = True
+        if not system or (coordinated_pair and customer_done):
             done.set()
         return {"ok": True}
 
@@ -276,6 +342,106 @@ async def test_serve_operational_fixture(
                 "tax_profile": setup_tax_profile,
             }
 
+        if assisted:
+
+            @fixture.post("/__assisted_test__/{mode}/placed/{reference}")
+            async def register_assisted(mode: str, reference: str):
+                if mode not in {"hosted", "cash", "upi"} or mode in assisted_orders:
+                    raise HTTPException(409)
+                async with shop.sessions() as db:
+                    order = await db.scalar(
+                        select(Order).where(Order.public_ref == reference, Order.store_id == store)
+                    )
+                    assert order and order.channel == "PHONE"
+                    assert order.status == ("PENDING_PAYMENT" if mode == "hosted" else "CONFIRMED")
+                    assisted_orders[mode] = order.id
+                if mode == "hosted":
+                    provider = LocalHostedProvider(payment_secret)
+                    assert (
+                        await deliver_payment_links(
+                            ScopedSessions(shop.sessions), provider, link_sender
+                        )
+                        == 1
+                    )
+                    assert (
+                        await deliver_payment_links(
+                            ScopedSessions(shop.sessions), provider, link_sender
+                        )
+                        == 0
+                    )
+                    assert len(link_sender.sent) == 1
+                    phone, hosted_url, message_id = link_sender.sent[0]
+                    assert phone == "+919810000001"
+                    async with shop.sessions() as db:
+                        attempt_id = await db.scalar(
+                            select(PaymentAttempt.id)
+                            .where(PaymentAttempt.order_id == assisted_orders[mode])
+                            .order_by(PaymentAttempt.created_at.desc())
+                        )
+                    assisted_links.append(
+                        {
+                            "phone": phone,
+                            "hosted_url": hosted_url,
+                            "message_id": str(message_id),
+                            "attempt_id": str(attempt_id),
+                        }
+                    )
+                return {"id": assisted_orders[mode]}
+
+            @fixture.get("/__assisted_test__/hosted/link")
+            async def assisted_hosted_link():
+                if not assisted_links:
+                    raise HTTPException(404)
+                return assisted_links[0]
+
+            @fixture.get("/__assisted_test__/orders")
+            async def assisted_progress():
+                async with shop.sessions() as db:
+                    rows = {}
+                    for mode, identifier in assisted_orders.items():
+                        order = await db.get(Order, identifier)
+                        settlement = (
+                            await db.execute(
+                                select(CashSettlement.id, CashSettlement.state)
+                                .join(
+                                    CashSettlementItem,
+                                    CashSettlementItem.settlement_id == CashSettlement.id,
+                                )
+                                .where(CashSettlementItem.order_id == identifier)
+                            )
+                        ).one_or_none()
+                        rows[mode] = {
+                            "id": identifier,
+                            "reference": order.public_ref,
+                            "state": order.status,
+                            "store": order.store_id,
+                            "rider": enrollments["RIDER"].user_id,
+                            "settlement": (
+                                {"id": settlement.id, "state": settlement.state}
+                                if settlement
+                                else None
+                            ),
+                            "observed": all(
+                                (mode, client) in assisted_observations
+                                for client in ("customer", "admin")
+                            ),
+                        }
+                return rows
+
+            @fixture.post("/__assisted_test__/{mode}/observed/{client}")
+            async def observed_assisted(mode: str, client: str):
+                if mode not in assisted_orders or client not in {"customer", "admin"}:
+                    raise HTTPException(409)
+                assisted_observations.add((mode, client))
+                return {"ok": True}
+
+            @fixture.post("/__assisted_test__/upi/{session}/captured")
+            async def capture_upi(session: UUID):
+                if str(session) not in local_upi.amounts:
+                    raise HTTPException(404)
+                local_upi.captured.add(str(session))
+                return {"ok": True}
+
         @fixture.post("/__system__/setup")
         async def setup_ready(payload: SystemSetup):
             nonlocal system_setup
@@ -321,13 +487,19 @@ async def test_serve_operational_fixture(
             return {"code": code}
 
         @fixture.post("/__customer_test__/capture/{order_id}")
-        async def capture(order_id: UUID):
+        async def capture(order_id: UUID, attempt_id: UUID | None = None):
             nonlocal system_order
             async with shop.sessions() as db:
                 order = await db.get(Order, order_id)
-                attempt = await db.scalar(
-                    select(PaymentAttempt).where(PaymentAttempt.order_id == order_id)
-                )
+                query = select(PaymentAttempt).where(PaymentAttempt.order_id == order_id)
+                if attempt_id is not None:
+                    query = query.where(PaymentAttempt.id == attempt_id)
+                else:
+                    query = query.order_by(
+                        PaymentAttempt.created_at.desc(),
+                        PaymentAttempt.id.desc(),
+                    )
+                attempt = await db.scalar(query.limit(1))
                 assert order and attempt
                 notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
             good(await payment_webhook(shop, notice, payment_secret), 202)
@@ -344,8 +516,315 @@ async def test_serve_operational_fixture(
 
         @fixture.post("/__customer_test__/completed")
         async def finish_system():
-            done.set()
+            nonlocal customer_done
+            customer_done = True
+            if not coordinated_pair or staff_done:
+                done.set()
             return {"ok": True}
+
+        if system_scenario in {"E", "F"}:
+            clock_now = [shop.at]
+
+            class FixtureClock(datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    value = clock_now[0]
+                    if tz is None:
+                        return value.replace(tzinfo=None)
+                    return value.astimezone(tz)
+
+            for mod in (
+                carts_module,
+                quotes_module,
+                checkout_module,
+                lifecycle_module,
+                orders_router,
+                capacity_service,
+                assisted_service,
+                assisted_router,
+                payments_service,
+                payments_refunds,
+                payments_reconciliation,
+                payments_admin_router,
+            ):
+                monkeypatch.setattr(mod, "datetime", FixtureClock)
+            monkeypatch.setattr(settings, "assisted_hold_minutes", settings.checkout_hold_minutes)
+
+        if system_scenario == "E":
+            waiters: dict[str, list[asyncio.Future[None]]] = {}
+            filler_orders: list[dict[str, object]] = []
+            e_state: dict[str, object] = {
+                "store": str(store),
+                "stock": {},
+                "capacity": {},
+                "expiry": {},
+                "closure": {},
+                "observed_admin": False,
+            }
+
+            class ScenarioERecord(BaseModel):
+                status: int | None = None
+                order_id: str | None = None
+                reference: str | None = None
+                code: str | None = None
+                window_start: str | None = None
+                window_end: str | None = None
+                sweep_count: int | None = None
+
+            @fixture.post("/__scenario_e__/barrier/{name}")
+            async def e_barrier(name: str, parties: int = 2):
+                group = waiters.setdefault(name, [])
+                if len(group) + 1 >= parties:
+                    for fut in group:
+                        if not fut.done():
+                            fut.set_result(None)
+                    group.clear()
+                    return {"released": True}
+                fut = asyncio.get_running_loop().create_future()
+                group.append(fut)
+                await asyncio.wait_for(fut, timeout=120)
+                return {"released": True}
+
+            @fixture.post("/__scenario_e__/record/{case}/{actor}")
+            async def e_record(case: str, actor: str, body: ScenarioERecord):
+                if case not in {"stock", "capacity", "expiry", "closure"}:
+                    raise HTTPException(404)
+                payload = body.model_dump(exclude_none=True)
+                if body.reference and not body.order_id:
+                    async with shop.sessions() as db:
+                        order_id = await db.scalar(
+                            select(Order.id).where(Order.public_ref == body.reference)
+                        )
+                        if order_id:
+                            payload["order_id"] = str(order_id)
+                bucket = e_state[case]
+                assert isinstance(bucket, dict)
+                bucket[actor] = payload
+                return bucket
+
+            @fixture.post("/__scenario_e__/prepare-capacity")
+            async def e_prepare_capacity():
+                for _ in range(3):
+                    q = await shop.quote(1, customer=0)
+                    placed = good(await shop.place(q, customer=0), 201)
+                    filler_orders.append(placed)
+                async with shop.sessions() as db:
+                    lot = await db.get(Lot, shop.scenario.lot)
+                    assert lot and lot.sellable_on_hand >= 2
+                    return {"sellable": lot.sellable_on_hand, "remaining_orders": 1}
+
+            @fixture.post("/__scenario_e__/prepare-expiry")
+            async def e_prepare_expiry():
+                while filler_orders:
+                    order = filler_orders.pop()
+                    good(
+                        await shop.request(
+                            "POST",
+                            f"/orders/{order['id']}/cancel",
+                            {"expected_revision": order["revision"]},
+                            customer=0,
+                        )
+                    )
+                return {"released": 3}
+
+            @fixture.post("/__scenario_e__/advance-clock/{minutes}")
+            async def e_advance(minutes: int):
+                clock_now[0] = clock_now[0] + timedelta(minutes=minutes)
+                return {"now": clock_now[0].isoformat()}
+
+            @fixture.post("/__scenario_e__/sweep")
+            async def e_sweep():
+                count = await shop.sweep(clock_now[0])
+                closure = e_state["closure"]
+                assert isinstance(closure, dict)
+                closure["sweep_count"] = count
+                return {"swept": count}
+
+            @fixture.post("/__scenario_e__/observed/admin")
+            async def e_observed_admin():
+                e_state["observed_admin"] = True
+                return {"ok": True}
+
+            @fixture.get("/__scenario_e__/state")
+            async def e_read_state():
+                return e_state | {"now": clock_now[0].isoformat()}
+
+        if system_scenario == "F":
+            f_state: dict[str, object] = {
+                "store": str(store),
+                "f1": {
+                    "id": None,
+                    "ref": None,
+                    "state": None,
+                    "captured": False,
+                    "replayed_idempotent": False,
+                    "admin_confirmed": False,
+                    "delivered": False,
+                    "admin_final": False,
+                },
+                "f2": {
+                    "id": None,
+                    "ref": None,
+                    "attempt_id": None,
+                    "payable": None,
+                    "state": None,
+                    "replayed_idempotent": False,
+                    "admin_exception": False,
+                    "refunded": False,
+                    "admin_settled": False,
+                },
+                "staff_verified_no_f2_pick": False,
+            }
+
+            class ScenarioFOrder(BaseModel):
+                order_id: UUID
+                attempt_id: UUID | None = None
+
+            @fixture.post("/__scenario_f__/register/{which}")
+            async def f_register(which: str, body: ScenarioFOrder):
+                if which not in {"f1", "f2"}:
+                    raise HTTPException(404)
+                async with shop.sessions() as db:
+                    order = await db.get(Order, body.order_id)
+                    assert order
+                    entry = f_state[which]
+                    assert isinstance(entry, dict)
+                    entry["id"] = str(order.id)
+                    entry["ref"] = order.public_ref
+                    entry["state"] = order.status
+                    if which == "f2":
+                        entry["attempt_id"] = str(body.attempt_id) if body.attempt_id else None
+                        entry["payable"] = order.payable_paise
+                    return entry
+
+            @fixture.post("/__scenario_f__/expire/{which}")
+            async def f_expire(which: str):
+                if which not in {"f1", "f2"}:
+                    raise HTTPException(404)
+                entry = f_state[which]
+                assert isinstance(entry, dict) and entry["id"]
+                async with shop.sessions() as db:
+                    order = await db.get(Order, UUID(str(entry["id"])))
+                    assert order
+                    target = order.reservation_deadline + timedelta(seconds=30)
+                    assert target < order.late_payment_until
+                    clock_now[0] = target
+                swept = await shop.sweep(clock_now[0])
+                async with shop.sessions() as db:
+                    updated = await db.get(Order, UUID(str(entry["id"])))
+                    if updated:
+                        entry["state"] = updated.status
+                return {"now": clock_now[0].isoformat(), "swept": swept}
+
+            @fixture.post("/__scenario_f__/capture-and-replay/{which}")
+            async def f_capture(which: str, attempt_id: UUID | None = None):
+                if which not in {"f1", "f2"}:
+                    raise HTTPException(404)
+                entry = f_state[which]
+                assert isinstance(entry, dict) and entry["id"]
+                order_id = UUID(str(entry["id"]))
+                async with shop.sessions() as db:
+                    order = await db.get(Order, order_id)
+                    query = select(PaymentAttempt).where(PaymentAttempt.order_id == order_id)
+                    if attempt_id is not None:
+                        query = query.where(PaymentAttempt.id == attempt_id)
+                    else:
+                        query = query.order_by(
+                            PaymentAttempt.created_at.desc(),
+                            PaymentAttempt.id.desc(),
+                        )
+                    attempt = await db.scalar(query.limit(1))
+                    assert order and attempt
+                    notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
+                good(await payment_webhook(shop, notice, payment_secret), 202)
+                good(await payment_webhook(shop, notice, payment_secret), 202)
+                async with shop.sessions() as db:
+                    captures = await db.scalar(
+                        select(func.count())
+                        .select_from(PaymentCapture)
+                        .where(PaymentCapture.order_id == order_id)
+                    )
+                    refunds = await db.scalar(
+                        select(func.count())
+                        .select_from(RefundRequest)
+                        .join(PaymentCapture, PaymentCapture.id == RefundRequest.capture_id)
+                        .where(PaymentCapture.order_id == order_id)
+                    )
+                    updated = await db.get(Order, order_id)
+                    assert captures == 1
+                    assert refunds == (0 if which == "f1" else 1)
+                    assert updated
+                    entry["state"] = updated.status
+                if which == "f1":
+                    entry["captured"] = True
+                entry["replayed_idempotent"] = True
+                return entry
+
+            @fixture.post("/__scenario_f__/exhaust-stock")
+            async def f_exhaust_stock():
+                async with shop.sessions() as db:
+                    lot = await db.get(Lot, shop.scenario.lot)
+                    assert lot and lot.sellable_on_hand > lot.reserved
+                    qty = lot.sellable_on_hand - lot.reserved
+                buyer_order = good(await shop.place(await shop.quote(qty, customer=1), 1), 201)
+                return {"order_id": buyer_order["id"], "qty": qty}
+
+            @fixture.post("/__scenario_f__/staff-verified")
+            async def f_staff_verified():
+                f1 = f_state["f1"]
+                assert isinstance(f1, dict) and f1["id"]
+                async with shop.sessions() as db:
+                    order = await db.get(Order, UUID(str(f1["id"])))
+                    if order:
+                        f1["state"] = order.status
+                        f1["delivered"] = order.status == "DELIVERED"
+                f_state["staff_verified_no_f2_pick"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_f__/admin-observed/{stage}")
+            async def f_admin_observed(stage: str):
+                f1 = f_state["f1"]
+                f2 = f_state["f2"]
+                assert isinstance(f1, dict) and isinstance(f2, dict)
+                if stage == "f1_confirmed":
+                    f1["admin_confirmed"] = True
+                elif stage == "f1_final":
+                    f1["admin_final"] = True
+                elif stage == "f2_exception":
+                    f2["admin_exception"] = True
+                elif stage == "f2_settled":
+                    f2["admin_settled"] = True
+                else:
+                    raise HTTPException(404)
+                return {"ok": True}
+
+            @fixture.post("/__scenario_f__/process-refunds")
+            async def f_process_refunds():
+                applied = await process_refunds(
+                    ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret)
+                )
+                f2 = f_state["f2"]
+                assert isinstance(f2, dict) and f2["id"]
+                async with shop.sessions() as db:
+                    updated = await db.get(Order, UUID(str(f2["id"])))
+                    if updated:
+                        f2["state"] = updated.status
+                f2["refunded"] = True
+                return {"applied": applied}
+
+            @fixture.get("/__scenario_f__/state")
+            async def f_read_state():
+                async with shop.sessions() as db:
+                    for which in ("f1", "f2"):
+                        entry = f_state[which]
+                        assert isinstance(entry, dict)
+                        if entry["id"]:
+                            order = await db.get(Order, UUID(str(entry["id"])))
+                            if order:
+                                entry["state"] = order.status
+                                if which == "f1" and order.status == "DELIVERED":
+                                    entry["delivered"] = True
+                return f_state | {"now": clock_now[0].isoformat()}
 
     fixture.mount("/", app)
     server = uvicorn.Server(

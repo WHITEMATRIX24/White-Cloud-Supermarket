@@ -36,7 +36,14 @@ export const workspaces: Record<string, Workspace> = {
         title: 'Order board',
         path: manager + '/orders',
         searchOrders: true,
-        columns: ['public_ref', 'status', 'payable_paise', 'window_start', 'safety_blocked'],
+        columns: [
+          'public_ref',
+          'channel',
+          'status',
+          'payable_paise',
+          'window_start',
+          'safety_blocked'
+        ],
         detail: [
           { path: manager + '/orders/{order_id}', parameter: 'order_id', key: 'id' },
           { path: manager + '/orders/{order_id}/payment', parameter: 'order_id', key: 'id' }

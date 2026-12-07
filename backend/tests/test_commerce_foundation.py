@@ -807,10 +807,9 @@ async def test_assisted_pay_at_door_is_firm_and_collection_due(shop: Shop, call_
         assert await db.get(AssistedPaymentMessage, order_id) is None
         assert await db.scalar(select(func.count()).select_from(PaymentCapture)) == 0
         due = collection.due_at
-    assert (
-        good(await shop.request("GET", f"/orders/{order['id']}/payment"))["status"]
-        == "COLLECTION_DUE"
-    )
+    assert good(await shop.request("GET", f"/orders/{order['id']}"))["channel"] == "PHONE"
+    pay = good(await shop.request("GET", f"/orders/{order['id']}/payment"))
+    assert (pay["status"], pay["door_payment"]) == ("COLLECTION_DUE", None)
     await shop.sweep(due + timedelta(seconds=1))
     async with shop.sessions() as db:
         codes = list(await db.scalars(select(OrderException.code)))

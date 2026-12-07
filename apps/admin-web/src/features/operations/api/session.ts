@@ -200,7 +200,13 @@ export async function currentSession(): Promise<{ identity: Identity; access: st
       else await new Promise((resolve) => setTimeout(resolve, 150));
       continue;
     }
-    const session = sessionSchema.parse(openSession(id, stored));
+    let session: z.infer<typeof sessionSchema>;
+    try {
+      session = sessionSchema.parse(openSession(id, stored));
+    } catch {
+      await replaceSession(id, stored);
+      return null;
+    }
     if (session.expires <= Date.now()) return null;
     const access = session.tokens.access_token;
     const response = await identityRequest(access);
@@ -228,8 +234,12 @@ export async function currentSession(): Promise<{ identity: Identity; access: st
 async function invalidate(id: string): Promise<void> {
   const stored = await deleteSession(id);
   if (stored && !stored.startsWith(pendingRefresh)) {
-    const session = sessionSchema.parse(openSession(id, stored));
-    await revoke(session.tokens.access_token).catch(() => undefined);
+    try {
+      const session = sessionSchema.parse(openSession(id, stored));
+      await revoke(session.tokens.access_token).catch(() => undefined);
+    } catch {
+      // Unreadable ciphertext from a rotated key was already removed from Redis.
+    }
   }
 }
 

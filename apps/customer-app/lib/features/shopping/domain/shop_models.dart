@@ -108,6 +108,7 @@ typedef OrderRef = ({
 });
 typedef OrderSummary = ({
   OrderRef order,
+  String channel,
   DateTime createdAt,
   DeliveryWindow window,
   int payable,
@@ -125,6 +126,12 @@ typedef OrderDetail = ({
 });
 typedef HostedPayment = ({String id, Uri url, DateTime expiresAt});
 typedef PaymentAttempt = ({String id, String state, DateTime expiresAt});
+typedef DoorPaymentInfo = ({
+  String method,
+  int amount,
+  String? reference,
+  DateTime at,
+});
 typedef Refund = ({int amount, String state});
 typedef Payment = ({
   String status,
@@ -132,6 +139,7 @@ typedef Payment = ({
   int offlineRefunded,
   List<PaymentAttempt> attempts,
   List<Refund> refunds,
+  DoorPaymentInfo? doorPayment,
 });
 typedef SupportCase = ({
   String id,

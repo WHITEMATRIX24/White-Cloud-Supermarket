@@ -424,6 +424,14 @@ async def test_cash_and_otp_are_independent(
         assert await db.scalar(select(func.count()).select_from(DeliveryProof)) == 1
         assert await db.scalar(select(OrderException.code)) == "PAYMENT_COLLECTED_PROOF_FAILED"
     shop.scenario.actor = shop.scenario.checker
+    paid_view = good(
+        await shop.scenario.client.get(
+            f"/v1/manager/stores/{shop.scenario.store}/orders/{active['id']}/payment"
+        )
+    )
+    assert paid_view["door_payment"]["method"] == "CASH"
+    assert paid_view["door_payment"]["amount_paise"] == due
+    assert paid_view["door_payment"]["provider_reference"] is None
     settlement_path = f"/v1/manager/stores/{shop.scenario.store}/cash-settlements"
     payload = {"rider_id": str(rider), "order_ids": [active["id"]], "received_paise": due - 100}
     results = await gather(
@@ -513,6 +521,21 @@ async def test_upi_uses_a_verified_provider_observation(
         result = good(await delivery_post(shop, verify))
         assert result["method"] == "UPI" and result["amount_paise"] == due
         assert good(await delivery_post(shop, verify)) == result
+        shop.scenario.actor = shop.scenario.checker
+        order_view = good(
+            await shop.scenario.client.get(
+                f"/v1/manager/stores/{shop.scenario.store}/orders/{order['id']}"
+            )
+        )
+        assert order_view["channel"] == "PHONE"
+        upi_view = good(
+            await shop.scenario.client.get(
+                f"/v1/manager/stores/{shop.scenario.store}/orders/{order['id']}/payment"
+            )
+        )
+        assert upi_view["door_payment"]["method"] == "UPI"
+        assert upi_view["door_payment"]["amount_paise"] == due
+        assert upi_view["door_payment"]["provider_reference"] == "pay_door_fixture"
     finally:
         app.dependency_overrides.pop(upi.get_dynamic_upi_provider)
 

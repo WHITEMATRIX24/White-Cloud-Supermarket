@@ -326,7 +326,10 @@ class _OrderPageState extends ConsumerState<OrderPage>
                             : switch (status.status) {
                                 'PENDING' => strings.paymentPending,
                                 'FAILED' => strings.paymentFailed,
-                                _ => statusLabel(status.status),
+                                _ =>
+                                  status.doorPayment == null
+                                      ? statusLabel(status.status)
+                                      : '${statusLabel(status.status)} · ${statusLabel(status.doorPayment!.method)}',
                               },
                       ),
                       if (canPay) ...[

@@ -34,6 +34,8 @@ T accepted<T>(Result<T> result) => result.when(
 void main() {
   const endpoint = String.fromEnvironment('STAFF_E2E_ORIGIN');
   const system = bool.fromEnvironment('SYSTEM_E2E');
+  const assisted = bool.fromEnvironment('ASSISTED_E2E');
+  const scenario = String.fromEnvironment('SYSTEM_SCENARIO');
   late Uri origin;
   late Dio control;
   late Json fixture;
@@ -42,6 +44,7 @@ void main() {
   late StaffApi receiverApi;
   late StaffApi managerApi;
   late StaffApi pickerApi;
+  late StaffApi deskApi;
   late HttpAssisted desk;
   late HttpWork picker;
   late HttpWork manager;
@@ -84,7 +87,8 @@ void main() {
     managerApi = await login('manager');
     receiverApi = await login('receiver');
     receiver = HttpReceiving(receiverApi, store);
-    desk = HttpAssisted(await login('call_desk_agent'), store);
+    deskApi = await login('call_desk_agent');
+    desk = HttpAssisted(deskApi, store);
     pickerApi = await login('picker_packer');
     picker = HttpWork(pickerApi, store);
     manager = HttpWork(managerApi, store);
@@ -104,16 +108,27 @@ void main() {
   Future<Json> records() async =>
       jsonObject((await control.get<Object?>('/__staff_test__/records')).data);
 
-  Future<CallOrder> assistedOrder(String reference) async {
+  Future<CallOrder> assistedOrder(
+    String reference, {
+    CallPayment mode = CallPayment.atDoor,
+  }) async {
     final policy = accepted(await desk.policy());
-    expect(policy.methods, contains(CallPayment.atDoor));
+    expect(
+      policy.methods,
+      containsAll([CallPayment.hosted, CallPayment.atDoor]),
+    );
     final session = accepted(await desk.lookup('+919810000001'));
-    expect(accepted(await desk.monitor()).first.session.id, session.id);
+    expect(
+      accepted(await desk.monitor()).any((row) => row.session.id == session.id),
+      isTrue,
+    );
     expect((await desk.addresses(session.id)).isErr, isTrue);
     accepted(await desk.consent(session.id, reference));
     final address = accepted(await desk.addresses(session.id)).single;
     final revision = accepted(await desk.address(session.id, address.id));
-    final product = accepted(await desk.catalogue(null)).products.single;
+    final product = accepted(
+      await desk.catalogue(null),
+    ).products.firstWhere((item) => item.name == 'Cleaner');
     final edited = accepted(
       await desk.change(session.id, revision, product.id, CartEdit.add, 1),
     );
@@ -123,14 +138,21 @@ void main() {
     final quote = accepted(await desk.quote(session.id, edited));
     expect(quote.total, greaterThan(0));
     expect(quote.total, lessThanOrEqualTo(policy.maxAmount));
-    final order = accepted(
-      await desk.place(session.id, quote, CallPayment.atDoor),
-    );
+    expect(quote.lines.single.quantity, 1);
+    final order = accepted(await desk.place(session.id, quote, mode));
     final monitored = accepted(
       await desk.monitor(),
     ).firstWhere((row) => row.reference == order.reference);
-    expect(monitored.status, 'CONFIRMED');
-    expect(monitored.collection, 'COLLECTION_DUE');
+    expect(
+      monitored.status,
+      mode == CallPayment.hosted ? 'PENDING_PAYMENT' : 'CONFIRMED',
+    );
+    expect(
+      monitored.collection,
+      mode == CallPayment.hosted ? null : 'COLLECTION_DUE',
+    );
+    expect(monitored.link, mode == CallPayment.hosted ? 'QUEUED' : null);
+    expect(monitored.total, quote.total);
     expect(monitored.consentedAt, isNotNull);
     expect(monitored.confirmedAt, isNotNull);
     return order;
@@ -339,6 +361,425 @@ void main() {
     expect(received.blocked, 2);
     newReceiptLot = received.id;
     if (system) await control.post<Object?>('/__system__/lot/${received.id}');
+  }
+
+  if (system && scenario == 'E') {
+    test(
+      'concurrent assisted checkout shares stock, capacity and closure limits',
+      () async {
+        Future<CallOrder?> contendDesk(
+          String ref,
+          String caseName,
+          String expectedLossCode,
+        ) async {
+          final session = accepted(await desk.lookup('+919810000001'));
+          accepted(await desk.consent(session.id, ref));
+          final address = accepted(await desk.addresses(session.id)).first;
+          final revision = accepted(await desk.address(session.id, address.id));
+          final product = accepted(
+            await desk.catalogue(null),
+          ).products.firstWhere((item) => item.name == 'Cleaner');
+          final edited = accepted(
+            await desk.change(
+              session.id,
+              revision,
+              product.id,
+              CartEdit.add,
+              1,
+            ),
+          );
+          final quote = accepted(await desk.quote(session.id, edited));
+          await control.post<Object?>(
+            '/__scenario_e__/barrier/$caseName?parties=2',
+          );
+          final key = commandKey();
+          final result = await desk.place(
+            session.id,
+            quote,
+            CallPayment.hosted,
+            key: key,
+          );
+          if (result.isOk) {
+            final won = result.valueOrNull!;
+            final replay = accepted(
+              await desk.place(session.id, quote, CallPayment.hosted, key: key),
+            );
+            expect(replay.reference, won.reference);
+            await control.post<Object?>(
+              '/__scenario_e__/record/$caseName/staff',
+              data: {'status': 201, 'reference': won.reference},
+            );
+            return won;
+          }
+          final failure = result.failureOrNull as ServerFailure;
+          expect(failure.statusCode, 409);
+          expect(failure.code, expectedLossCode);
+          if (caseName == 'stock') {
+            final recovered = accepted(await desk.recover(session.id));
+            expect(recovered.items.single.product.available, 0);
+          } else {
+            expect(
+              (await desk.place(session.id, quote, CallPayment.hosted)).isErr,
+              isTrue,
+            );
+          }
+          await control.post<Object?>(
+            '/__scenario_e__/record/$caseName/staff',
+            data: {'status': failure.statusCode, 'code': failure.code},
+          );
+          return null;
+        }
+
+        // E1: Contend with Customer on the final 1 sellable unit.
+        final e1Won = await contendDesk(
+          'E1-STOCK',
+          'stock',
+          'STOCK_UNAVAILABLE',
+        );
+        await control.post<Object?>(
+          '/__scenario_e__/barrier/e1_done?parties=2',
+        );
+
+        // E2: Wait for capacity narrowing and contend on 1 remaining capacity slot.
+        await control.post<Object?>(
+          '/__scenario_e__/barrier/prep_cap?parties=2',
+        );
+        final e2Won = await contendDesk(
+          'E2-CAPACITY',
+          'capacity',
+          'CAPACITY_UNAVAILABLE',
+        );
+        await control.post<Object?>(
+          '/__scenario_e__/barrier/prep_exp?parties=2',
+        );
+
+        // E4: Wait until Admin completes closure + sweep, then verify desk rejects.
+        for (var retry = 0; retry < 160; retry++) {
+          final st = jsonObject(
+            (await control.get<Object?>('/__scenario_e__/state')).data,
+          );
+          if (jsonObject(st['closure'])['sweep_count'] != null) break;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        final closedSession = accepted(await desk.lookup('+919810000001'));
+        accepted(await desk.consent(closedSession.id, 'E4-CLOSURE'));
+        final closedAddr = accepted(
+          await desk.addresses(closedSession.id),
+        ).first;
+        final closedRev = accepted(
+          await desk.address(closedSession.id, closedAddr.id),
+        );
+        final cleaner = accepted(
+          await desk.catalogue(null),
+        ).products.firstWhere((item) => item.name == 'Cleaner');
+        final editedClosed = accepted(
+          await desk.change(
+            closedSession.id,
+            closedRev,
+            cleaner.id,
+            CartEdit.add,
+            1,
+          ),
+        );
+        final closedQuote = await desk.quote(closedSession.id, editedClosed);
+        final int deniedStatus;
+        final String? deniedCode;
+        if (closedQuote.isErr) {
+          final err = closedQuote.failureOrNull as ServerFailure;
+          deniedStatus = err.statusCode ?? 409;
+          deniedCode = err.code;
+        } else {
+          final placeRes = await desk.place(
+            closedSession.id,
+            closedQuote.valueOrNull!,
+            CallPayment.hosted,
+          );
+          expect(placeRes.isErr, isTrue);
+          final err = placeRes.failureOrNull as ServerFailure;
+          deniedStatus = err.statusCode ?? 409;
+          deniedCode = err.code;
+        }
+        expect(deniedStatus, 409);
+        await control.post<Object?>(
+          '/__scenario_e__/record/closure/staff',
+          data: {'status': deniedStatus, 'code': deniedCode},
+        );
+
+        for (var retry = 0; retry < 160; retry++) {
+          final st = jsonObject(
+            (await control.get<Object?>('/__scenario_e__/state')).data,
+          );
+          if (st['observed_admin'] == true) break;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        final monitored = accepted(await desk.monitor());
+        for (final won in [e1Won, e2Won].whereType<CallOrder>()) {
+          expect(
+            monitored.any((row) => row.reference == won.reference),
+            isTrue,
+          );
+        }
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'F') {
+    test(
+      'picks and delivers recovered late capture while unrecoverable order creates no pick task',
+      () async {
+        Future<Json> waitF(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_f__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario F progress');
+        }
+
+        // Wait until F1 has recovered to CONFIRMED and Admin has verified Gen 2 FIRM.
+        final state = await waitF(
+          (row) => jsonObject(row['f1'])['admin_confirmed'] == true,
+        );
+        final f1Id = jsonObject(state['f1'])['id'] as String;
+        final work = await pack(orderId: f1Id);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work.task))),
+        );
+        final challenge = accepted(await rider.requestProof(work.task));
+        final code =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/${challenge.id}',
+                  )).data,
+                )['code']
+                as String;
+        accepted(await rider.verifyProof(work.task, challenge, code));
+        expect(
+          accepted(await rider.delivery(work.task)).task.state,
+          'DELIVERED',
+        );
+
+        // Wait until F2 is CANCELLED after unrecoverable late capture, then assert zero pick task.
+        final f2State = await waitF(
+          (row) => jsonObject(row['f2'])['state'] == 'CANCELLED',
+        );
+        final f2Id = jsonObject(f2State['f2'])['id'] as String;
+        final pickQueue = accepted(await picker.queue(WorkQueue.picks));
+        expect(pickQueue.any((task) => task.orderId == f2Id), isFalse);
+        await control.post<Object?>('/__scenario_f__/staff-verified');
+
+        await waitF(
+          (row) =>
+              jsonObject(row['f1'])['admin_final'] == true &&
+              jsonObject(row['f2'])['admin_settled'] == true,
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && assisted) {
+    test(
+      'assisted hosted SMS, cash and Dynamic UPI orders complete across clients',
+      () async {
+        expect((await desk.lookup('+919810000099')).isErr, isTrue);
+        expect(
+          (await HttpAssisted(
+            deskApi,
+            fixture['other'] as String,
+          ).policy()).isErr,
+          isTrue,
+        );
+        final hosted = await assistedOrder(
+          'CALL-D-HOSTED',
+          mode: CallPayment.hosted,
+        );
+        await control.post<Object?>(
+          '/__assisted_test__/hosted/placed/${hosted.reference}',
+        );
+        final sentRow = accepted(
+          await desk.monitor(),
+        ).firstWhere((row) => row.reference == hosted.reference);
+        expect(sentRow.link, 'SENT');
+
+        final cash = await assistedOrder('CALL-D-CASH');
+        await control.post<Object?>(
+          '/__assisted_test__/cash/placed/${cash.reference}',
+        );
+        final upi = await assistedOrder('CALL-D-UPI');
+        await control.post<Object?>(
+          '/__assisted_test__/upi/placed/${upi.reference}',
+        );
+
+        Future<Json> waitOrders(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final rows = jsonObject(
+              (await control.get<Object?>('/__assisted_test__/orders')).data,
+            );
+            if (predicate(rows)) return rows;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for assisted order state');
+        }
+
+        final orders = await waitOrders(
+          (rows) =>
+              jsonObject(rows['hosted'])['state'] == 'CONFIRMED' &&
+              jsonObject(rows['cash'])['state'] == 'CONFIRMED' &&
+              jsonObject(rows['upi'])['state'] == 'CONFIRMED',
+        );
+        final hostedId = jsonObject(orders['hosted'])['id'] as String;
+        final cashId = jsonObject(orders['cash'])['id'] as String;
+        final upiId = jsonObject(orders['upi'])['id'] as String;
+
+        Future<String> otpFor(String challengeId) async =>
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/$challengeId',
+                  )).data,
+                )['code']
+                as String;
+
+        // 1. Hosted SMS order: already paid, no door collection due.
+        final hostedWork = await pack(orderId: hostedId);
+        final hostedDelivery = accepted(await rider.delivery(hostedWork.task));
+        expect(hostedDelivery.amountDue, isNull);
+        accepted(await rider.dispatch(hostedDelivery));
+        final hostedChallenge = accepted(
+          await rider.requestProof(hostedWork.task),
+        );
+        accepted(
+          await rider.verifyProof(
+            hostedWork.task,
+            hostedChallenge,
+            await otpFor(hostedChallenge.id),
+          ),
+        );
+        expect(
+          accepted(await rider.delivery(hostedWork.task)).task.state,
+          'DELIVERED',
+        );
+
+        // 2. Pay-at-door cash order: exact cash, wrong-amount/duplicate rejections, OTP proof.
+        final cashWork = await pack(orderId: cashId);
+        final cashReady = accepted(await rider.delivery(cashWork.task));
+        expect(cashReady.contactPhone, '+919810000001');
+        accepted(await rider.dispatch(cashReady));
+        final cashActive = accepted(await rider.delivery(cashWork.task));
+        final cashDue = cashActive.amountDue!;
+        expect((await rider.requestProof(cashWork.task)).isErr, isTrue);
+        expect((await rider.cash(cashActive, cashDue - 1)).isErr, isTrue);
+        accepted(await rider.cash(cashActive, cashDue));
+        expect((await rider.cash(cashActive, cashDue)).isErr, isTrue);
+        final cashChallenge = accepted(await rider.requestProof(cashWork.task));
+        accepted(
+          await rider.verifyProof(
+            cashWork.task,
+            cashChallenge,
+            await otpFor(cashChallenge.id),
+          ),
+        );
+        expect(
+          accepted(await rider.delivery(cashWork.task)).task.state,
+          'DELIVERED',
+        );
+
+        // 3. Pay-at-door Dynamic UPI order: server-verified QR capture, no cash fallback, OTP proof.
+        final upiWork = await pack(orderId: upiId);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(upiWork.task))),
+        );
+        final upiActive = accepted(await rider.delivery(upiWork.task));
+        final upiDue = upiActive.amountDue!;
+        expect((await rider.requestProof(upiWork.task)).isErr, isTrue);
+        final qr = accepted(await rider.startUpi(upiWork.task));
+        expect(qr.amount, upiDue);
+        expect((await rider.verifyUpi(upiWork.task, qr.id)).isErr, isTrue);
+        expect((await rider.cash(upiActive, upiDue)).isErr, isTrue);
+        await control.post<Object?>('/__assisted_test__/upi/${qr.id}/captured');
+        accepted(await rider.verifyUpi(upiWork.task, qr.id));
+        accepted(await rider.verifyUpi(upiWork.task, qr.id));
+        expect((await rider.cash(upiActive, upiDue)).isErr, isTrue);
+        final upiChallenge = accepted(await rider.requestProof(upiWork.task));
+        accepted(
+          await rider.verifyProof(
+            upiWork.task,
+            upiChallenge,
+            await otpFor(upiChallenge.id),
+          ),
+        );
+        expect(
+          accepted(await rider.delivery(upiWork.task)).task.state,
+          'DELIVERED',
+        );
+
+        final monitored = accepted(await desk.monitor());
+        for (final ref in [cash.reference, upi.reference]) {
+          expect(
+            monitored.firstWhere((row) => row.reference == ref).collection,
+            'PAID',
+          );
+        }
+
+        // Digital collections excluded from physical cash settlement.
+        expect(
+          (await StaffCommands(managerApi).send(
+            '/v1/manager/stores/$store/cash-settlements',
+            jsonObject,
+            body: {
+              'rider_id': riderId,
+              'order_ids': [upiId],
+              'received_paise': upiDue,
+            },
+          )).isErr,
+          isTrue,
+        );
+
+        // Record cash settlement with variance, verify self-review denial, await independent Admin resolution.
+        final settled = await command(
+          managerApi,
+          '/v1/manager/stores/$store/cash-settlements',
+          {
+            'rider_id': riderId,
+            'order_ids': [cashId],
+            'received_paise': cashDue - 100,
+          },
+        );
+        expect(settled['state'], 'VARIANCE');
+        expect(
+          (await StaffCommands(managerApi).send(
+            '/v1/manager/stores/$store/cash-settlements/${settled['id']}/variance-review',
+            jsonObject,
+            body: {'reason': 'Self review must be rejected'},
+          )).isErr,
+          isTrue,
+        );
+        final ownHistory = accepted(await rider.settlements());
+        expect(ownHistory, hasLength(1));
+        expect(ownHistory.single.state, 'VARIANCE');
+        expect(ownHistory.single.variance, -100);
+
+        await waitOrders(
+          (rows) =>
+              jsonObject(rows['hosted'])['observed'] == true &&
+              jsonObject(rows['cash'])['observed'] == true &&
+              jsonObject(rows['upi'])['observed'] == true &&
+              jsonObject(jsonObject(rows['cash'])['settlement'])['state'] ==
+                  'VARIANCE_RESOLVED',
+        );
+        expect(
+          accepted(await rider.settlements()).single.state,
+          'VARIANCE_RESOLVED',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
   }
 
   if (system) {

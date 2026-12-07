@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { actionForms, targetFor } from './contract';
 import { formatValue, rows } from './service';
 import { openSession, sealSession } from './session-store';
+import { workspaces } from './workspaces';
 import {
   canUseAdmin,
   isSuperAdmin,
@@ -125,10 +126,18 @@ test('shared session credentials are confidential and bound to the opaque identi
     const tampered = Buffer.from(sealed, 'base64url');
     tampered[28] ^= 1;
     assert.throws(() => openSession('test-session', tampered.toString('base64url')));
+    process.env.ADMIN_SESSION_KEY = 'cd'.repeat(32);
+    assert.throws(() => openSession('test-session', sealed));
   } finally {
     if (before === undefined) delete process.env.ADMIN_SESSION_KEY;
     else process.env.ADMIN_SESSION_KEY = before;
   }
+});
+
+test('order board workspace includes channel column for APP and PHONE filtering', () => {
+  const board = workspaces.orders.views.find((view) => view.title === 'Order board');
+  assert.ok(board?.columns.includes('channel'));
+  assert.equal(formatValue('channel', 'PHONE'), 'Phone');
 });
 
 test('operating schedule inputs project weekday and times as structured controls', () => {
