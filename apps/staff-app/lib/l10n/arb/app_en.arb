@@ -1,11 +1,11 @@
 {
   "@@locale": "en",
-  "appTitle": "Flutter Template",
+  "appTitle": "White Cloud Staff",
   "@appTitle": {
     "description": "The application title"
   },
   "homeTitle": "Home",
-  "homeWelcome": "Welcome to your Flutter Template",
+  "homeWelcome": "Welcome to White Cloud",
   "homeSubtitle": "A production-ready starting point.",
   "homeCounterSubtitle": "A simple synchronous state example.",
   "homeComponentsSubtitle": "Browse the shared widget kit.",
@@ -71,5 +71,6 @@
   "errorServer": "Something went wrong on our end. Please try again later.",
   "errorData": "We received unexpected data. Please try again.",
   "errorCache": "Could not read local data.",
-  "errorUnknown": "An unexpected error occurred."
+  "errorUnknown": "An unexpected error occurred.",
+  "staffRole": "Staff"
 }

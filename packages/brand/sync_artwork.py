@@ -1,4 +1,4 @@
-"""Derive customer app artwork from the unmodified official PNG (requires Pillow)."""
+"""Derive shared and platform artwork from the unmodified official PNG (requires Pillow)."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 BRAND = Path(__file__).resolve().parent
-CUSTOMER = BRAND.parent.parent / 'apps/customer-app'
+REPO = BRAND.parent.parent
 INVOICING = BRAND.parent.parent / 'backend/app/modules/invoicing'
 INDIGO = (58, 57, 135)
 
@@ -47,10 +47,22 @@ def outputs():
     print_mark = print_mark.crop(bounds)
     yield BRAND / 'derived/print.png', print_mark
     yield INVOICING / 'brand_invoice.png', print_mark
+    yield BRAND / 'derived/launcher.png', fitted(symbol, (512, 512), 0.74)
+    yield BRAND / 'derived/android-adaptive.png', fitted(symbol, (432, 432), 0.55, transparent=True)
+    yield BRAND / 'derived/splash.png', fitted(symbol, (336, 336), 0.65)
+    yield BRAND / 'derived/ios-icon.png', fitted(symbol, (1024, 1024), 0.72)
+    favicon = fitted(symbol, (48, 48), 0.86)
+    yield BRAND / 'derived/favicon.ico', favicon
+    admin = REPO / 'apps/admin-web'
     for name, image in [('full', logo), ('horizontal', wordmark), ('symbol', symbol)]:
-        yield CUSTOMER / f'assets/brand/{name}.png', image
+        yield admin / f'public/brand/{name}.png', image
+    yield admin / 'src/app/favicon.ico', favicon
+    for name in ('customer', 'staff'):
+        yield from flutter_artwork(REPO / f'apps/{name}-app', symbol)
 
-    res = CUSTOMER / 'android/app/src/main/res'
+
+def flutter_artwork(app, symbol):
+    res = app / 'android/app/src/main/res'
     for dpi, scale in [('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi', 4)]:
         legacy, layer, splash = (round(size * scale) for size in (48, 108, 112))
         yield res / f'mipmap-{dpi}/ic_launcher.png', fitted(symbol, (legacy, legacy), 0.76)
@@ -66,7 +78,7 @@ def outputs():
             symbol, (modern, modern), 0.50, transparent=True
         )
 
-    ios = CUSTOMER / 'ios/Runner/Assets.xcassets'
+    ios = app / 'ios/Runner/Assets.xcassets'
     for item in json.loads((ios / 'AppIcon.appiconset/Contents.json').read_text())['images']:
         width = float(item['size'].split('x')[0]) * int(item['scale'][0])
         icon = fitted(symbol, (round(width), round(width)), 0.72)
@@ -78,9 +90,9 @@ def outputs():
             symbol, (size, size), 0.65
         )
     for size in (192, 512):
-        yield CUSTOMER / f'web/icons/Icon-{size}.png', fitted(symbol, (size, size), 0.74)
-        yield CUSTOMER / f'web/icons/Icon-maskable-{size}.png', fitted(symbol, (size, size), 0.60)
-    yield CUSTOMER / 'web/favicon.png', fitted(symbol, (48, 48), 0.86)
+        yield app / f'web/icons/Icon-{size}.png', fitted(symbol, (size, size), 0.74)
+        yield app / f'web/icons/Icon-maskable-{size}.png', fitted(symbol, (size, size), 0.60)
+    yield app / 'web/favicon.png', fitted(symbol, (48, 48), 0.86)
 
 
 def main():
@@ -89,7 +101,12 @@ def main():
     args = parser.parse_args()
     for path, image in outputs():
         encoded = BytesIO()
-        image.save(encoded, format='PNG', optimize=True)
+        if path.suffix == '.ico':
+            image.convert('RGBA').save(
+                encoded, format='ICO', sizes=[(16, 16), (32, 32), (48, 48)]
+            )
+        else:
+            image.save(encoded, format='PNG', optimize=True)
         if args.check:
             if not path.is_file() or path.read_bytes() != encoded.getvalue():
                 raise SystemExit(f'{path.relative_to(BRAND.parent.parent)} is out of date')

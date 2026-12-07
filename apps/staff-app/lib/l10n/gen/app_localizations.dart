@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// The application title
   ///
   /// In en, this message translates to:
-  /// **'Flutter Template'**
+  /// **'White Cloud Staff'**
   String get appTitle;
 
   /// No description provided for @homeTitle.
@@ -113,7 +113,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeWelcome.
   ///
   /// In en, this message translates to:
-  /// **'Welcome to your Flutter Template'**
+  /// **'Welcome to White Cloud'**
   String get homeWelcome;
 
   /// No description provided for @homeSubtitle.
@@ -367,6 +367,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An unexpected error occurred.'**
   String get errorUnknown;
+
+  /// No description provided for @staffRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff'**
+  String get staffRole;
 }
 
 class _AppLocalizationsDelegate

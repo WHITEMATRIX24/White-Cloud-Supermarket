@@ -1,11 +1,11 @@
 {
-    "name": "flutter_template",
-    "short_name": "flutter_template",
+    "name": "White Cloud Supermarket Staff",
+    "short_name": "White Cloud Staff",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A production-ready Flutter boilerplate with Clean Architecture, Riverpod, and best practices.",
+    "background_color": "#3A3987",
+    "theme_color": "#3A3987",
+    "description": "White Cloud Supermarket staff workspace.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

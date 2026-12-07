@@ -1,0 +1,14 @@
+name: white_cloud_brand
+description: Shared White Cloud Supermarket artwork and Material design system.
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: ^3.11.0
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  assets:
+    - derived/full.png
+    - derived/horizontal.png
+    - derived/symbol.png

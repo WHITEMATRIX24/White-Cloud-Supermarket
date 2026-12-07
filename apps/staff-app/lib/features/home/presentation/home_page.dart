@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/app/router/app_routes.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/core/widgets/widgets.dart';
@@ -20,7 +21,11 @@ class HomePage extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
           const Gap(AppSpacing.sm),
-          Icon(Icons.flutter_dash, size: 64, color: theme.colorScheme.primary),
+          const Center(
+            child: BrandMark(variant: BrandMarkVariant.horizontal, width: 180),
+          ),
+          const Gap(AppSpacing.sm),
+          Center(child: BrandStatus(l10n.staffRole)),
           const Gap(AppSpacing.md),
           Text(
             l10n.homeWelcome,

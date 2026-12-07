@@ -28,6 +28,8 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  white_cloud_brand:
+    path: ../../packages/brand
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -67,8 +69,6 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
-  assets:
-    - assets/brand/
 
   # Generate localization classes from the ARB files in lib/l10n/arb.
   generate: true

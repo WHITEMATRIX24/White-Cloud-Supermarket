@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/app/app.dart';
 
 void main() {
@@ -16,6 +17,19 @@ void main() {
 
     // Unauthenticated â†’ login screen.
     expect(find.text('Sign in'), findsOneWidget);
+    final mark = find.byType(BrandMark);
+    expect(tester.widget<BrandMark>(mark).variant, BrandMarkVariant.full);
+    final logo = tester.widget<Image>(
+      find.descendant(of: mark, matching: find.byType(Image)),
+    );
+    await tester.runAsync(
+      () => precacheImage(
+        logo.image,
+        tester.element(mark),
+        onError: (error, _) =>
+            fail('Could not decode the official logo: $error'),
+      ),
+    );
 
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
@@ -23,5 +37,6 @@ void main() {
     // Authenticated â†’ tabbed shell with the home dashboard.
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Counter'), findsOneWidget);
+    expect(tester.widget<BrandMark>(mark).variant, BrandMarkVariant.horizontal);
   });
 }

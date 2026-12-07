@@ -1,5 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/core/widgets/widgets.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
@@ -39,7 +40,11 @@ class ProfilePage extends ConsumerWidget {
           AppCard(
             child: Row(
               children: [
-                const AppAvatar(name: 'Demo User', radius: 28),
+                const BrandMark(
+                  variant: BrandMarkVariant.symbol,
+                  width: 52,
+                  decorative: true,
+                ),
                 const Gap.h(AppSpacing.md),
                 Expanded(
                   child: Column(
@@ -76,7 +81,15 @@ class ProfilePage extends ConsumerWidget {
                   leading: const Icon(Icons.info_outline),
                   title: Text(l10n.profileAbout),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.showSnackBar(l10n.comingSoon),
+                  onTap: () => showAboutDialog(
+                    context: context,
+                    applicationName: l10n.appTitle,
+                    applicationIcon: const BrandMark(
+                      variant: BrandMarkVariant.symbol,
+                      width: 46,
+                      decorative: true,
+                    ),
+                  ),
                 ),
               ],
             ),

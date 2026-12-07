@@ -1,33 +1,109 @@
-/* Import individual theme files */
-@import './themes/claude.css';
-@import './themes/discord.css';
-@import './themes/supabase.css';
-@import './themes/vercel.css';
-@import './themes/mono.css';
-@import './themes/notebook.css';
-@import './themes/light-green.css';
-@import './themes/zen.css';
-@import './themes/astro-vista.css';
-@import './themes/whatsapp.css';
-
-body {
-  @apply overscroll-none;
-}
+@import './brand-tokens.css';
 
 :root {
-  --header-height: calc(var(--spacing, 0.25rem) * 12 + 1px);
+  --background: var(--wc-background);
+  --foreground: var(--wc-text-primary);
+  --card: var(--wc-white);
+  --card-foreground: var(--wc-text-primary);
+  --popover: var(--wc-white);
+  --popover-foreground: var(--wc-text-primary);
+  --primary: var(--wc-primary);
+  --primary-foreground: var(--wc-white);
+  --secondary: var(--wc-lavender);
+  --secondary-foreground: var(--wc-deep-indigo);
+  --muted: var(--wc-lavender);
+  --muted-foreground: var(--wc-text-on-tint);
+  --accent: var(--wc-accent);
+  --accent-foreground: var(--wc-deep-indigo);
+  --destructive: var(--wc-error);
+  --destructive-foreground: var(--wc-white);
+  --border: var(--wc-border);
+  --input: var(--wc-border);
+  --ring: var(--wc-primary);
+  --chart-1: var(--wc-primary);
+  --chart-2: var(--wc-accent);
+  --chart-3: var(--wc-success);
+  --chart-4: var(--wc-warning-foreground);
+  --chart-5: var(--wc-info);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--secondary-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --header-height: calc(var(--wc-touch-target) + 1px);
 }
 
-/* Apply theme fonts to body for all themes */
-/* This ensures theme-specific fonts override Next.js font variables */
-/* Font variables are defined on [data-theme] (html element) */
-/* We need to override Next.js font variables on body to use html's values */
-/* Using initial removes the property, allowing parent (html) values to cascade */
-[data-theme] body {
-  /* Remove Next.js font variables to allow theme variables from html to cascade */
-  --font-sans: initial;
-  --font-mono: initial;
-  --font-serif: initial;
-  /* Apply font-family - will now resolve from html's [data-theme] variables */
-  font-family: var(--font-sans);
+.dark {
+  --background: var(--wc-dark-background);
+  --foreground: var(--wc-dark-text);
+  --card: var(--wc-dark-surface);
+  --card-foreground: var(--wc-dark-text);
+  --popover: var(--wc-dark-surface);
+  --popover-foreground: var(--wc-dark-text);
+  --primary: var(--wc-dark-primary);
+  --primary-foreground: var(--wc-deep-indigo);
+  --secondary: var(--wc-dark-tint);
+  --secondary-foreground: var(--wc-dark-text);
+  --muted: var(--wc-dark-tint);
+  --muted-foreground: var(--wc-dark-muted);
+  --accent: var(--wc-accent);
+  --accent-foreground: var(--wc-deep-indigo);
+  --destructive: var(--wc-dark-error);
+  --destructive-foreground: var(--wc-deep-indigo);
+  --border: var(--wc-dark-border);
+  --input: var(--wc-dark-border);
+  --ring: var(--wc-dark-primary);
+  --chart-1: var(--wc-dark-primary);
+  --chart-2: var(--wc-accent);
+  --chart-3: var(--wc-dark-success);
+  --chart-4: var(--wc-dark-warning);
+  --chart-5: var(--wc-dark-info);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: var(--wc-font);
+  --text-brand-supporting: var(--wc-type-supporting);
+  --text-brand-body: var(--wc-type-body);
+  --text-brand-heading: var(--wc-type-heading);
+  --font-weight-brand-normal: var(--wc-weight-normal);
+  --font-weight-brand-strong: var(--wc-weight-strong);
+  --radius-sm: calc(var(--wc-radius-control) - var(--wc-spacing-sm));
+  --radius-md: calc(var(--wc-radius-control) - var(--wc-spacing-xs));
+  --radius-lg: var(--wc-radius-control);
+  --radius-xl: var(--wc-radius-card);
 }

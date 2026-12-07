@@ -1,4 +1,4 @@
-﻿/// Compile-time application configuration.
+/// Compile-time application configuration.
 ///
 /// Values are injected at build time via `--dart-define` (or
 /// `--dart-define-from-file`) so that no secrets are hardcoded in source.
@@ -40,9 +40,9 @@ abstract final class AppConfig {
 
   /// Human-readable app name shown in the UI.
   static String get appName => switch (flavor) {
-    Flavor.prod => 'Flutter Template',
-    Flavor.staging => 'Flutter Template (Staging)',
-    Flavor.dev => 'Flutter Template (Dev)',
+    Flavor.prod => 'White Cloud Staff',
+    Flavor.staging => 'White Cloud Staff (Staging)',
+    Flavor.dev => 'White Cloud Staff (Dev)',
   };
 
   static bool get isProd => flavor == Flavor.prod;

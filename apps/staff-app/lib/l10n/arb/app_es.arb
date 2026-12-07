@@ -1,8 +1,8 @@
 {
   "@@locale": "es",
-  "appTitle": "Plantilla Flutter",
+  "appTitle": "White Cloud Staff",
   "homeTitle": "Inicio",
-  "homeWelcome": "Bienvenido a tu Plantilla Flutter",
+  "homeWelcome": "Te damos la bienvenida a White Cloud",
   "homeSubtitle": "Un punto de partida listo para producción.",
   "homeCounterSubtitle": "Un ejemplo simple de estado síncrono.",
   "homeComponentsSubtitle": "Explora el kit de componentes.",
@@ -44,5 +44,6 @@
   "errorServer": "Algo salió mal de nuestro lado. Inténtalo más tarde.",
   "errorData": "Recibimos datos inesperados. Inténtalo de nuevo.",
   "errorCache": "No se pudieron leer los datos locales.",
-  "errorUnknown": "Ocurrió un error inesperado."
+  "errorUnknown": "Ocurrió un error inesperado.",
+  "staffRole": "Personal"
 }

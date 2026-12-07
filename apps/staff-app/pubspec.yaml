@@ -1,5 +1,5 @@
-﻿name: white_cloud_staff
-description: "A production-ready Flutter boilerplate with Clean Architecture, Riverpod, and best practices."
+name: white_cloud_staff
+description: "White Cloud Supermarket staff workspace."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -28,6 +28,8 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  white_cloud_brand:
+    path: ../../packages/brand
   flutter:
     sdk: flutter
   flutter_localizations:

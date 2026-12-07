@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/core/widgets/widgets.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
@@ -61,12 +62,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.lock_outline,
-                      size: 56,
-                      color: theme.colorScheme.primary,
+                    const Center(
+                      child: ClipRRect(
+                        borderRadius: AppRadius.lgAll,
+                        child: BrandMark(width: 240),
+                      ),
                     ),
                     const Gap(AppSpacing.md),
+                    Center(child: BrandStatus(l10n.staffRole)),
                     Text(
                       l10n.loginTitle,
                       textAlign: TextAlign.center,

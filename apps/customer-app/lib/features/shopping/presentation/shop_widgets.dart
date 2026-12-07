@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart'
+    show BrandStatus, BrandStatusTone;
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/widgets/error_view.dart';
@@ -128,15 +130,9 @@ class StatusPill extends StatelessWidget {
   final bool warning;
 
   @override
-  Widget build(BuildContext context) => Chip(
-    avatar: Icon(
-      warning ? Icons.info_outline_rounded : Icons.circle,
-      size: warning ? 17 : 9,
-      color: warning ? BrandColors.warningForeground : BrandColors.success,
-    ),
-    label: Text(label),
-    backgroundColor: BrandColors.lavender,
-    side: BorderSide.none,
+  Widget build(BuildContext context) => BrandStatus(
+    label,
+    tone: warning ? BrandStatusTone.warning : BrandStatusTone.success,
   );
 }
 

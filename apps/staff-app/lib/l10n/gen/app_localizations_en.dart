@@ -9,13 +9,13 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Flutter Template';
+  String get appTitle => 'White Cloud Staff';
 
   @override
   String get homeTitle => 'Home';
 
   @override
-  String get homeWelcome => 'Welcome to your Flutter Template';
+  String get homeWelcome => 'Welcome to White Cloud';
 
   @override
   String get homeSubtitle => 'A production-ready starting point.';
@@ -156,4 +156,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorUnknown => 'An unexpected error occurred.';
+
+  @override
+  String get staffRole => 'Staff';
 }

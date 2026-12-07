@@ -1,4 +1,5 @@
 'use client';
+import { BrandMark } from '@/components/brand/brand-mark';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   DropdownMenu,
@@ -49,10 +50,25 @@ const railPadding = 'group-data-[collapsible=icon]:px-1';
 export default function AppSidebar() {
   const pathname = usePathname();
   const filteredGroups = useFilteredNavGroups(navGroups);
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const compact = state === 'collapsed' && !isMobile;
 
   return (
     <Sidebar collapsible='icon' variant='inset'>
-      <SidebarHeader className={railPadding} />
+      <SidebarHeader className={railPadding}>
+        <Link
+          href='/dashboard/overview'
+          aria-label='White Cloud Supermarket Admin overview'
+          className='focus-visible:ring-sidebar-ring flex min-h-(--wc-touch-target) items-center rounded-md focus-visible:ring-2 focus-visible:outline-none'
+          onClick={() => setOpenMobile(false)}
+        >
+          <BrandMark
+            decorative
+            variant={compact ? 'symbol' : 'full'}
+            className={compact ? 'w-8' : 'w-52'}
+          />
+        </Link>
+      </SidebarHeader>
       <SidebarContent className='overflow-x-hidden'>
         {filteredGroups.map((group) => (
           <SidebarGroup key={group.label || 'ungrouped'} className={railPadding}>
@@ -260,7 +276,10 @@ function NavUser() {
             alignOffset={isMobile ? 0 : -8}
           >
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Account</DropdownMenuLabel>
+              <DropdownMenuLabel className='flex items-center gap-2'>
+                <BrandMark decorative variant='symbol' className='w-8' />
+                Account
+              </DropdownMenuLabel>
               <DropdownMenuItem onClick={() => router.push('/dashboard/notifications')}>
                 <Icons.notification />
                 Notifications
