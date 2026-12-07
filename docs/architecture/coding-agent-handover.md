@@ -7,7 +7,7 @@ This document records the verified repository, database, contract, infrastructur
 | Item | Verified state | Evidence |
 | --- | --- | --- |
 | Repository root | `white-cloud-monorepo` on branch `develop` | Local Git repository (`main` at `9b18777`; no remote configured, no stashes) |
-| Last verified commit | `ea7f14c` — `Verify continuous support and credit-note resolution` | Follows `9873242` (`Implement Phase 3.4 system integration checkpoint`) and `c354216` (`Complete Phase 3.3 Admin acceptance`) |
+| Last verified commit | `e2eef2c` — `Complete Phase 3.4 Batch 1 scenarios D, E and F` (plus Batch 2 Scenarios G, H and I completed on `develop`) | Follows `ea7f14c`, `9873242` and `c354216` |
 | Alembic migration head | `0023_customer_profile_details` | Verified on disk and via `alembic current` in both `white-cloud-api-1` and `white-cloud-system-api-test-1` |
 | Physical PostgreSQL tables | 131 application tables (excluding `alembic_version`) | Verified in `white-cloud-db-1` and documented in [Master data dictionary](../database/master-data-dictionary.md) |
 | OpenAPI contract | OpenAPI `3.1.0`, `0.1.0`: 232 operations across 211 paths, 324 schemas | Verified in [v1.json](../../contracts/openapi/v1.json) and [API integration guide](../clients/api-integration-guide.md) |
@@ -63,17 +63,17 @@ Do **not** discard the working-tree edits left on `develop`:
 
 ## Phase 3.4 integration coverage and remaining scenarios
 
-- **Verified continuously across clients**: **A, B, C, D, E, F, J** (Batch 1 complete).
-- **Remaining scenarios**: **G, H, I** (Batch 2), **K, L** (Batch 3), **M, N** (Batch 4), followed by Batch 5 Android emulator, Admin debt & cross-domain reconciliations.
+- **Verified continuously across clients**: **A, B, C, D, E, F, G, H, I, J** (Batches 1 and 2 complete).
+- **Remaining scenarios**: **K, L** (Batch 3), **M, N** (Batch 4), followed by Batch 5 Android emulator, Admin debt & cross-domain reconciliations.
 
 | ID | Scenario | Verified baseline | Remaining cross-client acceptance work |
 | --- | --- | --- | --- |
 | D | Assisted checkout | Staff wire covers pay-at-door cash; backend covers hosted SMS and Dynamic UPI; `staff_operational_live_fixture.py` has unstaged `WHITE_CLOUD_ASSISTED_E2E` scaffold | Wire Staff Call-desk/Rider, Customer and Admin checks across hosted SMS, cash and Dynamic UPI orders including cash settlement and variance review |
 | E | Concurrent checkout | 4 PostgreSQL contention tests pass at API level | Observe shared stock/capacity/expiry/closure contention outcomes across Customer, Staff and Admin |
 | F | Late capture | Backend regression covers reacquisition and refund | Verify same-order Customer, Staff and Admin observations under late capture |
-| G | Shortage and partial refund | Backend regression covers shortage, delivery, adjusted invoice and refund | Verify continuous Picker, Manager and Customer flow |
-| H | Recall and safety hold | Backend and Staff wire verify quarantine, allocation block and physical unpick | Verify continuous dispatch denial, Customer financial outcome and Admin exception history |
-| I | Failed delivery and return | Staff wire covers failed delivery, reattempt and blocked return receipt/disposition/closure | Verify full same-order sequence including independent disposition, refund/financial closure and Customer/Admin views |
+| G | Shortage and partial refund | Verified continuously across Customer, Staff and Admin (G1 partial adjustment/delivery/partial refund + G2 full cancellation/capacity release/refund) | Complete in Batch 2 |
+| H | Recall and safety hold | Verified continuously across Customer, Staff and Admin (`RECALL`, dispatch/scan denials, `SAFETY_HOLD` unpick, cancellations & refunds) | Complete in Batch 2 |
+| I | Failed delivery and return | Verified continuously across Customer, Staff and Admin (I1 reattempt/refusal/`KEEP_BLOCKED`/support refund + I2 unpaid `SELLABLE` restock/`VOIDED` collection) | Complete in Batch 2 |
 | K | Offline synchronization | Staff encrypted evidence/draft queue and Customer bounded cache tested | Verify physical/app restart, interrupted upload and signed-out isolation in continuous flow |
 | L | Revocation and authorization | Customer ownership, Receiver scope and Admin MFA tested | Demonstrate live open-session denial across all three apps and every grant class in one scenario |
 | M | Background work | All 6 Beat tasks and worker restart smoke-tested on empty/smoke schema | Exercise full jobs, dead-letter queue and audited replay on a populated dataset |
@@ -81,14 +81,7 @@ Do **not** discard the working-tree edits left on `develop`:
 
 ## Exact next implementation task
 
-Continue Phase 3.4 by completing **Scenario D (Assisted checkout)** using the unfinished `WHITE_CLOUD_ASSISTED_E2E` changes in `backend/tests/staff_operational_live_fixture.py`:
-
-1. Inspect and finish any needed safeguards in `backend/tests/staff_operational_live_fixture.py` (for example, cash settlement / variance review and payment/link verification hooks if required by the three-client trace) without modifying or weakening backend domain invariants.
-2. Add the Scenario D coordinated test path (gated by `ASSISTED_E2E` / `SYSTEM_E2E` so existing A/B/C/J `SYSTEM_E2E` runs remain intact) across:
-   - `apps/staff-app/tool/staff_operational_live_test.dart`: Call-desk Agent places three assisted orders (hosted SMS link, cash at door, and pay-at-door Dynamic UPI), Rider/Picker fulfil and collect cash & Dynamic UPI (`startUpi` + `verifyUpi` after `/__assisted_test__/upi/{session}/captured`), and Manager records cash settlement/variance review.
-   - `apps/customer-app/tool/customer_api_live_test.dart`: Customer observes the three placed `PHONE` orders, completes/observes hosted payment capture and order/payment/invoice views, and signals `/__assisted_test__/{mode}/observed/customer`.
-   - `apps/admin-web/scripts/system-order-check.ts`: Admin browser observes the assisted orders, payment reconciliation/link states, cash settlement and variance review, and signals `/__assisted_test__/{mode}/observed/admin`.
-3. Verify Scenario D end-to-end against the disposable `white-cloud-system` Compose stack (`docker-compose.test.yml` + `docker-compose.system-test.yml` + `docker-compose.admin-test.yml`), re-verify existing A/B/C/J and unit/regression suites, update [Integration tracker](../clients/phase-3-4-integration-tracker.md), [Integration report](../clients/phase-3-4-integration-report.md), and [System integration runbook](../runbooks/system-integration.md), and commit cleanly once verified.
+Continue Phase 3.4 with **Batch 3: Scenarios K (Offline synchronization) and L (Live open-session revocation and cross-client authorization)** across all three clients and the disposable `white-cloud-system` stack.
 
 ## Mandatory operational constraints
 

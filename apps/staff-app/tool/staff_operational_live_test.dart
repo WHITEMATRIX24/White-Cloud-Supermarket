@@ -583,6 +583,383 @@ void main() {
     return;
   }
 
+  if (system && scenario == 'G') {
+    test(
+      'short-pick leaves unallocated unit for admin partial adjustment and second zero-remaining cancellation',
+      () async {
+        Future<Json> waitG(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_g__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario G progress');
+        }
+
+        // G1: Wait until Customer places G1 (qty=2 across earlier + main lots) & fixture locks remaining main units.
+        final state = await waitG(
+          (row) => jsonObject(row['g1'])['state'] == 'CONFIRMED',
+        );
+        final g1Id = jsonObject(state['g1'])['id'] as String;
+        final earlierLot = state['earlier_lot'] as String;
+        final mainLot = state['main_lot'] as String;
+
+        final queued1 = accepted(
+          await picker.queue(WorkQueue.picks),
+        ).singleWhere((task) => task.state == 'QUEUED' && task.orderId == g1Id);
+        accepted(await picker.claim(queued1.id));
+        var assigned1 = accepted(await picker.pick(queued1.id));
+        expect(assigned1.allocations, hasLength(2));
+        final mainAlloc = assigned1.allocations.singleWhere(
+          (alloc) => alloc.lot == mainLot,
+        );
+        final shortAlloc = assigned1.allocations.singleWhere(
+          (alloc) => alloc.lot == earlierLot,
+        );
+        final scanId = accepted(
+          await picker.scan(
+            assigned1,
+            mainAlloc,
+            sku: mainAlloc.sku,
+            lot: mainAlloc.lot,
+            bin: mainAlloc.bin,
+            count: 1,
+          ),
+        );
+        assigned1 = accepted(await picker.pick(queued1.id));
+        final report1 = accepted(
+          await picker.short(assigned1, shortAlloc, 1, 'MISSING'),
+        );
+        expect(report1.state, 'UNRESOLVED');
+        expect(report1.unresolved, 1);
+
+        // Role check: Picker must NOT be permitted to cancel/adjust shortage.
+        expect(
+          (await StaffCommands(pickerApi).send(
+            '/v1/fulfilment/stores/$store/pick-tasks/${queued1.id}/short-picks/${report1.id}/cancel',
+            jsonObject,
+            body: {'expected_revision': assigned1.revision},
+          )).isErr,
+          isTrue,
+        );
+
+        await control.post<Object?>(
+          '/__scenario_g__/staff-short/g1',
+          data: {'task_id': queued1.id, 'report_id': report1.id},
+        );
+
+        // Wait until Admin approves G1 partial shortage cancellation, then pack & deliver the 1 unit.
+        await waitG((row) => jsonObject(row['g1'])['admin_resolved'] == true);
+        final adjustedWork = accepted(await picker.pick(queued1.id));
+        expect(
+          adjustedWork.allocations.every((alloc) => alloc.remaining == 0),
+          isTrue,
+        );
+        final bag = accepted(await picker.createBag(queued1.id));
+        accepted(await picker.bagItem(queued1.id, bag.id, scanId, 1));
+        final sealed = accepted(await picker.seal(queued1.id, bag, bag.label));
+        accepted(await picker.pack(accepted(await picker.pick(queued1.id))));
+
+        final delivery1 = accepted(
+          await manager.queue(WorkQueue.deliveries),
+        ).firstWhere((task) => task.orderId == g1Id);
+        await command(managerApi, '${deliveryPath(delivery1.id)}/assignment', {
+          'rider_id': riderId,
+        });
+        accepted(await rider.accept(delivery1.id));
+        accepted(await rider.bagScan(delivery1.id, sealed.label));
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(delivery1.id))),
+        );
+        final proof1 = accepted(await rider.requestProof(delivery1.id));
+        final otp1 =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/${proof1.id}',
+                  )).data,
+                )['code']
+                as String;
+        accepted(await rider.verifyProof(delivery1.id, proof1, otp1));
+        expect(
+          accepted(await rider.delivery(delivery1.id)).task.state,
+          'DELIVERED',
+        );
+        await control.post<Object?>('/__scenario_g__/delivered/g1');
+
+        // G2: Zero-remaining shortage after G1 settlement & hold release.
+        final g2State = await waitG(
+          (row) => jsonObject(row['g2'])['state'] == 'CONFIRMED',
+        );
+        final g2Id = jsonObject(g2State['g2'])['id'] as String;
+        final queued2 = accepted(
+          await picker.queue(WorkQueue.picks),
+        ).singleWhere((task) => task.state == 'QUEUED' && task.orderId == g2Id);
+        accepted(await picker.claim(queued2.id));
+        final assigned2 = accepted(await picker.pick(queued2.id));
+        final report2 = accepted(
+          await picker.short(
+            assigned2,
+            assigned2.allocations.single,
+            1,
+            'MISSING',
+          ),
+        );
+        expect(report2.state, 'UNRESOLVED');
+        expect(report2.unresolved, 1);
+        await control.post<Object?>(
+          '/__scenario_g__/staff-short/g2',
+          data: {'task_id': queued2.id, 'report_id': report2.id},
+        );
+
+        await waitG((row) => jsonObject(row['g2'])['settled'] == true);
+        final deliveriesAfter = accepted(
+          await manager.queue(WorkQueue.deliveries),
+        );
+        expect(deliveriesAfter.any((task) => task.orderId == g2Id), isFalse);
+        await control.post<Object?>('/__scenario_g__/staff-verified');
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'H') {
+    test(
+      'recall blocks dispatch and further scanning, enforces physical unpick and cancels both orders cleanly',
+      () async {
+        Future<Json> waitH(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_h__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario H progress');
+        }
+
+        final state = await waitH(
+          (row) =>
+              jsonObject(row['h1'])['state'] == 'CONFIRMED' &&
+              jsonObject(row['h2'])['state'] == 'CONFIRMED',
+        );
+        final h1Id = jsonObject(state['h1'])['id'] as String;
+        final h2Id = jsonObject(state['h2'])['id'] as String;
+        final mainLot = state['main_lot'] as String;
+        final mainBin = state['main_bin'] as String;
+
+        // Pack H1 (bagged + Rider accepted & bag-scanned, NOT dispatched); claim H2 (PICKING, 0 scans).
+        final work1 = await pack(orderId: h1Id);
+        final ready1 = accepted(await rider.delivery(work1.task));
+        final queued2 = accepted(
+          await picker.queue(WorkQueue.picks),
+        ).singleWhere((task) => task.state == 'QUEUED' && task.orderId == h2Id);
+        accepted(await picker.claim(queued2.id));
+        final assigned2 = accepted(await picker.pick(queued2.id));
+
+        await control.post<Object?>(
+          '/__scenario_h__/staff-ready',
+          data: {'h1_task': work1.pick, 'h2_task': queued2.id},
+        );
+
+        // Manager submits RECALL damage report on the shared lot -> deferred safety hold.
+        final path = '/v1/staff/stores/$store/inventory';
+        final lotDetail = accepted(
+          await managerApi.request('GET', '$path/lots/$mainLot', jsonObject),
+        );
+        await command(managerApi, '$path/damage-reports', {
+          'lot_id': mainLot,
+          'bin_id': mainBin,
+          'quantity': 1,
+          'reason': 'Manufacturer safety recall notice',
+          'evidence_id': jsonObject(fixture['evidence'])['LOT'],
+          'expected_revision': lotDetail['revision'],
+          'cause': 'RECALL',
+        });
+
+        // Verify dispatch denial on H1 and scan denial on H2.
+        final dispatchTry = await rider.dispatch(ready1);
+        expect(dispatchTry.isErr, isTrue);
+        expect(
+          (dispatchTry.failureOrNull as ServerFailure).code,
+          'DISPATCH_STOCK_INELIGIBLE',
+        );
+        final alloc2 = assigned2.allocations.single;
+        final scanTry = await picker.scan(
+          assigned2,
+          alloc2,
+          sku: alloc2.sku,
+          lot: alloc2.lot,
+          bin: alloc2.bin,
+          count: 1,
+        );
+        expect(scanTry.isErr, isTrue);
+        expect(
+          (scanTry.failureOrNull as ServerFailure).code,
+          'PICK_STOCK_INELIGIBLE',
+        );
+
+        await control.post<Object?>('/__scenario_h__/maintain');
+
+        // Wait for both Customer and Admin to observe safety blocks before unpicking H1.
+        await waitH(
+          (row) =>
+              row['customer_observed_safety'] == true &&
+              row['admin_observed_safety'] == true,
+        );
+        final unpickTasks = accepted(await picker.unpick(work1.pick));
+        expect(unpickTasks, hasLength(1));
+        expect(unpickTasks.single.reason, 'SAFETY_HOLD');
+        accepted(
+          await picker.confirmUnpick(
+            work1.pick,
+            unpickTasks.single,
+            sku: work1.allocation.sku,
+            lot: mainLot,
+            bin: mainBin,
+            damaged: false,
+            bagLabels: [work1.bag.label],
+          ),
+        );
+        final unpickedH1 = accepted(await picker.pick(work1.pick));
+        expect(unpickedH1.task.state, 'PICKING');
+        expect(unpickedH1.bags.single.bag.state, 'VOIDED');
+        await control.post<Object?>('/__scenario_h__/stage/staff_unpicked');
+
+        await waitH((row) => row['admin_settled'] == true);
+        final activeDeliveries = accepted(
+          await manager.queue(WorkQueue.deliveries),
+        );
+        expect(
+          activeDeliveries.singleWhere((task) => task.orderId == h1Id).state,
+          'CLOSED',
+        );
+        expect(activeDeliveries.any((task) => task.orderId == h2Id), isFalse);
+        expect((await rider.dispatch(ready1)).isErr, isTrue);
+        await control.post<Object?>('/__scenario_h__/stage/staff_verified');
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'I') {
+    test(
+      'failed delivery reattempt, blocked return, unpaid return restock and VOIDED door collection',
+      () async {
+        Future<Json> waitI(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_i__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario I progress');
+        }
+
+        // I1: Pack & dispatch Customer online order.
+        final startState = await waitI(
+          (row) => jsonObject(row['i1'])['state'] == 'CONFIRMED',
+        );
+        final i1Id = jsonObject(startState['i1'])['id'] as String;
+        final otherStore = startState['other_store'] as String;
+        final work1 = await pack(orderId: i1Id);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work1.task))),
+        );
+        await control.post<Object?>('/__scenario_i__/stage/i1_dispatched');
+
+        await waitI((row) => row['customer_i1_out'] == true);
+        accepted(await rider.failDelivery(work1.task, 'CUSTOMER_UNAVAILABLE'));
+        expect(
+          accepted(await manager.delivery(work1.task)).reattemptAvailable,
+          isTrue,
+        );
+        await control.post<Object?>(
+          '/__scenario_i__/stage/i1_failed_1',
+          data: {'task_id': work1.task},
+        );
+
+        // Wait for Admin reattempt approval -> 2nd dispatch & DELIVERY_REFUSED.
+        await waitI((row) => row['i1_reattempted'] == true);
+        accepted(await rider.accept(work1.task));
+        expect(accepted(await rider.delivery(work1.task)).attemptNumber, 2);
+        accepted(await rider.bagScan(work1.task, work1.bag.label));
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work1.task))),
+        );
+        accepted(await rider.failDelivery(work1.task, 'DELIVERY_REFUSED'));
+        expect(
+          accepted(await manager.delivery(work1.task)).reattemptAvailable,
+          isFalse,
+        );
+
+        // Return custody handoff + cross-store / role isolation checks.
+        expect(
+          (await HttpReceiving(
+            receiverApi,
+            otherStore,
+          ).returnBag(work1.bag.label)).isErr,
+          isTrue,
+        );
+        final retBag1 = accepted(await receiver.returnBag(work1.bag.label));
+        final receipt1 = accepted(
+          await receiver.receiveReturn(retBag1, fixture['bin'] as String, [1]),
+        );
+        expect(
+          (await StaffCommands(receiverApi).send(
+            '${deliveryPath(work1.task)}/returns/$receipt1/items/${retBag1.lines.single.scan}/disposition',
+            jsonObject,
+            body: {'decision': 'KEEP_BLOCKED', 'reason': 'Unauthorized check'},
+          )).isErr,
+          isTrue,
+        );
+        await control.post<Object?>(
+          '/__scenario_i__/stage/i1_returned',
+          data: {'task_id': work1.task, 'receipt_id': receipt1},
+        );
+
+        await waitI((row) => row['i1_closed'] == true);
+
+        // I2: Unpaid pay-at-door assisted order failed delivery -> intact return -> SELLABLE restock.
+        final doorOrder = await assistedOrder('CALL-I-DOOR');
+        await control.post<Object?>(
+          '/__scenario_i__/register/i2',
+          queryParameters: {'reference': doorOrder.reference},
+        );
+        final i2Ready = await waitI(
+          (row) => jsonObject(row['i2'])['id'] != null,
+        );
+        final i2Id = jsonObject(i2Ready['i2'])['id'] as String;
+        final work2 = await pack(orderId: i2Id);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work2.task))),
+        );
+        expect(accepted(await rider.delivery(work2.task)).payment, isNull);
+        accepted(await rider.failDelivery(work2.task, 'CUSTOMER_UNAVAILABLE'));
+        final retBag2 = accepted(await receiver.returnBag(work2.bag.label));
+        final receipt2 = accepted(
+          await receiver.receiveReturn(retBag2, fixture['bin'] as String, [1]),
+        );
+        await control.post<Object?>(
+          '/__scenario_i__/stage/i2_returned',
+          data: {'task_id': work2.task, 'receipt_id': receipt2},
+        );
+
+        await waitI((row) => row['i2_closed'] == true);
+        final i2Final = accepted(await rider.delivery(work2.task));
+        expect(i2Final.collectionState, 'VOIDED');
+        expect(i2Final.orderStatus, 'CLOSED_FAILED');
+        await control.post<Object?>('/__scenario_i__/stage/staff_verified');
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
   if (system && assisted) {
     test(
       'assisted hosted SMS, cash and Dynamic UPI orders complete across clients',

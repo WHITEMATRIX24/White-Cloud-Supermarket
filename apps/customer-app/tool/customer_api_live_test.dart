@@ -394,6 +394,403 @@ void main() {
         await control.post<Object?>('/__customer_test__/completed');
         return;
       }
+
+      if (system && scenario == 'G') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario G address',
+                recipient: 'Shortage customer',
+                phone: '+919810000001',
+                building: '40',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final cleaner = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        ).items.single;
+        expect(cleaner.available, 13);
+
+        Future<OrderRef> placeAndRegister(String which, int qty) async {
+          requireResult(await repo.createCart(addrId, commandKey()));
+          var cart = requireResult(await repo.cart())!;
+          requireResult(
+            await repo.updateQuantity(cart, cleaner.id, qty, commandKey()),
+          );
+          cart = requireResult(await repo.cart())!;
+          final q = requireResult(await repo.quote(cart, commandKey()));
+          final order = requireResult(await repo.place(q, commandKey()));
+          requireResult(await repo.startPayment(order.id, commandKey()));
+          await control.post<Object?>(
+            '/__scenario_g__/register/$which',
+            queryParameters: {'order_id': order.id},
+          );
+          return order;
+        }
+
+        Future<Json> waitG(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = (await control.get<Json>(
+              '/__scenario_g__/state',
+            )).data!;
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario G progress');
+        }
+
+        // G1: Partial shortage -> adjusted 1 unit delivered + partial refund.
+        final g1 = await placeAndRegister('g1', 2);
+        await waitG((row) => jsonObject(row['g1'])['settled'] == true);
+        final g1Detail = requireResult(await repo.order(g1.id));
+        expect(g1Detail.summary.order.status, 'DELIVERED');
+        expect(g1Detail.lines.single.quantity, 2);
+        expect(g1Detail.lines.single.fulfilled, 1);
+        expect(g1Detail.lines.single.cancelled, 1);
+        final g1Pay = requireResult(await repo.payment(g1.id));
+        expect(g1Pay.status, 'PARTIALLY_REFUNDED');
+        expect(g1Pay.payable, lessThan(g1Detail.summary.payable));
+        expect(g1Pay.refunds, hasLength(1));
+        expect(g1Pay.refunds.single.state, 'SETTLED');
+        expect(
+          g1Pay.refunds.single.amount,
+          g1Detail.summary.payable - g1Pay.payable,
+        );
+        final g1Invoice = requireResult(await repo.invoice(g1.id));
+        expect(g1Invoice.total, g1Pay.payable);
+        final g1Pdf = await fiscalPdf(g1Invoice);
+        expect(String.fromCharCodes(g1Pdf.take(4)), '%PDF');
+
+        // G2: Zero-remaining shortage -> cancelled + capacity released + full refund.
+        final g2 = await placeAndRegister('g2', 1);
+        await waitG(
+          (row) =>
+              jsonObject(row['g2'])['settled'] == true &&
+              jsonObject(row['g2'])['staff_verified_no_delivery'] == true,
+        );
+        final g2Detail = requireResult(await repo.order(g2.id));
+        expect(g2Detail.summary.order.status, 'CANCELLED');
+        final g2Pay = requireResult(await repo.payment(g2.id));
+        expect(g2Pay.status, 'REFUNDED');
+        expect(g2Pay.refunds, hasLength(1));
+        expect(g2Pay.refunds.single.state, 'SETTLED');
+        expect(g2Pay.refunds.single.amount, g2Detail.summary.payable);
+        expect(
+          (await repo.invoice(g2.id)).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+        );
+        final notices = requireResult(await repo.notifications()).items;
+        expect(
+          notices.any(
+            (n) => n.orderId == g2.id && n.event == 'ORDER_CANCELLED',
+          ),
+          isTrue,
+        );
+        expect(
+          notices.any(
+            (n) => n.reference == g2.reference && n.event == 'REFUND_INITIATED',
+          ),
+          isTrue,
+        );
+        expect(
+          notices.any(
+            (n) => n.reference == g2.reference && n.event == 'REFUND_SETTLED',
+          ),
+          isTrue,
+        );
+
+        requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
+      if (system && scenario == 'H') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario H address',
+                recipient: 'Recall customer',
+                phone: '+919810000001',
+                building: '50',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final cleaner = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        ).items.single;
+
+        Future<OrderRef> placeAndRegister(String which) async {
+          requireResult(await repo.createCart(addrId, commandKey()));
+          var cart = requireResult(await repo.cart())!;
+          requireResult(
+            await repo.updateQuantity(cart, cleaner.id, 1, commandKey()),
+          );
+          cart = requireResult(await repo.cart())!;
+          final q = requireResult(await repo.quote(cart, commandKey()));
+          final order = requireResult(await repo.place(q, commandKey()));
+          requireResult(await repo.startPayment(order.id, commandKey()));
+          await control.post<Object?>(
+            '/__scenario_h__/register/$which',
+            queryParameters: {'order_id': order.id},
+          );
+          return order;
+        }
+
+        Future<Json> waitH(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = (await control.get<Json>(
+              '/__scenario_h__/state',
+            )).data!;
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario H progress');
+        }
+
+        final h1 = await placeAndRegister('h1');
+        final h2 = await placeAndRegister('h2');
+
+        await waitH((row) => row['maintained'] == true);
+        expect(requireResult(await repo.order(h1.id)).safetyBlocked, isTrue);
+        expect(requireResult(await repo.order(h2.id)).safetyBlocked, isTrue);
+        await control.post<Object?>(
+          '/__scenario_h__/stage/customer_observed_safety',
+        );
+
+        await waitH((row) => row['staff_unpicked'] == true);
+        final h2Detail = requireResult(await repo.order(h2.id));
+        final cancelledH2 = requireResult(
+          await repo.cancel(h2Detail.summary.order, commandKey()),
+        );
+        expect(cancelledH2.status, 'CANCELLED');
+        await control.post<Object?>(
+          '/__scenario_h__/stage/customer_cancelled_h2',
+        );
+
+        await waitH(
+          (row) =>
+              row['admin_settled'] == true && row['staff_verified'] == true,
+        );
+        final notices = requireResult(await repo.notifications()).items;
+        for (final order in [h1, h2]) {
+          final detail = requireResult(await repo.order(order.id));
+          expect(detail.summary.order.status, 'CANCELLED');
+          final pay = requireResult(await repo.payment(order.id));
+          expect(pay.status, 'REFUNDED');
+          expect(pay.refunds, hasLength(1));
+          expect(pay.refunds.single.state, 'SETTLED');
+          expect(pay.refunds.single.amount, detail.summary.payable);
+          expect(
+            (await repo.invoice(order.id)).failureOrNull,
+            isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+          );
+          expect(
+            notices.any(
+              (n) => n.orderId == order.id && n.event == 'ORDER_CANCELLED',
+            ),
+            isTrue,
+          );
+          expect(
+            notices.any(
+              (n) =>
+                  n.reference == order.reference &&
+                  n.event == 'REFUND_INITIATED',
+            ),
+            isTrue,
+          );
+          expect(
+            notices.any(
+              (n) =>
+                  n.reference == order.reference && n.event == 'REFUND_SETTLED',
+            ),
+            isTrue,
+          );
+        }
+
+        requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
+      if (system && scenario == 'I') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario I address',
+                recipient: 'Return customer',
+                phone: '+919810000001',
+                building: '60',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final cleaner = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        ).items.single;
+
+        Future<Json> waitI(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = (await control.get<Json>(
+              '/__scenario_i__/state',
+            )).data!;
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario I progress');
+        }
+
+        // I1: Paid online order failed delivery -> reattempt -> refusal -> support refund -> CLOSED_FAILED.
+        requireResult(await repo.createCart(addrId, commandKey()));
+        var cart = requireResult(await repo.cart())!;
+        requireResult(
+          await repo.updateQuantity(cart, cleaner.id, 1, commandKey()),
+        );
+        cart = requireResult(await repo.cart())!;
+        final q1 = requireResult(await repo.quote(cart, commandKey()));
+        final i1 = requireResult(await repo.place(q1, commandKey()));
+        requireResult(await repo.startPayment(i1.id, commandKey()));
+        await control.post<Object?>(
+          '/__scenario_i__/register/i1',
+          queryParameters: {'order_id': i1.id},
+        );
+
+        await waitI((row) => row['i1_dispatched'] == true);
+        expect(
+          requireResult(await repo.order(i1.id)).summary.order.status,
+          'OUT_FOR_DELIVERY',
+        );
+        await control.post<Object?>('/__scenario_i__/stage/customer_i1_out');
+
+        await waitI((row) => row['i1_failed_1'] == true);
+        expect(
+          requireResult(await repo.order(i1.id)).summary.order.status,
+          'DELIVERY_FAILED',
+        );
+        await control.post<Object?>(
+          '/__scenario_i__/stage/customer_i1_failed_1',
+        );
+
+        await waitI((row) => row['i1_keep_blocked'] == true);
+        final supportCase = requireResult(
+          await repo.openCase(
+            i1.id,
+            'PAYMENT',
+            'Second delivery was refused, please approve full refund.',
+            commandKey(),
+          ),
+        );
+        expect(supportCase.state, 'OPEN');
+        await control.post<Object?>(
+          '/__scenario_i__/stage/i1_case_opened',
+          data: {'case_id': supportCase.id},
+        );
+
+        final endState = await waitI(
+          (row) => row['i2_closed'] == true && row['staff_verified'] == true,
+        );
+        final i1Detail = requireResult(await repo.order(i1.id));
+        expect(i1Detail.summary.order.status, 'CLOSED_FAILED');
+        final i1Pay = requireResult(await repo.payment(i1.id));
+        expect(i1Pay.status, 'REFUNDED');
+        expect(i1Pay.refunds, hasLength(1));
+        expect(i1Pay.refunds.single.state, 'SETTLED');
+        expect(i1Pay.refunds.single.amount, i1Detail.summary.payable);
+        expect(
+          requireResult(await repo.supportCase(supportCase.id)).state,
+          'RESOLVED',
+        );
+        expect(
+          (await repo.invoice(i1.id)).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+        );
+
+        // I2: Unpaid pay-at-door order closed failed -> VOIDED collection & no invoice.
+        final i2Id = jsonObject(endState['i2'])['id'] as String;
+        expect(
+          requireResult(await repo.order(i2Id)).summary.order.status,
+          'CLOSED_FAILED',
+        );
+        expect(requireResult(await repo.payment(i2Id)).status, 'VOIDED');
+        expect(
+          (await repo.invoice(i2Id)).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+        );
+
+        final notices = requireResult(await repo.notifications()).items;
+        expect(
+          notices.any(
+            (n) => n.reference == i1.reference && n.event == 'REFUND_INITIATED',
+          ),
+          isTrue,
+        );
+        expect(
+          notices.any(
+            (n) => n.reference == i1.reference && n.event == 'REFUND_SETTLED',
+          ),
+          isTrue,
+        );
+
+        requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
       if (system && assisted) {
         Future<Json> waitAssisted(bool Function(Json) predicate) async {
           for (var retry = 0; retry < 160; retry++) {

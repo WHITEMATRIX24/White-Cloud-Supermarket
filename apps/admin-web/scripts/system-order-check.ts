@@ -685,3 +685,435 @@ test('Scenario F: Admin verifies late capture recovery generations and unrecover
       browser.close();
     }
   });
+
+interface ScenarioGOrderState {
+  id: string | null;
+  ref: string | null;
+  payable: number | null;
+  state: string | null;
+  task_id: string | null;
+  report_id: string | null;
+  short_reported: boolean;
+  admin_resolved?: boolean;
+  delivered?: boolean;
+  settled: boolean;
+  staff_verified_no_delivery?: boolean;
+}
+
+interface ScenarioGState {
+  store: string;
+  g1: ScenarioGOrderState;
+  g2: ScenarioGOrderState;
+}
+
+test('Scenario G: Admin resolves partial and zero-remaining shortages, settles refunds and reconciles',
+  {skip: !enabled || scenario !== 'G', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      await signInSystemAdmin(browser, 'manager');
+      const pollG = async (predicate: (s: ScenarioGState) => boolean, label: string): Promise<ScenarioGState> => {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const current = await fetch(fixture + '/__scenario_g__/state').then((r) => r.json()) as ScenarioGState;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario G: ' + label);
+      };
+
+      // G1: Short pick reported -> Manager cancels unfulfilled unit while keeping G1 active.
+      const g1Reported = await pollG((s) => s.g1.short_reported && Boolean(s.g1.report_id), 'G1 short reported');
+      const storeId = g1Reported.store;
+      const g1Id = g1Reported.g1.id!;
+      const g1Task = g1Reported.g1.task_id!;
+      const g1Report = g1Reported.g1.report_id!;
+      await browser.navigate('/dashboard/orders?store=' + storeId);
+      await browser.until("!!document.querySelector('tbody')", 'Scenario G orders board');
+
+      const ex1 = await operation<{ items: { order_id: string; code: string; short_units: number }[] }>(
+        browser, manager + '/order-exceptions', storeId, {}
+      );
+      assert.ok(ex1.items.some((e) => e.order_id === g1Id && e.code === 'PICK_SHORTAGE'));
+      const shortList1 = await operation<{ id: string; state: string; still_unallocated: number }[]>(
+        browser, '/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/short-picks', storeId, { task_id: g1Task }
+      );
+      const s1 = shortList1.find((r) => r.id === g1Report);
+      assert.ok(s1 && s1.state === 'UNRESOLVED' && s1.still_unallocated === 1);
+
+      const g1Before = await operation<{ revision: number; payable_paise: number }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: g1Id }
+      );
+      const cancelledShort1 = await operation<{ status: string }>(
+        browser,
+        '/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/short-picks/{report_id}/cancel',
+        storeId,
+        { task_id: g1Task, report_id: g1Report },
+        'POST',
+        200,
+        { expected_revision: g1Before.revision },
+      );
+      assert.equal(cancelledShort1.status, 'PICKING');
+
+      const g1PayBefore = await operation<{
+        current_payable_paise: number;
+        captures: { refunds: { amount_paise: number; state: string }[] }[];
+      }>(browser, manager + '/orders/{order_id}/payment', storeId, { order_id: g1Id });
+      assert.ok(g1PayBefore.current_payable_paise < g1Before.payable_paise);
+      assert.equal(g1PayBefore.captures[0].refunds.length, 1);
+      assert.equal(g1PayBefore.captures[0].refunds[0].state, 'REQUESTED');
+      assert.equal(
+        g1PayBefore.captures[0].refunds[0].amount_paise,
+        g1Before.payable_paise - g1PayBefore.current_payable_paise,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_g__/admin-resolved/g1', { method: 'POST' })).status, 200);
+
+      // Wait for Staff G1 delivery -> issue adjusted invoice -> settle refund -> prepare G2.
+      await pollG((s) => Boolean(s.g1.delivered), 'G1 delivered');
+      const g1Invoice = await operation<{ total_paise: number }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: g1Id }, 'POST', 201
+      );
+      assert.equal(g1Invoice.total_paise, g1PayBefore.current_payable_paise);
+      const processed1 = await fetch(fixture + '/__scenario_g__/process-refunds', { method: 'POST' });
+      assert.deepEqual(await processed1.json(), { applied: 1 });
+      const g1PayAfter = await operation<{
+        status: string;
+        captures: { refunds: { state: string }[] }[];
+      }>(browser, manager + '/orders/{order_id}/payment', storeId, { order_id: g1Id });
+      assert.equal(g1PayAfter.status, 'PARTIALLY_REFUNDED');
+      assert.equal(g1PayAfter.captures[0].refunds[0].state, 'SETTLED');
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_g__/prepare-g2', { method: 'POST' })).status, 200);
+
+      // G2: Zero-remaining shortage -> full cancellation + capacity release + full refund.
+      const g2Reported = await pollG((s) => s.g2.short_reported && Boolean(s.g2.report_id), 'G2 short reported');
+      const g2Id = g2Reported.g2.id!;
+      const g2Task = g2Reported.g2.task_id!;
+      const g2Report = g2Reported.g2.report_id!;
+      const g2Before = await operation<{ revision: number }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: g2Id }
+      );
+      const cancelledShort2 = await operation<{ status: string }>(
+        browser,
+        '/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/short-picks/{report_id}/cancel',
+        storeId,
+        { task_id: g2Task, report_id: g2Report },
+        'POST',
+        200,
+        { expected_revision: g2Before.revision },
+      );
+      assert.equal(cancelledShort2.status, 'CANCELLED');
+      const g2Detail = await operation<{ status: string; capacity_allocations: { state: string }[] }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: g2Id }
+      );
+      assert.equal(g2Detail.status, 'CANCELLED');
+      assert.ok(g2Detail.capacity_allocations.some((c) => c.state === 'RELEASED'));
+      const processed2 = await fetch(fixture + '/__scenario_g__/process-refunds', { method: 'POST' });
+      assert.deepEqual(await processed2.json(), { applied: 1 });
+      const g2Pay = await operation<{ status: string; captures: { refunds: { state: string }[] }[] }>(
+        browser, manager + '/orders/{order_id}/payment', storeId, { order_id: g2Id }
+      );
+      assert.equal(g2Pay.status, 'REFUNDED');
+      assert.equal(g2Pay.captures[0].refunds[0].state, 'SETTLED');
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_g__/settled/g2', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });
+
+interface ScenarioHOrderState {
+  id: string | null;
+  ref: string | null;
+  state: string | null;
+  task_id: string | null;
+}
+
+interface ScenarioHState {
+  store: string;
+  main_lot: string;
+  h1: ScenarioHOrderState;
+  h2: ScenarioHOrderState;
+  staff_ready: boolean;
+  maintained: boolean;
+  customer_observed_safety: boolean;
+  admin_observed_safety: boolean;
+  staff_unpicked: boolean;
+  customer_cancelled_h2: boolean;
+  admin_settled: boolean;
+  staff_verified: boolean;
+}
+
+test('Scenario H: Admin inspects recall holds, completes unpick & customer cancellations, settles refunds and reconciles',
+  {skip: !enabled || scenario !== 'H', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      await signInSystemAdmin(browser, 'manager');
+      const pollH = async (predicate: (s: ScenarioHState) => boolean, label: string): Promise<ScenarioHState> => {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const current = await fetch(fixture + '/__scenario_h__/state').then((r) => r.json()) as ScenarioHState;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario H: ' + label);
+      };
+
+      const maintained = await pollH((s) => s.maintained, 'safety maintenance run');
+      const storeId = maintained.store;
+      const h1Id = maintained.h1.id!;
+      const h2Id = maintained.h2.id!;
+      const h1Task = maintained.h1.task_id!;
+      const h2Task = maintained.h2.task_id!;
+
+      await browser.navigate('/dashboard/orders?store=' + storeId);
+      await browser.until("!!document.querySelector('tbody')", 'Scenario H orders board');
+
+      const reports = await operation<{ items: { lot_id: string; cause: string | null; deferred: boolean }[] }>(
+        browser, manager + '/inventory/damage-reports', storeId, {}
+      );
+      assert.ok(reports.items.some((r) => r.lot_id === maintained.main_lot && r.cause === 'RECALL' && r.deferred));
+
+      const exceptions = await operation<{ items: { order_id: string; code: string }[] }>(
+        browser, manager + '/order-exceptions', storeId, {}
+      );
+      assert.ok(exceptions.items.some((e) => e.order_id === h1Id && e.code === 'PICKED_STOCK_SAFETY_HOLD'));
+      assert.ok(exceptions.items.some((e) => e.order_id === h2Id && e.code === 'RESERVATION_STOCK_INELIGIBLE'));
+      assert.ok(exceptions.items.some((e) => e.order_id === h2Id && e.code === 'RESERVATION_SHORTAGE'));
+
+      const h1Check = await operation<{ safety_blocked: boolean }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: h1Id }
+      );
+      const h2Check = await operation<{ safety_blocked: boolean }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: h2Id }
+      );
+      assert.equal(h1Check.safety_blocked, true);
+      assert.equal(h2Check.safety_blocked, true);
+      assert.equal((await fetch(fixture + '/__scenario_h__/stage/admin_observed_safety', { method: 'POST' })).status, 200);
+
+      // Wait for physical unpick of H1 and Customer cancellation request of H2.
+      await pollH((s) => s.staff_unpicked && s.customer_cancelled_h2, 'unpick and H2 cancellation request');
+
+      const h1ShortList = await operation<{ id: string; state: string; reason?: string }[]>(
+        browser, '/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/short-picks', storeId, { task_id: h1Task }
+      );
+      const safetyShort = h1ShortList.find((r) => r.state === 'UNRESOLVED');
+      assert.ok(safetyShort);
+      const h1BeforeCancel = await operation<{ revision: number }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: h1Id }
+      );
+      const h1Cancelled = await operation<{ status: string }>(
+        browser,
+        '/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/short-picks/{report_id}/cancel',
+        storeId,
+        { task_id: h1Task, report_id: safetyShort.id },
+        'POST',
+        200,
+        { expected_revision: h1BeforeCancel.revision },
+      );
+      assert.equal(h1Cancelled.status, 'CANCELLED');
+
+      const h2AfterCustomerCancel = await operation<{ status: string }>(
+        browser, manager + '/orders/{order_id}', storeId, { order_id: h2Id }
+      );
+      assert.equal(h2AfterCustomerCancel.status, 'CANCELLED');
+
+      const processed = await fetch(fixture + '/__scenario_h__/process-refunds', { method: 'POST' });
+      assert.deepEqual(await processed.json(), { applied: 2 });
+      for (const oid of [h1Id, h2Id]) {
+        const pay = await operation<{ status: string; captures: { refunds: { state: string }[] }[] }>(
+          browser, manager + '/orders/{order_id}/payment', storeId, { order_id: oid }
+        );
+        assert.equal(pay.status, 'REFUNDED');
+        assert.equal(pay.captures[0].refunds[0].state, 'SETTLED');
+      }
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_h__/stage/admin_settled', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });
+
+interface ScenarioIOrderState {
+  id: string | null;
+  ref: string | null;
+  payable: number | null;
+  state: string | null;
+  task_id: string | null;
+  receipt_id: string | null;
+  case_id?: string | null;
+}
+
+interface ScenarioIState {
+  store: string;
+  rider_id: string;
+  i1: ScenarioIOrderState;
+  i2: ScenarioIOrderState;
+  customer_i1_failed_1: boolean;
+  i1_returned: boolean;
+  i1_case_opened: boolean;
+  i2_returned: boolean;
+}
+
+test('Scenario I: Admin authorizes reattempt, dispositions blocked/sellable returns, settles escalated refund and closes failed orders',
+  {skip: !enabled || scenario !== 'I', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      let lastManagerCode: string | undefined;
+      let lastSuperCode: string | undefined;
+      const mgrSign = await signInSystemAdmin(browser, 'manager', lastManagerCode);
+      lastManagerCode = mgrSign.usedCode;
+
+      const pollI = async (predicate: (s: ScenarioIState) => boolean, label: string): Promise<ScenarioIState> => {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const current = await fetch(fixture + '/__scenario_i__/state').then((r) => r.json()) as ScenarioIState;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario I: ' + label);
+      };
+
+      // I1 failure #1 -> Admin authorizes reattempt.
+      const s1 = await pollI((s) => s.customer_i1_failed_1 && Boolean(s.i1.task_id), 'I1 first failure observed');
+      const storeId = s1.store;
+      const i1Id = s1.i1.id!;
+      const i1Task = s1.i1.task_id!;
+      await browser.navigate('/dashboard/orders?store=' + storeId);
+      await browser.until("!!document.querySelector('tbody')", 'Scenario I orders board');
+
+      await operation(
+        browser,
+        '/v1/delivery/stores/{store_id}/tasks/{task_id}/reattempt',
+        storeId,
+        { task_id: i1Task },
+        'POST',
+        200,
+        { rider_id: s1.rider_id, reason: 'CUSTOMER_RESCHEDULED' },
+      );
+      assert.equal((await fetch(fixture + '/__scenario_i__/stage/i1_reattempted', { method: 'POST' })).status, 200);
+
+      // Wait for 2nd failure refusal + return custody receipt -> KEEP_BLOCKED disposition.
+      const s2 = await pollI((s) => s.i1_returned && Boolean(s.i1.receipt_id), 'I1 return receipt');
+      const lines1 = await operation<{ receipt_id: string; pick_scan_id: string; expected: number; received: number; decision: string | null }[]>(
+        browser, '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns', storeId, { task_id: i1Task }
+      );
+      assert.equal(lines1.length, 1);
+      assert.equal(lines1[0].decision, null);
+      const disp1 = await operation<{ decision: string }>(
+        browser,
+        '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns/{receipt_id}/items/{scan_id}/disposition',
+        storeId,
+        { task_id: i1Task, receipt_id: lines1[0].receipt_id, scan_id: lines1[0].pick_scan_id },
+        'POST',
+        200,
+        { decision: 'KEEP_BLOCKED', reason: 'Outer seal damaged during delivery refusal', intact_packaging: false },
+      );
+      assert.equal(disp1.decision, 'KEEP_BLOCKED');
+
+      // Premature return close must reject 409 before refund settlement.
+      const premature = await operation<{ detail?: { code?: string } }>(
+        browser,
+        '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns/close',
+        storeId,
+        { task_id: i1Task },
+        'POST',
+        409,
+        { support_reviewed: true, reason: 'Premature close check before refund' },
+      );
+      assert.equal(premature.detail?.code, 'RETURN_REFUND_SETTLEMENT_REQUIRED');
+      assert.equal((await fetch(fixture + '/__scenario_i__/stage/i1_keep_blocked', { method: 'POST' })).status, 200);
+
+      // Customer opens support case -> Manager moves UNDER_REVIEW -> ESCALATED -> Super Admin approves full refund.
+      const s3 = await pollI((s) => s.i1_case_opened && Boolean(s.i1.case_id), 'I1 support case opened');
+      const caseId = s3.i1.case_id!;
+      const openedCase = await operation<{ revision: number; state: string }>(
+        browser, manager + '/support-cases/{case_id}', storeId, { case_id: caseId }
+      );
+      assert.equal(openedCase.state, 'OPEN');
+      const underReview = await operation<{ revision: number; state: string }>(
+        browser, manager + '/support-cases/{case_id}/state', storeId, { case_id: caseId }, 'POST', 200,
+        { expected_revision: openedCase.revision, state: 'UNDER_REVIEW', reason: 'Reviewing blocked return receipt' }
+      );
+      const escalated = await operation<{ revision: number; state: string }>(
+        browser, manager + '/support-cases/{case_id}/state', storeId, { case_id: caseId }, 'POST', 200,
+        { expected_revision: underReview.revision, state: 'ESCALATED', reason: 'Escalating full refund approval to Super Admin' }
+      );
+      assert.equal(escalated.state, 'ESCALATED');
+
+      const superSign = await signInSystemAdmin(browser, 'super', lastSuperCode);
+      lastSuperCode = superSign.usedCode;
+      const refunded = await operation<{ mode: string }>(
+        browser, manager + '/support-cases/{case_id}/refund', storeId, { case_id: caseId }, 'POST', 201,
+        { expected_revision: escalated.revision, amount_paise: s3.i1.payable!, reason: 'Full refund approved after blocked return' }
+      );
+      assert.equal(refunded.mode, 'GATEWAY');
+
+      const processed = await fetch(fixture + '/__scenario_i__/process-refunds', { method: 'POST' });
+      assert.deepEqual(await processed.json(), { applied: 1 });
+      const resolved = await operation<{ state: string }>(
+        browser, manager + '/support-cases/{case_id}/state', storeId, { case_id: caseId }, 'POST', 200,
+        { expected_revision: escalated.revision + 1, state: 'RESOLVED', reason: 'Gateway refund settled' }
+      );
+      assert.equal(resolved.state, 'RESOLVED');
+
+      const closedI1 = await operation<{ status: string }>(
+        browser, '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns/close', storeId, { task_id: i1Task }, 'POST', 200,
+        { support_reviewed: true, reason: 'Failed delivery review and refund settlement complete' }
+      );
+      assert.equal(closedI1.status, 'CLOSED_FAILED');
+      const i1Pay = await operation<{ status: string }>(
+        browser, manager + '/orders/{order_id}/payment', storeId, { order_id: i1Id }
+      );
+      assert.equal(i1Pay.status, 'REFUNDED');
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_i__/stage/i1_closed', { method: 'POST' })).status, 200);
+
+      // I2: Unpaid pay-at-door return -> SELLABLE intact packaging restock -> CLOSED_FAILED & VOIDED collection.
+      const mgrSign2 = await signInSystemAdmin(browser, 'manager', lastManagerCode);
+      lastManagerCode = mgrSign2.usedCode;
+      const s4 = await pollI((s) => s.i2_returned && Boolean(s.i2.receipt_id), 'I2 return receipt');
+      const i2Id = s4.i2.id!;
+      const i2Task = s4.i2.task_id!;
+      const lines2 = await operation<{ receipt_id: string; pick_scan_id: string; decision: string | null }[]>(
+        browser, '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns', storeId, { task_id: i2Task }
+      );
+      assert.equal(lines2.length, 1);
+      const disp2 = await operation<{ decision: string }>(
+        browser,
+        '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns/{receipt_id}/items/{scan_id}/disposition',
+        storeId,
+        { task_id: i2Task, receipt_id: lines2[0].receipt_id, scan_id: lines2[0].pick_scan_id },
+        'POST',
+        200,
+        { decision: 'SELLABLE', reason: 'Sealed non-food return intact for sellable restock', intact_packaging: true },
+      );
+      assert.equal(disp2.decision, 'SELLABLE');
+      assert.equal((await fetch(fixture + '/__scenario_i__/verify-i2-restock', { method: 'POST' })).status, 200);
+
+      const closedI2 = await operation<{ status: string }>(
+        browser, '/v1/delivery/stores/{store_id}/tasks/{task_id}/returns/close', storeId, { task_id: i2Task }, 'POST', 200,
+        { support_reviewed: true, reason: 'Unpaid pay-at-door return restocked and closed' }
+      );
+      assert.equal(closedI2.status, 'CLOSED_FAILED');
+      const i2Pay = await operation<{ status: string }>(
+        browser, manager + '/orders/{order_id}/payment', storeId, { order_id: i2Id }
+      );
+      assert.equal(i2Pay.status, 'VOIDED');
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_i__/stage/i2_closed', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });

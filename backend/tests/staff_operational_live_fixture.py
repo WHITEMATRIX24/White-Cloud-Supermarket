@@ -17,7 +17,14 @@ from pydantic import BaseModel, SecretStr
 from pyotp import parse_uri
 from sqlalchemy import func, select
 from test_business_operations import approve_invoice_policy
-from test_commerce_foundation import ScopedSessions, Shop, capture_notice, good, payment_webhook
+from test_commerce_foundation import (
+    ScopedSessions,
+    Shop,
+    _another_lot,
+    capture_notice,
+    good,
+    payment_webhook,
+)
 from test_commerce_foundation import payment_secret as payment_secret
 from test_commerce_foundation import scenario as scenario
 from test_commerce_foundation import shop as shop
@@ -116,7 +123,7 @@ async def test_serve_operational_fixture(
     system_scenario = os.getenv("WHITE_CLOUD_SYSTEM_SCENARIO", "").strip().upper()
     assert not assisted or system
     assert not system_scenario or system
-    coordinated_pair = assisted or system_scenario in {"E", "F"}
+    coordinated_pair = assisted or system_scenario in {"E", "F", "G", "H", "I"}
     store = shop.scenario.store
     monkeypatch.setattr(settings, "assisted_checkout_enabled", True)
     monkeypatch.setattr(settings, "assisted_pay_at_door_store_ids", [store])
@@ -179,6 +186,11 @@ async def test_serve_operational_fixture(
         monkeypatch.setattr(settings, "payment_manager_refund_limit_paise", 400)
         monkeypatch.setitem(app.dependency_overrides, get_otp_sender, lambda: customer_codes)
         await approve_invoice_policy(shop)
+        earlier_lot = (
+            await _another_lot(shop, expiry_days=5, mrp=5000, qty=1, release=True)
+            if system_scenario == "G"
+            else None
+        )
     async with shop.sessions() as db:
         transfer_bin = Bin(store_id=store, code="COUNT-TRANSIT")
         db.add(transfer_bin)
@@ -825,6 +837,423 @@ async def test_serve_operational_fixture(
                                 if which == "f1" and order.status == "DELIVERED":
                                     entry["delivered"] = True
                 return f_state | {"now": clock_now[0].isoformat()}
+
+        if system_scenario == "G":
+            assert earlier_lot is not None
+            hold_order: dict[str, object] | None = None
+            g_state: dict[str, object] = {
+                "store": str(store),
+                "earlier_lot": str(earlier_lot),
+                "main_lot": str(shop.scenario.lot),
+                "g1": {
+                    "id": None,
+                    "ref": None,
+                    "payable": None,
+                    "state": None,
+                    "task_id": None,
+                    "report_id": None,
+                    "short_reported": False,
+                    "admin_resolved": False,
+                    "delivered": False,
+                    "settled": False,
+                },
+                "g2": {
+                    "id": None,
+                    "ref": None,
+                    "payable": None,
+                    "state": None,
+                    "task_id": None,
+                    "report_id": None,
+                    "short_reported": False,
+                    "settled": False,
+                    "staff_verified_no_delivery": False,
+                },
+            }
+
+            class ScenarioGShort(BaseModel):
+                task_id: UUID
+                report_id: UUID
+
+            @fixture.post("/__scenario_g__/register/{which}")
+            async def g_register(which: str, order_id: UUID):
+                nonlocal hold_order
+                if which not in {"g1", "g2"}:
+                    raise HTTPException(404)
+                async with shop.sessions() as db:
+                    order = await db.get(Order, order_id)
+                    attempt = await db.scalar(
+                        select(PaymentAttempt)
+                        .where(PaymentAttempt.order_id == order_id)
+                        .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
+                        .limit(1)
+                    )
+                    assert order and attempt
+                    notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
+                good(await payment_webhook(shop, notice, payment_secret), 202)
+                if which == "g1":
+                    hold_order = good(await shop.place(await shop.quote(11, customer=1), 1), 201)
+                async with shop.sessions() as db:
+                    updated = await db.get(Order, order_id)
+                    assert updated
+                    entry = g_state[which]
+                    assert isinstance(entry, dict)
+                    entry["id"] = str(updated.id)
+                    entry["ref"] = updated.public_ref
+                    entry["payable"] = updated.payable_paise
+                    entry["state"] = updated.status
+                return g_state[which]
+
+            @fixture.post("/__scenario_g__/staff-short/{which}")
+            async def g_staff_short(which: str, body: ScenarioGShort):
+                if which not in {"g1", "g2"}:
+                    raise HTTPException(404)
+                entry = g_state[which]
+                assert isinstance(entry, dict)
+                entry["task_id"] = str(body.task_id)
+                entry["report_id"] = str(body.report_id)
+                entry["short_reported"] = True
+                return entry
+
+            @fixture.post("/__scenario_g__/admin-resolved/g1")
+            async def g1_admin_resolved():
+                entry = g_state["g1"]
+                assert isinstance(entry, dict)
+                entry["admin_resolved"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_g__/delivered/g1")
+            async def g1_delivered():
+                entry = g_state["g1"]
+                assert isinstance(entry, dict) and entry["id"]
+                async with shop.sessions() as db:
+                    order = await db.get(Order, UUID(str(entry["id"])))
+                    assert order and order.status == "DELIVERED"
+                    entry["state"] = order.status
+                entry["delivered"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_g__/process-refunds")
+            async def g_process_refunds():
+                applied = await process_refunds(
+                    ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret)
+                )
+                return {"applied": applied}
+
+            @fixture.post("/__scenario_g__/prepare-g2")
+            async def g_prepare_g2():
+                nonlocal hold_order
+                if hold_order is not None:
+                    good(
+                        await shop.request(
+                            "POST",
+                            f"/orders/{hold_order['id']}/cancel",
+                            {"expected_revision": hold_order["revision"]},
+                            customer=1,
+                        )
+                    )
+                    hold_order = None
+                entry = g_state["g1"]
+                assert isinstance(entry, dict)
+                entry["settled"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_g__/settled/g2")
+            async def g2_settled():
+                entry = g_state["g2"]
+                assert isinstance(entry, dict) and entry["id"]
+                async with shop.sessions() as db:
+                    order = await db.get(Order, UUID(str(entry["id"])))
+                    if order:
+                        entry["state"] = order.status
+                entry["settled"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_g__/staff-verified")
+            async def g_staff_verified():
+                entry = g_state["g2"]
+                assert isinstance(entry, dict)
+                entry["staff_verified_no_delivery"] = True
+                return {"ok": True}
+
+            @fixture.get("/__scenario_g__/state")
+            async def g_read_state():
+                async with shop.sessions() as db:
+                    for which in ("g1", "g2"):
+                        entry = g_state[which]
+                        assert isinstance(entry, dict)
+                        if entry["id"]:
+                            order = await db.get(Order, UUID(str(entry["id"])))
+                            if order:
+                                entry["state"] = order.status
+                return g_state
+
+        if system_scenario == "H":
+            h_state: dict[str, object] = {
+                "store": str(store),
+                "main_lot": str(shop.scenario.lot),
+                "main_bin": str(shop.scenario.bin_id),
+                "h1": {"id": None, "ref": None, "state": None, "task_id": None},
+                "h2": {"id": None, "ref": None, "state": None, "task_id": None},
+                "staff_ready": False,
+                "maintained": False,
+                "customer_observed_safety": False,
+                "admin_observed_safety": False,
+                "staff_unpicked": False,
+                "customer_cancelled_h2": False,
+                "admin_settled": False,
+                "staff_verified": False,
+            }
+
+            class ScenarioHReady(BaseModel):
+                h1_task: UUID
+                h2_task: UUID
+
+            @fixture.post("/__scenario_h__/register/{which}")
+            async def h_register(which: str, order_id: UUID):
+                if which not in {"h1", "h2"}:
+                    raise HTTPException(404)
+                async with shop.sessions() as db:
+                    order = await db.get(Order, order_id)
+                    attempt = await db.scalar(
+                        select(PaymentAttempt)
+                        .where(PaymentAttempt.order_id == order_id)
+                        .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
+                        .limit(1)
+                    )
+                    assert order and attempt
+                    notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
+                good(await payment_webhook(shop, notice, payment_secret), 202)
+                async with shop.sessions() as db:
+                    updated = await db.get(Order, order_id)
+                    assert updated
+                    entry = h_state[which]
+                    assert isinstance(entry, dict)
+                    entry["id"] = str(updated.id)
+                    entry["ref"] = updated.public_ref
+                    entry["state"] = updated.status
+                return h_state[which]
+
+            @fixture.post("/__scenario_h__/staff-ready")
+            async def h_staff_ready(body: ScenarioHReady):
+                h1 = h_state["h1"]
+                h2 = h_state["h2"]
+                assert isinstance(h1, dict) and isinstance(h2, dict)
+                h1["task_id"] = str(body.h1_task)
+                h2["task_id"] = str(body.h2_task)
+                h_state["staff_ready"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_h__/maintain")
+            async def h_maintain():
+                swept = await shop.sweep()
+                async with shop.sessions() as db:
+                    for which in ("h1", "h2"):
+                        entry = h_state[which]
+                        assert isinstance(entry, dict)
+                        if entry["id"]:
+                            order = await db.get(Order, UUID(str(entry["id"])))
+                            if order:
+                                entry["state"] = order.status
+                h_state["maintained"] = True
+                return {"swept": swept}
+
+            @fixture.post("/__scenario_h__/stage/{name}")
+            async def h_stage(name: str):
+                valid = {
+                    "customer_observed_safety",
+                    "admin_observed_safety",
+                    "staff_unpicked",
+                    "customer_cancelled_h2",
+                    "admin_settled",
+                    "staff_verified",
+                }
+                if name not in valid:
+                    raise HTTPException(404)
+                h_state[name] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_h__/process-refunds")
+            async def h_process_refunds():
+                applied = await process_refunds(
+                    ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret)
+                )
+                return {"applied": applied}
+
+            @fixture.get("/__scenario_h__/state")
+            async def h_read_state():
+                async with shop.sessions() as db:
+                    for which in ("h1", "h2"):
+                        entry = h_state[which]
+                        assert isinstance(entry, dict)
+                        if entry["id"]:
+                            order = await db.get(Order, UUID(str(entry["id"])))
+                            if order:
+                                entry["state"] = order.status
+                return h_state
+
+        if system_scenario == "I":
+            i_state: dict[str, object] = {
+                "store": str(store),
+                "other_store": str(shop.scenario.other_store),
+                "rider_id": str(enrollments["RIDER"].user_id),
+                "main_lot": str(shop.scenario.lot),
+                "i1": {
+                    "id": None,
+                    "ref": None,
+                    "payable": None,
+                    "state": None,
+                    "task_id": None,
+                    "receipt_id": None,
+                    "case_id": None,
+                },
+                "i2": {
+                    "id": None,
+                    "ref": None,
+                    "payable": None,
+                    "state": None,
+                    "task_id": None,
+                    "receipt_id": None,
+                    "before_sellable": None,
+                    "before_blocked": None,
+                },
+                "i1_dispatched": False,
+                "customer_i1_out": False,
+                "i1_failed_1": False,
+                "customer_i1_failed_1": False,
+                "i1_reattempted": False,
+                "i1_returned": False,
+                "i1_keep_blocked": False,
+                "i1_case_opened": False,
+                "i1_closed": False,
+                "i2_returned": False,
+                "i2_closed": False,
+                "staff_verified": False,
+            }
+
+            class ScenarioIStage(BaseModel):
+                task_id: str | None = None
+                receipt_id: str | None = None
+                case_id: str | None = None
+
+            @fixture.post("/__scenario_i__/register/{which}")
+            async def i_register(
+                which: str, order_id: UUID | None = None, reference: str | None = None
+            ):
+                if which not in {"i1", "i2"}:
+                    raise HTTPException(404)
+                if which == "i1":
+                    assert order_id is not None
+                    async with shop.sessions() as db:
+                        order = await db.get(Order, order_id)
+                        attempt = await db.scalar(
+                            select(PaymentAttempt)
+                            .where(PaymentAttempt.order_id == order_id)
+                            .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
+                            .limit(1)
+                        )
+                        assert order and attempt
+                        notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
+                    good(await payment_webhook(shop, notice, payment_secret), 202)
+                    async with shop.sessions() as db:
+                        updated = await db.get(Order, order_id)
+                        assert updated
+                        entry = i_state["i1"]
+                        assert isinstance(entry, dict)
+                        entry["id"] = str(updated.id)
+                        entry["ref"] = updated.public_ref
+                        entry["payable"] = updated.payable_paise
+                        entry["state"] = updated.status
+                    return i_state["i1"]
+                assert reference is not None
+                async with shop.sessions() as db:
+                    updated = await db.scalar(select(Order).where(Order.public_ref == reference))
+                    assert updated
+                    entry = i_state["i2"]
+                    assert isinstance(entry, dict)
+                    entry["id"] = str(updated.id)
+                    entry["ref"] = updated.public_ref
+                    entry["payable"] = updated.payable_paise
+                    entry["state"] = updated.status
+                return i_state["i2"]
+
+            @fixture.post("/__scenario_i__/stage/{name}")
+            async def i_stage(name: str, body: ScenarioIStage | None = None):
+                valid = {
+                    "i1_dispatched",
+                    "customer_i1_out",
+                    "i1_failed_1",
+                    "customer_i1_failed_1",
+                    "i1_reattempted",
+                    "i1_returned",
+                    "i1_keep_blocked",
+                    "i1_case_opened",
+                    "i1_closed",
+                    "i2_returned",
+                    "i2_closed",
+                    "staff_verified",
+                }
+                if name not in valid:
+                    raise HTTPException(404)
+                if body is not None:
+                    if name in {"i1_failed_1", "i1_returned", "i1_case_opened"}:
+                        bucket = i_state["i1"]
+                    elif name == "i2_returned":
+                        bucket = i_state["i2"]
+                    else:
+                        bucket = None
+                    if isinstance(bucket, dict):
+                        if body.task_id:
+                            bucket["task_id"] = body.task_id
+                        if body.receipt_id:
+                            bucket["receipt_id"] = body.receipt_id
+                        if body.case_id:
+                            bucket["case_id"] = body.case_id
+                if name == "i2_returned":
+                    async with shop.sessions() as db:
+                        lot = await db.get(Lot, shop.scenario.lot)
+                        assert lot
+                        bucket = i_state["i2"]
+                        assert isinstance(bucket, dict)
+                        bucket["before_sellable"] = lot.sellable_on_hand
+                        bucket["before_blocked"] = lot.blocked_on_hand
+                i_state[name] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_i__/verify-i2-restock")
+            async def i_verify_i2_restock():
+                entry = i_state["i2"]
+                assert isinstance(entry, dict)
+                before_sellable = entry["before_sellable"]
+                before_blocked = entry["before_blocked"]
+                assert isinstance(before_sellable, int) and isinstance(before_blocked, int)
+                async with shop.sessions() as db:
+                    lot = await db.get(Lot, shop.scenario.lot)
+                    assert lot
+                    assert lot.sellable_on_hand == before_sellable + 1
+                    assert lot.blocked_on_hand == before_blocked - 1
+                    return {
+                        "sellable_on_hand": lot.sellable_on_hand,
+                        "blocked_on_hand": lot.blocked_on_hand,
+                    }
+
+            @fixture.post("/__scenario_i__/process-refunds")
+            async def i_process_refunds():
+                applied = await process_refunds(
+                    ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret)
+                )
+                return {"applied": applied}
+
+            @fixture.get("/__scenario_i__/state")
+            async def i_read_state():
+                async with shop.sessions() as db:
+                    for which in ("i1", "i2"):
+                        entry = i_state[which]
+                        assert isinstance(entry, dict)
+                        if entry["id"]:
+                            order = await db.get(Order, UUID(str(entry["id"])))
+                            if order:
+                                entry["state"] = order.status
+                return i_state
 
     fixture.mount("/", app)
     server = uvicorn.Server(

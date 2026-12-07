@@ -76,9 +76,9 @@ set "WHITE_CLOUD_SYSTEM_E2E=true"
 bun test ./scripts/system-order-check.ts
 ```
 
-For Batch 1 scenario runs (`D`, `E`, `F`), start a fresh network fixture (`docker compose %SYSTEM_COMPOSE% run --rm --no-deps --publish 127.0.0.1:18046:8000 ...`) after flushing disposable test Redis DB `0` (`docker exec white-cloud-system-redis-test-1 redis-cli -n 0 FLUSHDB`) so repeated OTP runs stay isolated:
+For scenario runs (`D`, `E`, `F`, `G`, `H`, `I`), start a fresh network fixture (`docker compose %SYSTEM_COMPOSE% run --rm --no-deps --publish 127.0.0.1:18046:8000 ...`) after flushing disposable test Redis DB `0` (`docker exec white-cloud-system-redis-test-1 redis-cli -n 0 FLUSHDB`) so repeated OTP runs stay isolated:
 
 - Scenario `D` (assisted checkout): pass `-e WHITE_CLOUD_ASSISTED_E2E=true` to the fixture, `--dart-define=ASSISTED_E2E=true` to both Flutter clients and `set "WHITE_CLOUD_ASSISTED_E2E=true"` for Admin.
-- Scenarios `E` and `F` (`SYSTEM_SCENARIO=E` or `F`): pass `-e WHITE_CLOUD_SYSTEM_SCENARIO=E` (or `F`) to the fixture, `--dart-define=SYSTEM_SCENARIO=E` (or `F`) to both Flutter clients and `set "WHITE_CLOUD_SYSTEM_SCENARIO=E"` (or `F`) for Admin.
+- Scenarios `E`, `F`, `G`, `H`, and `I` (`SYSTEM_SCENARIO=E|F|G|H|I`): pass `-e WHITE_CLOUD_SYSTEM_SCENARIO=<SCENARIO>` to the fixture, `--dart-define=SYSTEM_SCENARIO=<SCENARIO>` to both Flutter clients and `set "WHITE_CLOUD_SYSTEM_SCENARIO=<SCENARIO>"` for Admin.
 
 For the separate full Admin browser regression with a second process on `3034`, follow the two-instance procedure. When finished, stop only the named disposable project with `docker compose %SYSTEM_COMPOSE% down`. [Admin browser verification](admin-web.md) · [Integration tracker](../clients/phase-3-4-integration-tracker.md)
