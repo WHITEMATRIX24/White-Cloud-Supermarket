@@ -274,7 +274,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get catalogueHeading => 'Shop groceries';
 
   @override
-  String get catalogueSearch => 'Search loaded products';
+  String get catalogueSearch => 'Search products';
 
   @override
   String get catalogueEmpty => 'No matching products were found.';
@@ -288,7 +288,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get catalogueBrands => 'Browse by brand';
+  String get catalogueBrands => 'Browse categories';
 
   @override
   String get catalogueAll => 'All products';
@@ -551,4 +551,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invoiceIssued => 'Issued';
+
+  @override
+  String get accountName => 'Display name';
+
+  @override
+  String get accountPhoneVerified => 'Phone verified';
+
+  @override
+  String get profileChanged =>
+      'Your profile changed. Close this form and reopen it to review the current profile.';
+
+  @override
+  String get notificationInbox => 'Inbox';
+
+  @override
+  String get notificationEmpty => 'No order updates yet.';
+
+  @override
+  String get preferenceEnabled => 'Optional messages enabled';
+
+  @override
+  String get preferenceDisabled => 'Optional messages disabled';
+
+  @override
+  String get noticeOrderConfirmed => 'Order confirmed';
+
+  @override
+  String get noticeDispatched => 'Order dispatched';
+
+  @override
+  String get noticeDeliveryFailed => 'Delivery unsuccessful';
+
+  @override
+  String get noticeCancelled => 'Order cancelled';
+
+  @override
+  String get noticePaid => 'Payment confirmed';
+
+  @override
+  String get noticeRefundStarted => 'Refund requested';
+
+  @override
+  String get noticeRefundSettled => 'Refund settled';
+
+  @override
+  String get documentPrint => 'Print';
+
+  @override
+  String get documentSaveShare => 'Save or share PDF';
+
+  @override
+  String get documentUnavailable => 'Unable to open the document action.';
 }

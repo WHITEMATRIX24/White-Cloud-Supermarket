@@ -280,7 +280,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get catalogueHeading => 'Comprar';
 
   @override
-  String get catalogueSearch => 'Buscar productos cargados';
+  String get catalogueSearch => 'Buscar productos';
 
   @override
   String get catalogueEmpty => 'No se encontraron productos.';
@@ -294,7 +294,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get catalogueBrands => 'Explorar por marca';
+  String get catalogueBrands => 'Explorar categorías';
 
   @override
   String get catalogueAll => 'Todos los productos';
@@ -558,4 +558,56 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get invoiceIssued => 'Emitida';
+
+  @override
+  String get accountName => 'Nombre visible';
+
+  @override
+  String get accountPhoneVerified => 'Teléfono verificado';
+
+  @override
+  String get profileChanged =>
+      'Tu perfil cambió. Cierra este formulario y vuelve a abrirlo para revisar el perfil.';
+
+  @override
+  String get notificationInbox => 'Bandeja de entrada';
+
+  @override
+  String get notificationEmpty => 'Aún no hay novedades de pedidos.';
+
+  @override
+  String get preferenceEnabled => 'Mensajes opcionales activados';
+
+  @override
+  String get preferenceDisabled => 'Mensajes opcionales desactivados';
+
+  @override
+  String get noticeOrderConfirmed => 'Pedido confirmado';
+
+  @override
+  String get noticeDispatched => 'Pedido enviado';
+
+  @override
+  String get noticeDeliveryFailed => 'No se pudo entregar';
+
+  @override
+  String get noticeCancelled => 'Pedido cancelado';
+
+  @override
+  String get noticePaid => 'Pago confirmado';
+
+  @override
+  String get noticeRefundStarted => 'Reembolso solicitado';
+
+  @override
+  String get noticeRefundSettled => 'Reembolso completado';
+
+  @override
+  String get documentPrint => 'Imprimir';
+
+  @override
+  String get documentSaveShare => 'Guardar o compartir PDF';
+
+  @override
+  String get documentUnavailable => 'No se pudo abrir la acción del documento.';
 }

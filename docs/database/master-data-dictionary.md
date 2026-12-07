@@ -1,6 +1,6 @@
 # Master physical data dictionary
 
-PostgreSQL revision `0022_business_operations`. The catalog was inspected on the disposable integration database. Every table below matches a registered SQLAlchemy model. The Alembic bookkeeping table is excluded.
+PostgreSQL revision `0023_customer_profile_details`. The catalog was inspected on the disposable integration database. Every table below matches a registered SQLAlchemy model. The Alembic bookkeeping table is excluded.
 
 Classifications indicate application sensitivity. Retention durations require operator review. Financial records, stock movements, evidence and delivery proof stay protected according to their table triggers. The project has no automatic deletion policy for those records. Credentials and active OTPs follow the expiry rules in the security specification.
 
@@ -121,7 +121,7 @@ Customer otp challenges. Owned by `identity`. Related migrations `0007`.
 
 ### `customer_profiles`
 
-Customer profiles. Owned by `identity`. Related migrations `0007`.
+Customer profiles. Owned by `identity`. Related migrations `0007`, `0023`.
 
 | Column | PostgreSQL type | Nullable | Default | Key | Classification |
 | --- | --- | --- | --- | --- | --- |
@@ -129,7 +129,10 @@ Customer profiles. Owned by `identity`. Related migrations `0007`.
 | `account_type` | `VARCHAR(8)` | no | `'CUSTOMER'::character varying` | FK | Internal |
 | `phone_e164` | `VARCHAR(16)` | no | ? | ? | Personal or restricted operational data |
 | `phone_verified_at` | `TIMESTAMP WITH TIME ZONE` | no | ? | ? | Personal or restricted operational data |
+| `display_name` | `VARCHAR(120)` | yes | ? | ? | Personal data |
+| `revision` | `INTEGER` | no | `1` | ? | Internal |
 
+- Constraint `ck_customer_profile_revision` uses `CHECK (revision > 0)`.
 - Constraint `ck_customer_profiles_account_type` uses `CHECK (((account_type)::text = 'CUSTOMER'::text))`.
 - Constraint `customer_profiles_user_id_account_type_fkey` uses `FOREIGN KEY (user_id, account_type) REFERENCES users(id, account_type)`.
 - Constraint `customer_profiles_pkey` uses `PRIMARY KEY (user_id)`.

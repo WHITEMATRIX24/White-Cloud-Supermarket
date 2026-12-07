@@ -18,6 +18,7 @@ from app.modules.identity.address_router import router as address_router
 from app.modules.identity.admin_router import router as staff_admin_router
 from app.modules.identity.admin_router import workspace_router as staff_options_router
 from app.modules.identity.customer_router import router as customer_auth_router
+from app.modules.identity.profile_router import router as customer_profile_router
 from app.modules.identity.router import router as staff_auth_router
 from app.modules.ingestion.router import router as ingestion_router
 from app.modules.inventory.integrity_router import router as inventory_integrity_router
@@ -41,6 +42,7 @@ api_router.include_router(staff_admin_router, prefix=settings.api_v1_prefix)
 api_router.include_router(staff_options_router, prefix=settings.api_v1_prefix)
 api_router.include_router(audit_router, prefix=settings.api_v1_prefix)
 api_router.include_router(customer_auth_router, prefix=settings.api_v1_prefix)
+api_router.include_router(customer_profile_router, prefix=settings.api_v1_prefix)
 api_router.include_router(address_router, prefix=settings.api_v1_prefix)
 api_router.include_router(delivery_operations_router, prefix=settings.api_v1_prefix)
 api_router.include_router(inventory_router, prefix=settings.api_v1_prefix)

@@ -203,9 +203,18 @@ class CustomerFixture {
           );
         }
         return response({
-          'items': [product],
+          'items': [
+            if ('${product['name']} ${product['brand']}'.toLowerCase().contains(
+              (request.queryParameters['q'] as String? ?? '').toLowerCase(),
+            ))
+              product,
+          ],
           'next_after': null,
         });
+      case 'GET /v1/catalogue/categories':
+        return response([
+          {'id': product['category_id'], 'name': 'Pantry', 'parent_id': null},
+        ]);
       case 'GET /v1/catalogue/products/$skuId':
         return response(product);
       case 'GET /v1/catalogue/product-media/$versionId/items':

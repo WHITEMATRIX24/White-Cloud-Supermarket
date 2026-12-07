@@ -1,0 +1,154 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
+import 'package:white_cloud_customer/l10n/l10n.dart';
+
+String _amount(int paise) => (paise / 100).toStringAsFixed(2);
+
+Future<Uint8List> fiscalPdf(Invoice invoice, {CreditDocument? credit}) async {
+  final brand = await rootBundle.load(
+    'packages/white_cloud_brand/derived/horizontal.png',
+  );
+  final doc = pw.Document();
+  final rows = <List<String>>[];
+  if (credit == null) {
+    final items = [
+      for (final line in invoice.lines) (line.name, line.quantity, line.tax),
+      ('Delivery', 1, invoice.deliveryTax),
+    ];
+    for (final (name, count, tax) in items) {
+      final taxable = tax.gross - tax.cgst - tax.sgst - tax.igst - tax.cess;
+      rows.add([
+        name,
+        '$count',
+        _amount(taxable),
+        _amount(tax.cgst),
+        _amount(tax.sgst),
+        _amount(tax.igst),
+        _amount(tax.cess),
+        _amount(tax.gross),
+      ]);
+    }
+  } else {
+    for (final line in [...credit.lines, credit.delivery]) {
+      rows.add([
+        line.description,
+        '${line.quantity}',
+        _amount(line.taxable),
+        _amount(line.cgst),
+        _amount(line.sgst),
+        _amount(line.igst),
+        _amount(line.cess),
+        _amount(line.taxable + line.cgst + line.sgst + line.igst + line.cess),
+      ]);
+    }
+  }
+  final number = credit?.note.number ?? invoice.number;
+  final date = (credit?.note.issuedAt ?? invoice.issuedAt)
+      .toLocal()
+      .toIso8601String();
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      header: (_) =>
+          pw.Image(pw.MemoryImage(brand.buffer.asUint8List()), width: 160),
+      build: (_) => [
+        pw.SizedBox(height: 16),
+        pw.Text(
+          '${credit == null ? "Invoice" : "Credit note"} $number',
+          style: const pw.TextStyle(
+            fontSize: 20,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.Text('Issued $date'),
+        pw.SizedBox(height: 12),
+        pw.Text(
+          '${invoice.seller}\n${invoice.billingAddress}\nGSTIN ${invoice.gstin}',
+        ),
+        pw.Text(
+          'Ship to ${invoice.recipient}\n${invoice.deliveryAddress}\nPlace of supply ${invoice.placeOfSupply}',
+        ),
+        if (credit != null) ...[
+          pw.Text('Original invoice ${credit.invoiceNumber}'),
+          pw.Text(credit.note.reason),
+        ],
+        pw.SizedBox(height: 12),
+        pw.TableHelper.fromTextArray(
+          headers: [
+            'Description',
+            'Qty',
+            'Taxable',
+            'CGST',
+            'SGST',
+            'IGST',
+            'Cess',
+            'Gross',
+          ],
+          data: rows,
+          headerStyle: const pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+            fontSize: 9,
+          ),
+          cellStyle: const pw.TextStyle(fontSize: 9),
+        ),
+        pw.SizedBox(height: 12),
+        pw.Text(
+          '${credit == null ? "Total payable" : "Total credit"} INR ${_amount(credit?.note.amount ?? invoice.total)}',
+          style: const pw.TextStyle(fontWeight: pw.FontWeight.bold),
+        ),
+      ],
+    ),
+  );
+  return doc.save();
+}
+
+class FiscalActions extends StatelessWidget {
+  const FiscalActions({required this.invoice, this.credit, super.key});
+  final Invoice invoice;
+  final CreditDocument? credit;
+
+  Future<void> _run(BuildContext context, {required bool print}) async {
+    try {
+      final bytes = await fiscalPdf(invoice, credit: credit);
+      final number = (credit?.note.number ?? invoice.number).replaceAll(
+        RegExp(r'[^a-zA-Z0-9_-]'),
+        '-',
+      );
+      if (print) {
+        await Printing.layoutPdf(
+          name: '$number.pdf',
+          onLayout: (_) async => bytes,
+        );
+      } else {
+        await Printing.sharePdf(bytes: bytes, filename: '$number.pdf');
+      }
+    } on Exception {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.documentUnavailable)),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      OutlinedButton.icon(
+        icon: const Icon(Icons.print_outlined),
+        onPressed: () => _run(context, print: true),
+        label: Text(context.l10n.documentPrint),
+      ),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.ios_share),
+        onPressed: () => _run(context, print: false),
+        label: Text(context.l10n.documentSaveShare),
+      ),
+    ],
+  );
+}

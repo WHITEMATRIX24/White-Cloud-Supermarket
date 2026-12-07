@@ -258,6 +258,92 @@ async def replay(
     )
 
 
+@router.get("/customer/notification-preferences")
+async def preferences(db: Db, actor: Customer) -> list[PreferenceView]:
+    rows = await db.execute(
+        select(NotificationPreference.channel, NotificationPreference.optional_enabled).where(
+            NotificationPreference.customer_id == actor.user_id
+        )
+    )
+    current = dict(rows.all())
+    return [
+        PreferenceView(channel=channel, optional_enabled=current.get(channel, False))
+        for channel in ("SMS", "PUSH", "EMAIL")
+    ]
+
+
+CustomerEvent = Literal[
+    "ORDER_CONFIRMED",
+    "ORDER_DISPATCHED",
+    "DELIVERY_FAILED",
+    "ORDER_CANCELLED",
+    "PAYMENT_PAID",
+    "REFUND_INITIATED",
+    "REFUND_SETTLED",
+]
+CUSTOMER_EVENTS = (
+    "ORDER_CONFIRMED",
+    "ORDER_DISPATCHED",
+    "DELIVERY_FAILED",
+    "ORDER_CANCELLED",
+    "PAYMENT_PAID",
+    "REFUND_INITIATED",
+    "REFUND_SETTLED",
+)
+
+
+class CustomerNotice(BaseModel):
+    id: UUID
+    event_type: CustomerEvent
+    created_at: datetime
+    public_ref: str
+    order_id: UUID | None
+
+
+class CustomerNotices(BaseModel):
+    items: list[CustomerNotice]
+    next_after: UUID | None
+
+
+@router.get("/customer/notifications")
+async def customer_inbox(
+    db: Db, actor: Customer, after: UUID | None = None, limit: Limit = 25
+) -> CustomerNotices:
+    query = select(OutboxEvent).where(
+        OutboxEvent.customer_id == actor.user_id, OutboxEvent.event_type.in_(CUSTOMER_EVENTS)
+    )
+    if after:
+        cursor = await db.get(OutboxEvent, after)
+        if (
+            cursor is None
+            or cursor.customer_id != actor.user_id
+            or cursor.event_type not in CUSTOMER_EVENTS
+        ):
+            raise CommandProblem(404, "NOTIFICATION_CURSOR_NOT_FOUND")
+        query = query.where(
+            (OutboxEvent.created_at < cursor.created_at)
+            | ((OutboxEvent.created_at == cursor.created_at) & (OutboxEvent.id < cursor.id))
+        )
+    rows = list(
+        await db.scalars(
+            query.order_by(OutboxEvent.created_at.desc(), OutboxEvent.id.desc()).limit(limit + 1)
+        )
+    )
+    return CustomerNotices(
+        items=[
+            CustomerNotice(
+                id=row.id,
+                event_type=row.event_type,
+                public_ref=row.payload["public_ref"],
+                created_at=row.created_at,
+                order_id=row.aggregate_id if row.aggregate_type == "order" else None,
+            )
+            for row in rows[:limit]
+        ],
+        next_after=rows[limit - 1].id if len(rows) > limit else None,
+    )
+
+
 @router.put("/customer/notification-preferences/{channel}")
 async def preference(
     channel: Channel, body: PreferenceInput, db: Db, actor: Customer

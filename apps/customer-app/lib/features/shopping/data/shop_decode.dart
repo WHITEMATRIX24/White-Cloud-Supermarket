@@ -258,8 +258,34 @@ Invoice decodeInvoice(Json data) {
 }
 
 CreditNote decodeCredit(Json data) => (
+  id: string(data, 'id'),
   number: string(data, 'number'),
   issuedAt: date(data, 'issued_at'),
   amount: integer(data, 'amount_paise'),
   reason: string(data, 'reason'),
 );
+
+CreditDocument decodeCreditDocument(Json data) {
+  CreditLine line(String name, int count, Json tax) => (
+    description: name,
+    quantity: count,
+    taxable: integer(tax, 'taxable_paise'),
+    cgst: integer(tax, 'cgst_paise'),
+    sgst: integer(tax, 'sgst_paise'),
+    igst: integer(tax, 'igst_paise'),
+    cess: integer(tax, 'cess_paise'),
+  );
+  return (
+    note: decodeCredit(data),
+    invoiceNumber: string(data, 'invoice_number'),
+    delivery: line('Delivery', 1, object(data, 'delivery')),
+    lines: rows(
+      data['lines'],
+      (entry) => line(
+        string(entry, 'description'),
+        integer(entry, 'quantity'),
+        object(entry, 'tax'),
+      ),
+    ),
+  );
+}

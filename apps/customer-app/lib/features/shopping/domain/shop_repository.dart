@@ -18,6 +18,12 @@ abstract interface class ShopRepository {
   Future<Result<ShopPageData<Product>>> catalogue(
     String store, {
     String? after,
+    String? search,
+    String? category,
+    ReadScope? scope,
+  });
+  Future<Result<List<ProductCategory>>> categories(
+    String store, {
     ReadScope? scope,
   });
   Future<Result<Product>> product(String store, String sku, {ReadScope? scope});
@@ -44,6 +50,7 @@ abstract interface class ShopRepository {
   Future<Result<HostedPayment>> startPayment(String orderId, String key);
   Future<Result<Invoice>> invoice(String orderId);
   Future<Result<List<CreditNote>>> credits(String orderId);
+  Future<Result<CreditDocument>> credit(String orderId, String creditId);
   Future<Result<List<SupportCase>>> cases({String? after});
   Future<Result<SupportCase>> supportCase(String id);
   Future<Result<SupportCase>> openCase(
@@ -54,4 +61,12 @@ abstract interface class ShopRepository {
   );
   Future<Result<void>> reply(String caseId, String message, String key);
   Future<Result<bool>> setPreference(String channel, {required bool enabled});
+  Future<Result<Map<String, bool>>> preferences();
+  Future<Result<CustomerProfile>> profile();
+  Future<Result<CustomerProfile>> saveProfile(
+    CustomerProfile current,
+    String? name,
+    String key,
+  );
+  Future<Result<ShopPageData<CustomerNotice>>> notifications({String? after});
 }

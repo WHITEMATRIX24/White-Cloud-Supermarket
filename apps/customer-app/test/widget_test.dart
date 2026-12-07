@@ -137,15 +137,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('searches loaded catalogue and respects unknown allergens', (
+  testWidgets('searches the store catalogue and respects unknown allergens', (
     tester,
   ) async {
     await mount(tester, CustomerFixture(), signedIn: true);
     expect(find.text('Green tea'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'missing');
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.text('No matching products were found.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'GREEN');
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Green tea'));
     await tester.pumpAndSettle();

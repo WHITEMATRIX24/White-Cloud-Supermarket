@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
+import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/utils/read_scope.dart';
 import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
+import 'package:white_cloud_customer/features/shopping/data/catalogue_cache.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/address_pages.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
@@ -55,16 +59,65 @@ class CataloguePage extends ConsumerWidget {
   }
 }
 
-typedef _CatalogueSnapshot = ({ShopPageData<Product> page, DateTime at});
+typedef _Query = ({String store, String search, String? category});
 
 final _catalogueFirstProvider = FutureProvider.autoDispose
-    .family<_CatalogueSnapshot, String>((ref, store) async {
+    .family<CatalogueSnapshot, _Query>((ref, query) async {
       final scope = ReadScope();
       ref.onDispose(scope.cancel);
-      final page = requireResult(
-        await ref.watch(shopProvider).catalogue(store, scope: scope),
+      final customer = ref.watch(customerIdProvider);
+      final cache = CatalogueCache(ref.watch(keyValueStoreProvider));
+      final apiBaseUrl = ref.watch(dioProvider).options.baseUrl;
+      final cacheScope = '$apiBaseUrl/${customer ?? "public"}/${query.store}';
+      final result = await ref
+          .watch(shopProvider)
+          .catalogue(
+            query.store,
+            search: query.search.isEmpty ? null : query.search,
+            category: query.category,
+            scope: scope,
+          );
+      final now = DateTime.now();
+      if (result.valueOrNull case final page? when !scope.isCancelled) {
+        if (query.search.isEmpty && query.category == null) {
+          try {
+            await cache.save(cacheScope, page, now);
+          } on Exception {
+            // Online catalogue loading does not depend on the local cache.
+          }
+        }
+        return (page: page, at: now, stale: false);
+      }
+      if (result.failureOrNull is NetworkFailure) {
+        final saved = await cache.read(cacheScope, now);
+        if (saved != null) {
+          final search = query.search.toLowerCase();
+          final products = [
+            for (final item in saved.page.items)
+              if ((query.category == null ||
+                      item.categoryId == query.category) &&
+                  '${item.name} ${item.brand} ${item.variant ?? ""}'
+                      .toLowerCase()
+                      .contains(search))
+                item,
+          ];
+          return (
+            page: (items: products, next: null),
+            at: saved.at,
+            stale: true,
+          );
+        }
+      }
+      return (page: requireResult(result), at: now, stale: false);
+    }, retry: (_, _) => null);
+
+final _categoriesProvider = FutureProvider.autoDispose
+    .family<List<ProductCategory>, String>((ref, store) async {
+      final scope = ReadScope();
+      ref.onDispose(scope.cancel);
+      return requireResult(
+        await ref.watch(shopProvider).categories(store, scope: scope),
       );
-      return (page: page, at: DateTime.now());
     }, retry: (_, _) => null);
 
 class _CatalogueList extends ConsumerStatefulWidget {
@@ -84,10 +137,13 @@ class _CatalogueList extends ConsumerStatefulWidget {
 
 class _CatalogueListState extends ConsumerState<_CatalogueList> {
   String _search = '';
-  String? _brand;
+  String? _category;
+  Timer? _debounce;
+  _Query get _query =>
+      (store: widget.store, search: _search, category: _category);
   String? _next;
   bool _advanced = false;
-  _CatalogueSnapshot? _lastFetched;
+  CatalogueSnapshot? _lastFetched;
   final _additional = <Product>[];
   Object? _loadError;
   bool _busy = false;
@@ -95,21 +151,38 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _nextPage?.cancel();
     super.dispose();
   }
 
+  void _change(String search, String? category) {
+    if (_search == search && _category == category) return;
+    _nextPage?.cancel();
+    _nextPage = null;
+    setState(() {
+      _search = search;
+      _category = category;
+      _lastFetched = null;
+      _additional.clear();
+      _next = null;
+      _advanced = false;
+      _busy = false;
+      _loadError = null;
+    });
+  }
+
   void _retry() {
     _lastFetched =
-        ref.read(_catalogueFirstProvider(widget.store)).asData?.value ??
-        _lastFetched;
+        ref.read(_catalogueFirstProvider(_query)).asData?.value ?? _lastFetched;
     _nextPage?.cancel();
     _nextPage = null;
     setState(() {
       _loadError = null;
       _busy = false;
     });
-    ref.invalidate(_catalogueFirstProvider(widget.store));
+    ref.invalidate(_catalogueFirstProvider(_query));
+    if (widget.categories) ref.invalidate(_categoriesProvider(widget.store));
   }
 
   Future<void> _loadMore(String cursor) async {
@@ -121,7 +194,13 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
     });
     final result = await ref
         .read(shopProvider)
-        .catalogue(widget.store, after: cursor, scope: scope);
+        .catalogue(
+          widget.store,
+          after: cursor,
+          search: _search.isEmpty ? null : _search,
+          category: _category,
+          scope: scope,
+        );
     if (!mounted || _nextPage != scope) return;
     setState(() {
       _busy = false;
@@ -138,7 +217,10 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final selection = widget.selection;
-    final provider = _catalogueFirstProvider(widget.store);
+    final provider = _catalogueFirstProvider(_query);
+    final categoryReading = widget.categories
+        ? ref.watch(_categoriesProvider(widget.store))
+        : null;
     ref.listen(provider, (_, next) {
       final data = next.asData;
       if (data == null) return;
@@ -151,190 +233,238 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
     final previous = _lastFetched;
     final refreshing = reading.isLoading && previous != null;
     final stale =
+        reading.asData?.value.stale == true ||
         reading.error is NetworkFailure &&
-        previous != null &&
-        DateTime.now().difference(previous.at) < const Duration(minutes: 10);
-    return ShopAsync(
-      stale || refreshing ? AsyncData(previous) : reading,
-      retry: _retry,
-      builder: (snapshot) {
-        final first = snapshot.page;
-        final all = {
-          for (final product in [...first.items, ..._additional])
-            product.id: product,
-        }.values;
-        final brands =
-            all
-                .map((product) => product.brand)
-                .where((brand) => brand.isNotEmpty)
-                .toSet()
-                .toList()
-              ..sort();
-        final filtered = all.where((product) {
-          final text =
-              '${product.name} ${product.brand} ${product.variant ?? ''}'
-                  .toLowerCase();
-          return (_brand == null || product.brand == _brand) &&
-              text.contains(_search);
-        }).toList();
-        final cursor = _advanced ? _next : first.next;
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
-            return RefreshIndicator(
-              onRefresh: () async {
-                _retry();
-                try {
-                  await ref.read(provider.future);
-                } on Failure {
-                  // The provider exposes the failure, along with any cached data.
-                }
-              },
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      BrandMetrics.spacingMd,
-                      0,
-                      BrandMetrics.spacingMd,
-                      BrandMetrics.spacingMd,
-                    ),
-                    sliver: SliverList.list(
-                      children: [
-                        if (stale)
-                          Semantics(
-                            liveRegion: true,
-                            child: Card(
-                              child: ListTile(
-                                title: Text(
-                                  strings.catalogueCached(
-                                    dateLabel(snapshot.at),
+            previous != null &&
+            DateTime.now().difference(previous.at) <
+                const Duration(minutes: 10);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+          child: TextField(
+            decoration: InputDecoration(
+              labelText: strings.catalogueSearch,
+              prefixIcon: const Icon(Icons.search),
+            ),
+            maxLength: 100,
+            onChanged: (value) {
+              _debounce?.cancel();
+              _debounce = Timer(
+                const Duration(milliseconds: 300),
+                () => _change(value.trim(), _category),
+              );
+            },
+          ),
+        ),
+        if (categoryReading != null)
+          _CategorySelector(
+            value: _category,
+            reading: categoryReading,
+            onChange: (id) => _change(_search, id),
+            retry: () => ref.invalidate(_categoriesProvider(widget.store)),
+          ),
+        Expanded(
+          child: ShopAsync<CatalogueSnapshot>(
+            previous != null && (reading.hasError && stale || refreshing)
+                ? AsyncData(previous)
+                : reading,
+            retry: _retry,
+            builder: (snapshot) {
+              final first = snapshot.page;
+              final all = {
+                for (final product in [...first.items, ..._additional])
+                  product.id: product,
+              }.values;
+              final filtered = all.toList();
+              final cursor = _advanced ? _next : first.next;
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final largeText =
+                      MediaQuery.textScalerOf(context).scale(16) > 21;
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      _retry();
+                      try {
+                        await ref.read(provider.future);
+                      } on Failure {
+                        // The provider exposes the failure, along with any cached data.
+                      }
+                    },
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            BrandMetrics.spacingMd,
+                            0,
+                            BrandMetrics.spacingMd,
+                            BrandMetrics.spacingMd,
+                          ),
+                          sliver: SliverList.list(
+                            children: [
+                              if (stale)
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Card(
+                                    child: ListTile(
+                                      title: Text(
+                                        strings.catalogueCached(
+                                          dateLabel(snapshot.at),
+                                        ),
+                                      ),
+                                      trailing: IconButton(
+                                        tooltip: strings.retry,
+                                        onPressed: refreshing ? null : _retry,
+                                        icon: const Icon(Icons.refresh),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                trailing: IconButton(
-                                  tooltip: strings.retry,
-                                  onPressed: refreshing ? null : _retry,
-                                  icon: const Icon(Icons.refresh),
+                              Card(
+                                color: BrandColors.lavender,
+                                child: ListTile(
+                                  leading: const Icon(
+                                    Icons.location_on_outlined,
+                                  ),
+                                  title: Text(strings.shopDeliverTo),
+                                  subtitle: Text(
+                                    selection.address?.fields.label ??
+                                        selection.postalCode,
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => context.push('/delivery'),
                                 ),
                               ),
-                            ),
-                          ),
-                        Card(
-                          color: BrandColors.lavender,
-                          child: ListTile(
-                            leading: const Icon(Icons.location_on_outlined),
-                            title: Text(strings.shopDeliverTo),
-                            subtitle: Text(
-                              selection.address?.fields.label ??
-                                  selection.postalCode,
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => context.push('/delivery'),
-                          ),
-                        ),
-                        if (!selection.service.isOpen ||
-                            !selection.service.hasCapacity)
-                          DeliverySummary(selection.service),
-                        const SizedBox(height: BrandMetrics.spacingMd),
-                        TextField(
-                          decoration: InputDecoration(
-                            labelText: strings.catalogueSearch,
-                            prefixIcon: const Icon(Icons.search),
-                          ),
-                          onChanged: (value) => setState(
-                            () => _search = value.trim().toLowerCase(),
-                          ),
-                        ),
-                        if (widget.categories && brands.isNotEmpty) ...[
-                          const SizedBox(height: BrandMetrics.spacingMd),
-                          Text(
-                            strings.catalogueBrands,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Wrap(
-                            spacing: BrandMetrics.spacingSm,
-                            children: [
-                              ChoiceChip(
-                                label: Text(strings.catalogueAll),
-                                selected: _brand == null,
-                                onSelected: (_) =>
-                                    setState(() => _brand = null),
-                              ),
-                              for (final brand in brands)
-                                ChoiceChip(
-                                  label: Text(brand),
-                                  selected: _brand == brand,
-                                  onSelected: (_) =>
-                                      setState(() => _brand = brand),
-                                ),
+                              if (!selection.service.isOpen ||
+                                  !selection.service.hasCapacity)
+                                DeliverySummary(selection.service),
+                              const SizedBox(height: BrandMetrics.spacingMd),
                             ],
                           ),
-                        ],
+                        ),
+                        if (filtered.isEmpty)
+                          SliverToBoxAdapter(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: EmptyView(message: strings.catalogueEmpty),
+                            ),
+                          )
+                        else if (largeText || constraints.maxWidth < 350)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: BrandMetrics.spacingMd,
+                            ),
+                            sliver: SliverList.builder(
+                              itemCount: filtered.length,
+                              itemBuilder: (_, index) =>
+                                  _ProductCard(filtered[index], widget.store),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: BrandMetrics.spacingMd,
+                            ),
+                            sliver: SliverGrid.builder(
+                              gridDelegate:
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: 271,
+                                    mainAxisExtent: 265,
+                                    crossAxisSpacing: BrandMetrics.spacingSm,
+                                    mainAxisSpacing: BrandMetrics.spacingSm,
+                                  ),
+                              itemCount: filtered.length,
+                              itemBuilder: (_, index) =>
+                                  _ProductCard(filtered[index], widget.store),
+                            ),
+                          ),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.all(
+                              BrandMetrics.spacingMd,
+                            ),
+                            child: Column(
+                              children: [
+                                if (_loadError != null)
+                                  Text(failureText(context, _loadError)),
+                                if (cursor != null && !stale)
+                                  OutlinedButton(
+                                    onPressed: _busy || refreshing
+                                        ? null
+                                        : () => _loadMore(cursor),
+                                    child: Text(
+                                      _busy
+                                          ? strings.shopWorking
+                                          : strings.catalogueMore,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                  if (filtered.isEmpty)
-                    SliverToBoxAdapter(
-                      child: EmptyView(message: strings.catalogueEmpty),
-                    )
-                  else if (largeText || constraints.maxWidth < 350)
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: BrandMetrics.spacingMd,
-                      ),
-                      sliver: SliverList.builder(
-                        itemCount: filtered.length,
-                        itemBuilder: (_, index) =>
-                            _ProductCard(filtered[index], widget.store),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: BrandMetrics.spacingMd,
-                      ),
-                      sliver: SliverGrid.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 271,
-                              mainAxisExtent: 265,
-                              crossAxisSpacing: BrandMetrics.spacingSm,
-                              mainAxisSpacing: BrandMetrics.spacingSm,
-                            ),
-                        itemCount: filtered.length,
-                        itemBuilder: (_, index) =>
-                            _ProductCard(filtered[index], widget.store),
-                      ),
-                    ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-                      child: Column(
-                        children: [
-                          if (_loadError != null)
-                            Text(failureText(context, _loadError)),
-                          if (cursor != null && !stale)
-                            OutlinedButton(
-                              onPressed: _busy || refreshing
-                                  ? null
-                                  : () => _loadMore(cursor),
-                              child: Text(
-                                _busy
-                                    ? strings.shopWorking
-                                    : strings.catalogueMore,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategorySelector extends StatelessWidget {
+  const _CategorySelector({
+    required this.value,
+    required this.reading,
+    required this.onChange,
+    required this.retry,
+  });
+  final String? value;
+  final AsyncValue<List<ProductCategory>> reading;
+  final ValueChanged<String?> onChange;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = reading.asData?.value ?? [];
+    final byId = {for (final item in categories) item.id: item};
+    String label(ProductCategory category) {
+      final names = [category.name];
+      final seen = {category.id};
+      var parent = byId[category.parentId];
+      while (parent != null && seen.add(parent.id)) {
+        names.insert(0, parent.name);
+        parent = byId[parent.parentId];
+      }
+      return names.join(' › ');
+    }
+
+    if (reading.isLoading) return const LinearProgressIndicator();
+    if (reading.hasError) {
+      return TextButton(
+        onPressed: retry,
+        child: Text('${context.l10n.tabCategories} · ${context.l10n.retry}'),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BrandMetrics.spacingMd),
+      child: DropdownButton<String>(
+        value: byId.containsKey(value) ? value : '',
+        isExpanded: true,
+        items: [
+          DropdownMenuItem(value: '', child: Text(context.l10n.catalogueAll)),
+          for (final category in categories)
+            DropdownMenuItem(
+              value: category.id,
+              child: Text(label(category), overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (selected) => onChange(selected == '' ? null : selected),
+      ),
     );
   }
 }

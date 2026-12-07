@@ -1,6 +1,6 @@
 # API integration guide
 
-The FastAPI contract covers 226 operations across 206 paths. Business routes use `/v1`. Health and readiness use unversioned paths. Store, role, and ownership checks are documented separately from bearer authentication. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [Security and permissions matrix](../architecture/security-and-permissions.md)
+The FastAPI contract covers 232 operations across 211 paths. Business routes use `/v1`. Health and readiness use unversioned paths. Store, role, and ownership checks are documented separately from bearer authentication. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [Security and permissions matrix](../architecture/security-and-permissions.md)
 
 ## Shared client rules
 
@@ -23,6 +23,8 @@ Keep PII and document payloads out of analytics and notification debug logging. 
 See the [customer](customer-app-specification.md), [staff](staff-app-specification.md), and [admin](admin-web-specification.md) specifications for screen mapping and known contract boundaries.
 
 ## Frontend integration
+
+Customer discovery uses `GET /v1/catalogue/categories` and `GET /v1/catalogue` with `store_id`, optional literal `q`, `category_id`, and `after`. Keep filters unchanged across pages. Active category ancestors lead to eligible descendants. An owned display name is read and saved with `GET` or `PUT /v1/customer/profile`. Writes require `expected_revision` and `Idempotency-Key`. Saved preferences are available at `GET /v1/customer/notification-preferences` and customer-visible transactional events at `GET /v1/customer/notifications`. Credit-note detail is order-owned at `GET /v1/orders/{order_id}/credit-notes/{credit_id}`. Render invoice and credit exports from returned immutable document fields.
 
 The Flutter clients use Riverpod, GoRouter, Dio and secure storage. Keep API transport and session refresh in the data layer. UI components consume typed repositories. Treat route guards as presentation logic and keep backend authorization on every protected call. Staff can persist authorized intake drafts, count observations and native label photo captures with their original requester context. On reconnect, send the original command keys and payloads. A rejected or conflicting photo stays encrypted for review.
 

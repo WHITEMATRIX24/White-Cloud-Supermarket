@@ -372,6 +372,31 @@ async def test_publication_requires_each_gate_and_excludes_quarantined_stock(
     assert page.status_code == 200, page.text
     (item,) = page.json()["items"]
     assert item["available"] == 12 and item["price_paise"] == 4500
+    async with concurrent_sessions() as db:
+        parent = Category(code="ESSENTIALS", name="Household essentials")
+        hidden = Category(code="EMPTY-CATEGORY", name="Without eligible listings")
+        db.add_all([parent, hidden])
+        await db.flush()
+        parent_id, hidden_id = parent.id, hidden.id
+        child = await db.get(Category, scenario.category)
+        child.parent_id = parent_id
+    category_params = {"store_id": str(scenario.store)}
+    taxonomy = "/v1/catalogue/categories"
+    categories = (await scenario.client.get(taxonomy, params=category_params)).json()
+    assert {row["id"] for row in categories} == {str(parent_id), str(scenario.category)}
+    assert next(row for row in categories if row["id"] == str(scenario.category))[
+        "parent_id"
+    ] == str(parent_id)
+    for search, category, expected in (
+        ("CleAnEr", parent_id, [item]),
+        ("%", parent_id, []),
+        ("Cleaner", hidden_id, []),
+    ):
+        filtered = await scenario.client.get(
+            "/v1/catalogue", params=category_params | {"q": search, "category_id": str(category)}
+        )
+        assert filtered.status_code == 200, filtered.text
+        assert filtered.json()["items"] == expected
     assert "evidence" not in page.text and "risk" not in page.text and "private/" not in page.text
     detail = f"/v1/catalogue/products/{scenario.sku}"
     assert (
@@ -382,6 +407,7 @@ async def test_publication_requires_each_gate_and_excludes_quarantined_stock(
         await db.execute(update(Lot).values(reserved=12))
         await db.execute(update(StoreInventory).values(reserved=12))
     assert (await scenario.public()).json()["items"] == []
+    assert (await scenario.client.get(taxonomy, params=category_params)).json() == []
     assert_problem(
         await scenario.lot_action("hold", released.json()["decision_id"]),
         409,

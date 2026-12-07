@@ -48,6 +48,18 @@ typedef Product = ({
 });
 typedef Declaration = ({String state, String? value});
 typedef ProductMedia = ({Uri url, String alt});
+typedef ProductCategory = ({String id, String name, String? parentId});
+typedef CustomerProfile = ({
+  String? name,
+  DateTime phoneVerifiedAt,
+  int revision,
+});
+typedef CustomerNotice = ({
+  String event,
+  String reference,
+  String? orderId,
+  DateTime at,
+});
 typedef CartLine = ({
   String sku,
   int quantity,
@@ -145,8 +157,24 @@ typedef Invoice = ({
   List<InvoiceLine> lines,
 });
 typedef CreditNote = ({
+  String id,
   String number,
   DateTime issuedAt,
   int amount,
   String reason,
+});
+typedef CreditLine = ({
+  String description,
+  int quantity,
+  int taxable,
+  int cgst,
+  int sgst,
+  int igst,
+  int cess,
+});
+typedef CreditDocument = ({
+  CreditNote note,
+  String invoiceNumber,
+  List<CreditLine> lines,
+  CreditLine delivery,
 });

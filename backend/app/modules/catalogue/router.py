@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select, text, union
+from sqlalchemy import or_, select, text, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -901,23 +901,102 @@ async def _start_catalogue_read(db: AsyncSession, store_id: UUID) -> None:
         raise CommandProblem(404, "STORE_NOT_FOUND")
 
 
+class PublicCategory(BaseModel):
+    id: UUID
+    name: str
+    parent_id: UUID | None
+
+
+def _category_branch(category_id: UUID):
+    branch = (
+        select(Category.id)
+        .where(Category.id == category_id, Category.is_active)
+        .cte(recursive=True)
+    )
+    return branch.union(
+        select(Category.id)
+        .join(branch, Category.parent_id == branch.c.id)
+        .where(Category.is_active)
+    )
+
+
+@router.get("/catalogue/categories", tags=["customer catalogue"], responses={404: READ_ERRORS[404]})
+async def public_categories(store_id: UUID, db: Db) -> list[PublicCategory]:
+    await _start_catalogue_read(db, store_id)
+    now = datetime.now(UTC)
+    categories = {
+        category.id: category
+        for category in await db.scalars(select(Category).where(Category.is_active))
+    }
+    visible: set[UUID] = set()
+    after = None
+    while True:
+        query = (
+            select(StoreListing, ProductVersion)
+            .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+            .where(StoreListing.store_id == store_id, StoreListing.enabled)
+            .order_by(StoreListing.sku_id)
+            .limit(100)
+        )
+        if after:
+            query = query.where(StoreListing.sku_id > after)
+        batch = (await db.execute(query)).all()
+        for listing, version in batch:
+            if version.category_id in visible or version.category_id not in categories:
+                continue
+            _, item = await publication_status(db, store_id, version, listing, at=now)
+            if item:
+                parent = item.category_id
+                while parent in categories and parent not in visible:
+                    visible.add(parent)
+                    parent = categories[parent].parent_id
+        if len(batch) < 100:
+            break
+        after = batch[-1][0].sku_id
+    return [
+        PublicCategory(
+            id=row.id, name=row.name, parent_id=row.parent_id if row.parent_id in visible else None
+        )
+        for row in sorted(
+            (categories[key] for key in visible), key=lambda item: (item.name.casefold(), item.id)
+        )
+    ]
+
+
 @router.get("/catalogue", tags=["customer catalogue"], responses={404: READ_ERRORS[404]})
 async def catalogue(
     store_id: UUID,
     db: Db,
     after: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    q: Annotated[str, Query(max_length=100)] = "",
+    category_id: UUID | None = None,
 ) -> CataloguePage:
     await _start_catalogue_read(db, store_id)
     items = []
     now = datetime.now(UTC)
     while len(items) <= limit:
-        query = select(StoreListing).where(StoreListing.store_id == store_id, StoreListing.enabled)
+        query = (
+            select(StoreListing, ProductVersion)
+            .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+            .where(StoreListing.store_id == store_id, StoreListing.enabled)
+        )
+        if q.strip():
+            query = query.where(
+                or_(
+                    ProductVersion.name.icontains(q.strip(), autoescape=True),
+                    ProductVersion.brand.icontains(q.strip(), autoescape=True),
+                    ProductVersion.variant.icontains(q.strip(), autoescape=True),
+                )
+            )
+        if category_id:
+            query = query.where(
+                ProductVersion.category_id.in_(select(_category_branch(category_id).c.id))
+            )
         if after is not None:
             query = query.where(StoreListing.sku_id > after)
-        listings = (await db.scalars(query.order_by(StoreListing.sku_id).limit(100))).all()
-        for listing in listings:
-            version = await db.get(ProductVersion, listing.product_version_id)
+        listings = (await db.execute(query.order_by(StoreListing.sku_id).limit(100))).all()
+        for listing, version in listings:
             _, entry = await publication_status(db, store_id, version, listing, at=now)
             if entry:
                 items.append(entry)
@@ -925,7 +1004,7 @@ async def catalogue(
                     return CataloguePage(items=items[:limit], next_after=items[limit - 1].sku_id)
         if len(listings) < 100:
             break
-        after = listings[-1].sku_id
+        after = listings[-1][0].sku_id
     return CataloguePage(items=items, next_after=None)
 
 

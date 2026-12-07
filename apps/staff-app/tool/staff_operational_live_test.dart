@@ -33,6 +33,7 @@ T accepted<T>(Result<T> result) => result.when(
 
 void main() {
   const endpoint = String.fromEnvironment('STAFF_E2E_ORIGIN');
+  const system = bool.fromEnvironment('SYSTEM_E2E');
   late Uri origin;
   late Dio control;
   late Json fixture;
@@ -136,10 +137,12 @@ void main() {
   }
 
   Future<({String task, Bag bag, PickAllocation allocation, String pick})>
-  pack() async {
-    final queued = accepted(
-      await picker.queue(WorkQueue.picks),
-    ).singleWhere((task) => task.state == 'QUEUED');
+  pack({String? orderId}) async {
+    final queued = accepted(await picker.queue(WorkQueue.picks)).singleWhere(
+      (task) =>
+          task.state == 'QUEUED' &&
+          (orderId == null || task.orderId == orderId),
+    );
     accepted(await picker.claim(queued.id));
     final assigned = accepted(await picker.pick(queued.id));
     final allocation = assigned.allocations.single;
@@ -182,6 +185,259 @@ void main() {
       allocation: allocation,
       pick: queued.id,
     );
+  }
+
+  Future<Json> waitForSystem(String field) async {
+    for (var retry = 0; retry < 140; retry++) {
+      final state = jsonObject(
+        (await control.get<Object?>('/__system__/state')).data,
+      );
+      if (state[field] == true) return state;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    throw StateError('Cross-client milestone did not reach $field');
+  }
+
+  Future<void> onboardProduct() async {
+    final lookup = accepted(
+      await receiver.lookup((
+        scheme: BarcodeScheme.internal,
+        barcode: 'WC-WIRE-APPROVAL',
+      )),
+    );
+    var draft = accepted(
+      await receiver.sync((
+        key: commandKey(),
+        query: (scheme: BarcodeScheme.internal, barcode: lookup.barcode),
+        lookupId: lookup.id,
+        state: DraftSyncState.local,
+        server: null,
+        attempts: 0,
+      )),
+    );
+    final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
+    final label = accepted(await receiver.upload(png, 'image/png', 'LABEL'));
+    final photo = accepted(
+      await receiver.upload(png, 'image/png', 'PRODUCT_IMAGE'),
+    );
+    draft = accepted(await receiver.attach(draft, label));
+    draft = accepted(await receiver.attach(draft, photo));
+    final tax = accepted(
+      await receiver.choices(ReceivingOption.tax, ''),
+    ).first.id;
+    final supplier = accepted(
+      await receiver.choices(ReceivingOption.suppliers, ''),
+    ).single.id;
+    final bin = accepted(
+      await receiver.choices(ReceivingOption.bins, 'PENDING'),
+    ).single.id;
+    draft = accepted(
+      await receiver.edit(
+        draft,
+        supplier: supplier,
+        fields: {
+          'name': 'Staff wire test package',
+          'brand': 'Fixture',
+          'net_quantity': '250',
+          'quantity_unit': 'ml',
+          'mrp_paise': 5200,
+          'is_packaged_food': false,
+          'category_id': fixture['category'],
+          'tax_classification_id': tax,
+          'manufacturer': {
+            'state': 'CAPTURED',
+            'value': 'Fixture manufacturer',
+          },
+        },
+      ),
+    );
+    for (final field in accepted(
+      await receiver.comparison(draft.id),
+    ).observations) {
+      draft = accepted(
+        await receiver.confirm(
+          draft,
+          field,
+          label,
+          'Read directly from test packaging',
+        ),
+      );
+    }
+    draft = accepted(
+      await receiver.requestReview(
+        draft,
+        'All fixture label declarations captured',
+      ),
+    );
+    draft = accepted(await receiver.submit(draft));
+    expect(draft.state, 'SUBMITTED');
+    final version = accepted(
+      await receiver.choices(
+        ReceivingOption.versions,
+        'Staff wire test package',
+      ),
+    ).single;
+    final approval = '/v1/manager/products/${version.id}/approval/approve';
+    final body = {
+      'store_id': store,
+      'reason': 'Independent physical label review',
+      'expected_decision_id': null,
+      'evidence_ids': [label, photo],
+    };
+    expect(
+      (await StaffCommands(
+        receiverApi,
+      ).send(approval, jsonObject, body: body)).isErr,
+      isTrue,
+    );
+    if (system) {
+      final source = accepted(
+        await receiver.upload(png, 'image/png', 'PRODUCT'),
+      );
+      final lotEvidence = accepted(
+        await receiver.upload(png, 'image/png', 'LOT'),
+      );
+      await control.post<Object?>(
+        '/__system__/draft',
+        data: {
+          'draft': draft.id,
+          'version': version.id,
+          'label': label,
+          'photo': photo,
+          'source': source,
+          'lot_evidence': lotEvidence,
+        },
+      );
+      await waitForSystem('product_approved');
+    } else {
+      await command(managerApi, approval, body);
+    }
+    final reviewed = accepted(
+      await receiver.draftHistory(),
+    ).firstWhere((entry) => entry.draft.id == draft.id);
+    expect(reviewed.outcome, 'APPROVED');
+    final receipt = accepted(
+      await receiver.receive(
+        supplier: supplier,
+        version: version.id,
+        batch: 'WIRE-RECEIPT',
+        bin: bin,
+        quantity: 2,
+        mrp: 5200,
+        expires: '2028-08-25',
+      ),
+    );
+    final row = accepted(
+      await receiver.receiptHistory(),
+    ).firstWhere((entry) => entry.id == receipt);
+    expect(row.lots, 1);
+    expect(row.blocked, 2);
+    final received = accepted(
+      await receiver.lots(),
+    ).singleWhere((entry) => entry.batch == 'WIRE-RECEIPT');
+    expect(received.available, 0);
+    expect(received.blocked, 2);
+    newReceiptLot = received.id;
+    if (system) await control.post<Object?>('/__system__/lot/${received.id}');
+  }
+
+  if (system) {
+    test(
+      'picks, packs and delivers the same order placed by the Customer client',
+      () async {
+        Object? configured;
+        for (var retry = 0; retry < 140 && configured == null; retry++) {
+          configured = (await control.get<Object?>('/__system__/setup')).data;
+          if (configured == null) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        final setup = jsonObject(configured);
+        const newLogin = 'receiver.system-new';
+        const newPassword = 'fixture-new-staff-password';
+        final redeemed = await control.post<Object?>(
+          '/v1/staff/auth/enrollment',
+          data: {
+            'login_name': newLogin,
+            'enrollment_code': setup['enrollment_code'],
+            'password': newPassword,
+          },
+        );
+        expect(redeemed.statusCode, 200);
+        final freshDio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final freshApi = StaffApi(freshDio);
+        final freshSession = StaffSession(
+          freshApi,
+          MemorySecureStore(),
+          origin,
+        );
+        freshDio.interceptors.add(freshSession);
+        clients.add((freshDio, freshSession));
+        final assigned = accepted(
+          await freshSession.login(newLogin, newPassword, null),
+        );
+        expect(assigned.grants.single.storeId, setup['store']);
+        expect(assigned.stores.keys, [setup['store']]);
+        expect(
+          accepted(
+            await HttpReceiving(
+              freshApi,
+              setup['store']! as String,
+            ).receiptHistory(),
+          ),
+          isEmpty,
+        );
+        expect(
+          (await HttpReceiving(freshApi, store).receiptHistory()).isErr,
+          isTrue,
+        );
+        final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
+        final evidence = accepted(
+          await receiver.upload(png, 'image/png', 'LABEL'),
+        );
+        await control.post<Object?>('/__system__/evidence/$evidence');
+        await onboardProduct();
+        await waitForSystem('product_published');
+        String? orderId;
+        for (var retry = 0; retry < 130 && orderId == null; retry++) {
+          final state = jsonObject(
+            (await control.get<Object?>('/__system__/state')).data,
+          );
+          if (state['observed'] == true) {
+            orderId = state['order'] as String?;
+          } else {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        expect(
+          orderId,
+          isNotNull,
+          reason: 'Admin must inspect the Customer order before picking',
+        );
+        final work = await pack(orderId: orderId);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work.task))),
+        );
+        final attempt = accepted(await rider.requestProof(work.task));
+        final code =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/${attempt.id}',
+                  )).data,
+                )['code']
+                as String;
+        accepted(await rider.verifyProof(work.task, attempt, code));
+        final delivered = accepted(await rider.delivery(work.task));
+        expect(delivered.task.orderId, orderId);
+        expect(delivered.task.state, 'DELIVERED');
+        final database = await records();
+        expect(database['dispatches'], 1);
+        expect(database['physical'], 11);
+        expect(database['proofs'], 1);
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+    return;
   }
 
   test(
@@ -360,126 +616,7 @@ void main() {
 
   test(
     'A Receiver intake, independent review, searchable version and blocked receipt',
-    () async {
-      final lookup = accepted(
-        await receiver.lookup((
-          scheme: BarcodeScheme.internal,
-          barcode: 'WC-WIRE-APPROVAL',
-        )),
-      );
-      var draft = accepted(
-        await receiver.sync((
-          key: commandKey(),
-          query: (scheme: BarcodeScheme.internal, barcode: lookup.barcode),
-          lookupId: lookup.id,
-          state: DraftSyncState.local,
-          server: null,
-          attempts: 0,
-        )),
-      );
-      final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
-      final label = accepted(await receiver.upload(png, 'image/png', 'LABEL'));
-      final photo = accepted(
-        await receiver.upload(png, 'image/png', 'PRODUCT_IMAGE'),
-      );
-      draft = accepted(await receiver.attach(draft, label));
-      draft = accepted(await receiver.attach(draft, photo));
-      final tax = accepted(
-        await receiver.choices(ReceivingOption.tax, ''),
-      ).first.id;
-      final supplier = accepted(
-        await receiver.choices(ReceivingOption.suppliers, ''),
-      ).single.id;
-      final bin = accepted(
-        await receiver.choices(ReceivingOption.bins, 'PENDING'),
-      ).single.id;
-      draft = accepted(
-        await receiver.edit(
-          draft,
-          supplier: supplier,
-          fields: {
-            'name': 'Staff wire test package',
-            'brand': 'Fixture',
-            'net_quantity': '250',
-            'quantity_unit': 'ml',
-            'mrp_paise': 5200,
-            'is_packaged_food': false,
-            'category_id': fixture['category'],
-            'tax_classification_id': tax,
-            'manufacturer': {
-              'state': 'CAPTURED',
-              'value': 'Fixture manufacturer',
-            },
-          },
-        ),
-      );
-      for (final field in accepted(
-        await receiver.comparison(draft.id),
-      ).observations) {
-        draft = accepted(
-          await receiver.confirm(
-            draft,
-            field,
-            label,
-            'Read directly from test packaging',
-          ),
-        );
-      }
-      draft = accepted(
-        await receiver.requestReview(
-          draft,
-          'All fixture label declarations captured',
-        ),
-      );
-      draft = accepted(await receiver.submit(draft));
-      expect(draft.state, 'SUBMITTED');
-      final version = accepted(
-        await receiver.choices(
-          ReceivingOption.versions,
-          'Staff wire test package',
-        ),
-      ).single;
-      final approval = '/v1/manager/products/${version.id}/approval/approve';
-      final body = {
-        'store_id': store,
-        'reason': 'Independent physical label review',
-        'expected_decision_id': null,
-        'evidence_ids': [label, photo],
-      };
-      expect(
-        (await StaffCommands(
-          receiverApi,
-        ).send(approval, jsonObject, body: body)).isErr,
-        isTrue,
-      );
-      await command(managerApi, approval, body);
-      final reviewed = accepted(
-        await receiver.draftHistory(),
-      ).firstWhere((entry) => entry.draft.id == draft.id);
-      expect(reviewed.outcome, 'APPROVED');
-      final receipt = accepted(
-        await receiver.receive(
-          supplier: supplier,
-          version: version.id,
-          batch: 'WIRE-RECEIPT',
-          bin: bin,
-          quantity: 2,
-          mrp: 5200,
-          expires: '2028-08-25',
-        ),
-      );
-      final row = accepted(
-        await receiver.receiptHistory(),
-      ).firstWhere((entry) => entry.id == receipt);
-      expect(row.lots, 1);
-      expect(row.blocked, 2);
-      final received = accepted(
-        await receiver.lots(),
-      ).singleWhere((entry) => entry.batch == 'WIRE-RECEIPT');
-      expect(received.available, 0);
-      expect(received.blocked, 2);
-      newReceiptLot = received.id;
-    },
+    onboardProduct,
   );
 
   test(

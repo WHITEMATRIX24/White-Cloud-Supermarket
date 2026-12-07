@@ -153,6 +153,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'notifications',
                     builder: (_, _) => const PreferencePage(),
                   ),
+                  GoRoute(path: 'inbox', builder: (_, _) => const InboxPage()),
                   GoRoute(
                     path: 'support',
                     builder: (_, _) => const SupportCasesPage(),

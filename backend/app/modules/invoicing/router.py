@@ -214,6 +214,10 @@ async def credit_document(store_id: UUID, credit_id: UUID, db: Db, actor: Actor)
     if row is None:
         raise CommandProblem(404, "CREDIT_NOTE_NOT_FOUND")
     note, invoice = row
+    return await _credit_document(db, note, invoice)
+
+
+async def _credit_document(db: Db, note: CreditNote, invoice: Invoice) -> CreditDocument:
     lines = await db.execute(
         select(CreditLine, InvoiceLine.description)
         .join(InvoiceLine, InvoiceLine.id == CreditLine.invoice_line_id)
@@ -316,6 +320,19 @@ async def credits(order_id: UUID, db: Db, actor: Customer) -> CreditList:
     await _customer(db, actor, orders=True)
     await owner_order(db, actor.user_id, order_id)
     return await _credit_list(db, await _invoice(db, order_id))
+
+
+@router.get("/orders/{order_id}/credit-notes/{credit_id}")
+async def owned_credit(order_id: UUID, credit_id: UUID, db: Db, actor: Customer) -> CreditDocument:
+    await _customer(db, actor, orders=True)
+    await owner_order(db, actor.user_id, order_id)
+    invoice = await _invoice(db, order_id)
+    note = await db.scalar(
+        select(CreditNote).where(CreditNote.id == credit_id, CreditNote.invoice_id == invoice.id)
+    )
+    if not note:
+        raise CommandProblem(404, "CREDIT_NOTE_NOT_FOUND")
+    return await _credit_document(db, note, invoice)
 
 
 async def _credit_list(db: Db, invoice: Invoice) -> CreditList:

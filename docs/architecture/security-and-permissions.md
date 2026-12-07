@@ -31,7 +31,8 @@ The Admin app accepts MFA-verified Managers and Super Admins. The opaque cookie 
 
 | Surface | Enforcement |
 | --- | --- |
-| Customer resources | Owner checks apply to orders, payment reads, invoices, address management and support. Foreign resource identifiers do not grant visibility. |
+| Customer resources | Owner checks apply to profiles, orders, payment reads, invoices, credit notes, address management, notification preferences, inbox and support. Profile writes accept the display name with the expected revision and an idempotency key. The inbox has an event allowlist and omits delivery payloads, provider responses, OTPs and internal messages. |
+| Public discovery and cache | The selected store and publication eligibility scope catalogue search and category reads. The Customer app caches a bounded first page of public product cards by API origin, Customer scope and store. It labels data stale during network failure and verifies prices and availability online for commerce actions. |
 | Assisted lookup and monitoring | Redis rate limits exact-phone POST lookups. Lookup is audited and returns an opaque session. Recovery requires the originating agent, assigned store, an active customer and an unexpired editable session. Consent gates private address and cart access. Monitoring returns operational state and omits phone numbers, payment links and customer credentials. |
 | Staff and Rider access | Staff identity exposes workspace metadata for unrevoked authorized assignments. An active assigned Rider with delivery permission can read the delivery contact while their attempt remains open. Cash history filters both store and Rider. |
 | Return handoff | `receipt.submit` permits a Receiver to resolve a known bag label and record physical handoff on a failed delivery in the assigned store. Manager-only delivery monitoring, approved reattempt, disposition and return closure retain their existing permission and MFA checks. |

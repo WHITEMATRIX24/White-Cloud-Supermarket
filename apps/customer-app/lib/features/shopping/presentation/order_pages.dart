@@ -12,6 +12,7 @@ import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
 import 'package:white_cloud_customer/core/widgets/error_view.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/fiscal_document.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
@@ -484,6 +485,7 @@ class InvoicePage extends ConsumerWidget {
                     document.total,
                     strong: true,
                   ),
+                  FiscalActions(invoice: document),
                   const Divider(),
                   Text(
                     strings.orderCredits,
@@ -503,6 +505,11 @@ class InvoicePage extends ConsumerWidget {
                                     '${dateLabel(credit.issuedAt)} · ${credit.reason}',
                                   ),
                                   trailing: Text(money(credit.amount)),
+                                  onTap: () => showDialog<void>(
+                                    context: context,
+                                    builder: (_) =>
+                                        _CreditPreview(id, credit, document),
+                                  ),
                                 ),
                             ],
                           ),
@@ -510,6 +517,48 @@ class InvoicePage extends ConsumerWidget {
                 ],
               ),
             ),
+    );
+  }
+}
+
+final _creditDocumentProvider = FutureProvider.autoDispose
+    .family<CreditDocument, (String, String)>((ref, key) async {
+      ref.watch(customerIdProvider);
+      return requireResult(
+        await ref.watch(shopProvider).credit(key.$1, key.$2),
+      );
+    });
+
+class _CreditPreview extends ConsumerWidget {
+  const _CreditPreview(this.orderId, this.note, this.invoice);
+  final String orderId;
+  final CreditNote note;
+  final Invoice invoice;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = _creditDocumentProvider((orderId, note.id));
+    return AlertDialog(
+      title: Text(note.number),
+      scrollable: true,
+      content: ShopAsync(
+        ref.watch(provider),
+        retry: () => ref.invalidate(provider),
+        builder: (credit) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(note.reason),
+            Text('${context.l10n.orderInvoice} ${credit.invoiceNumber}'),
+            for (final line in credit.lines)
+              AmountRow(
+                line.description,
+                line.taxable + line.cgst + line.sgst + line.igst + line.cess,
+              ),
+            AmountRow(context.l10n.checkoutPayable, note.amount, strong: true),
+            FiscalActions(invoice: invoice, credit: credit),
+          ],
+        ),
+      ),
     );
   }
 }

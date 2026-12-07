@@ -57,7 +57,7 @@ Notation: PK = primary key, FK = foreign key, UQ = unique. Unless noted, identif
 | Table | Key fields / relationships | Constraints and purpose |
 |---|---|---|
 | users | id PK; account_type; status; created_at; updated_at | CUSTOMER or STAFF; ACTIVE, SUSPENDED, DISABLED (proposed). Do not delete identities referenced by transactions. |
-| customer_profiles | user_id PK/FK users; phone_e164 UQ; phone_verified_at; display_name nullable | Created after verified phone OTP. Phone normalization before lookup; no unauthenticated identity disclosure. |
+| customer_profiles | user_id PK/FK users, phone_e164 UQ, phone_verified_at, nullable display_name, revision | Created after verified phone OTP. An owned display-name update requires the expected profile revision. |
 | staff_profiles | user_id PK/FK users; employee_code UQ; login_name UQ; display_name; contact_phone nullable | Staff identities are provisioned by authorized Super Admin, not customer signup. Login name normalized. |
 | staff_credentials | staff_id PK/FK staff_profiles; password_hash; changed_at | Password hashes only, never plaintext. Credential updates revoke relevant sessions. Proposed Argon2id. |
 | mfa_credentials | id PK; staff_id FK; method; encrypted_secret nullable; key_version nullable; verified_at nullable; revoked_at nullable | MFA required for Manager and Super Admin. TOTP is a proposed first method; encryption keys external to DB. Do not expose secrets in logs. |

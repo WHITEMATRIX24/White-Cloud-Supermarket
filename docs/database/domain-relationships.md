@@ -1,6 +1,6 @@
 # Implemented domain relationships
 
-These Mermaid diagrams use the migrated PostgreSQL foreign keys at revision `0022_business_operations`. Each diagram shows relationships inside one group. Cross-group references follow the diagrams. The master view selects the main operational paths.
+These Mermaid diagrams use the migrated PostgreSQL foreign keys at revision `0023_customer_profile_details`. Each diagram shows relationships inside one group. Cross-group references follow the diagrams. The master view selects the main operational paths.
 
 ## Identity, platform and audit
 

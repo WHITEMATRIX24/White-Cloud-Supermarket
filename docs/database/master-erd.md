@@ -1,6 +1,6 @@
 # Master ERD
 
-This view follows the implemented PostgreSQL schema at `0022_business_operations`. The [domain relationship diagrams](domain-relationships.md) show every mapped table and all same-domain foreign keys. Their final section lists cross-domain keys. The [physical data dictionary](master-data-dictionary.md) lists columns, constraints, indexes and mutation guards.
+This view follows the implemented PostgreSQL schema at `0023_customer_profile_details`. The latest revision adds two columns to `customer_profiles` and preserves its relationships. The [domain relationship diagrams](domain-relationships.md) show every mapped table and all same-domain foreign keys. Their final section lists cross-domain keys. The [physical data dictionary](master-data-dictionary.md) lists columns, constraints, indexes and mutation guards.
 
 ```mermaid
 erDiagram

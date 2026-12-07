@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
@@ -26,6 +27,24 @@ class AccountPage extends ConsumerWidget {
             child: BrandMark(width: 210),
           ),
           const SizedBox(height: BrandMetrics.spacingMd),
+          ShopAsync(
+            ref.watch(_profileProvider),
+            retry: () => ref.invalidate(_profileProvider),
+            builder: (profile) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(profile.name ?? strings.accountName),
+                subtitle: Text(
+                  '${strings.accountPhoneVerified} · ${dateLabel(profile.phoneVerifiedAt)}',
+                ),
+                trailing: const Icon(Icons.edit_outlined),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _ProfileEditor(profile),
+                ),
+              ),
+            ),
+          ),
           Card(
             child: Column(
               children: [
@@ -38,6 +57,11 @@ class AccountPage extends ConsumerWidget {
                   leading: const Icon(Icons.notifications_none),
                   title: Text(strings.accountNotifications),
                   onTap: () => context.push('/account/notifications'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.inbox_outlined),
+                  title: Text(strings.notificationInbox),
+                  onTap: () => context.push('/account/inbox'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.support_agent_outlined),
@@ -66,6 +90,105 @@ class AccountPage extends ConsumerWidget {
     );
   }
 }
+
+final _profileProvider = FutureProvider.autoDispose<CustomerProfile>((
+  ref,
+) async {
+  ref.watch(customerIdProvider);
+  return requireResult(await ref.watch(shopProvider).profile());
+});
+
+class _ProfileEditor extends ConsumerStatefulWidget {
+  const _ProfileEditor(this.profile);
+  final CustomerProfile profile;
+
+  @override
+  ConsumerState<_ProfileEditor> createState() => _ProfileEditorState();
+}
+
+class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
+  late final _text = TextEditingController(text: widget.profile.name);
+  Failure? _failure;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _failure = null;
+    });
+    final value = _text.text.trim();
+    final name = value.isEmpty ? null : value;
+    final profile = widget.profile;
+    final result = await ref.read(commandKeysProvider).run((
+      'profile',
+      profile.revision,
+      name,
+    ), (key) => ref.read(shopProvider).saveProfile(profile, name, key));
+    if (!mounted) return;
+    if (result.isOk) {
+      ref.invalidate(_profileProvider);
+      Navigator.of(context).pop();
+      return;
+    }
+    final failure = result.failureOrNull;
+    if (failure is ServerFailure && failure.statusCode == 409) {
+      ref.invalidate(_profileProvider);
+    }
+    setState(() {
+      _saving = false;
+      _failure = failure;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final failure = _failure;
+    final changed = failure is ServerFailure && failure.statusCode == 409;
+    return AlertDialog(
+      title: Text(strings.accountName),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _text,
+            enabled: !_saving && !changed,
+            maxLength: 120,
+            decoration: InputDecoration(labelText: strings.accountName),
+          ),
+          if (failure != null)
+            Text(
+              changed ? strings.profileChanged : failureText(context, failure),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        FilledButton(
+          onPressed: _saving || changed ? null : _save,
+          child: Text(strings.shopSave),
+        ),
+      ],
+    );
+  }
+}
+
+final _preferencesProvider = FutureProvider.autoDispose<Map<String, bool>>((
+  ref,
+) async {
+  ref.watch(customerIdProvider);
+  return requireResult(await ref.watch(shopProvider).preferences());
+});
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -124,51 +247,126 @@ class _PreferencePageState extends ConsumerState<PreferencePage> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final preferences = ref.watch(_preferencesProvider);
     return ShopPage(
       title: strings.accountNotifications,
-      child: ListView(
-        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-        children: [
-          Text(strings.notificationInfo),
-          const SizedBox(height: BrandMetrics.spacingMd),
-          if (_failure != null) Text(failureText(context, _failure)),
-          for (final channel in const ['SMS', 'PUSH', 'EMAIL'])
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      channel,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (_saved[channel] != null)
+      child: ShopAsync(
+        preferences,
+        retry: () => ref.invalidate(_preferencesProvider),
+        builder: (stored) => ListView(
+          padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+          children: [
+            Text(strings.notificationInfo),
+            const SizedBox(height: BrandMetrics.spacingMd),
+            if (_failure != null) Text(failureText(context, _failure)),
+            for (final channel in const ['SMS', 'PUSH', 'EMAIL'])
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        '${strings.notificationSaved} · ${_saved[channel]! ? strings.notificationEnable : strings.notificationDisable}',
+                        channel,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    Wrap(
-                      spacing: BrandMetrics.spacingSm,
-                      children: [
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _save(channel, enabled: true),
-                          child: Text(strings.notificationEnable),
+                      if (_saved[channel] != null || stored[channel] != null)
+                        Text(
+                          (_saved[channel] ?? stored[channel] ?? false)
+                              ? strings.preferenceEnabled
+                              : strings.preferenceDisabled,
                         ),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _save(channel, enabled: false),
-                          child: Text(strings.notificationDisable),
-                        ),
-                      ],
-                    ),
-                  ],
+                      Wrap(
+                        spacing: BrandMetrics.spacingSm,
+                        children: [
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _save(channel, enabled: true),
+                            child: Text(strings.notificationEnable),
+                          ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _save(channel, enabled: false),
+                            child: Text(strings.notificationDisable),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final _inboxProvider = FutureProvider.autoDispose<List<CustomerNotice>>((
+  ref,
+) async {
+  ref.watch(customerIdProvider);
+  final repo = ref.watch(shopProvider);
+  final notices = <CustomerNotice>[];
+  String? after;
+  do {
+    final page = requireResult(await repo.notifications(after: after));
+    notices.addAll(page.items);
+    after = page.next;
+  } while (after != null && notices.length < 100 && ref.mounted);
+  return notices;
+});
+
+class InboxPage extends ConsumerWidget {
+  const InboxPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.l10n;
+    String title(String event) => switch (event) {
+      'ORDER_CONFIRMED' => strings.noticeOrderConfirmed,
+      'ORDER_DISPATCHED' => strings.noticeDispatched,
+      'DELIVERY_FAILED' => strings.noticeDeliveryFailed,
+      'ORDER_CANCELLED' => strings.noticeCancelled,
+      'PAYMENT_PAID' => strings.noticePaid,
+      'REFUND_INITIATED' => strings.noticeRefundStarted,
+      'REFUND_SETTLED' => strings.noticeRefundSettled,
+      _ => strings.notificationInbox,
+    };
+    return ShopPage(
+      title: strings.notificationInbox,
+      child: ShopAsync(
+        ref.watch(_inboxProvider),
+        retry: () => ref.invalidate(_inboxProvider),
+        builder: (items) => RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(_inboxProvider);
+            try {
+              await ref.read(_inboxProvider.future);
+            } on Failure {
+              /* rendered by ShopAsync */
+            }
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              if (items.isEmpty) EmptyView(message: strings.notificationEmpty),
+              for (final item in items)
+                ListTile(
+                  title: Text(title(item.event)),
+                  subtitle: Text('${item.reference} · ${dateLabel(item.at)}'),
+                  trailing: item.orderId == null
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: item.orderId == null
+                      ? null
+                      : () => context.push('/orders/${item.orderId}'),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

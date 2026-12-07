@@ -1,0 +1,61 @@
+# Disposable Phase 3.4 integration services. Use with docker-compose.test.yml.
+x-system-environment: &system-environment
+  APP_ENV: test
+  DATABASE_URL: postgresql+asyncpg://integration_test:integration_test_only@db-test:5432/white_cloud_test
+  REDIS_URL: redis://redis-test:6379/0
+  CELERY_BROKER_URL: redis://redis-test:6379/1
+  CELERY_RESULT_BACKEND: redis://redis-test:6379/2
+  S3_ENDPOINT_URL: http://storage-test:9000
+  S3_BUCKET: white-cloud-system-test
+  S3_ACCESS_KEY: integration-test
+  S3_SECRET_KEY: integration-test-only
+  CHECKOUT_PAYMENT_PROVIDER: local
+  CHECKOUT_PAYMENT_WEBHOOK_SECRET: isolated-system-test-payment-only
+  COMMERCE_CHECKOUT_ENABLED: "true"
+  ASSISTED_CHECKOUT_ENABLED: "true"
+  ASSISTED_SMS_LOCAL_ENABLED: "true"
+  NOTIFICATION_SMS_PROVIDER: local
+  COMMERCE_SWEEP_SECONDS: 15
+  INVENTORY_EXPIRY_INTERVAL_SECONDS: 60
+  PAYMENT_RECONCILIATION_SECONDS: 60
+  CORS_ORIGINS: http://127.0.0.1:3001,http://127.0.0.1:3002,http://127.0.0.1:3033
+
+x-system-runtime: &system-runtime
+  image: white-cloud-api
+  environment: *system-environment
+  volumes:
+    - ./backend:/app
+  depends_on:
+    db-test:
+      condition: service_healthy
+    redis-test:
+      condition: service_healthy
+    storage-test:
+      condition: service_started
+
+services:
+  storage-test:
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: integration-test
+      MINIO_ROOT_PASSWORD: integration-test-only
+    tmpfs:
+      - /data
+
+  test:
+    environment: *system-environment
+
+  api-test:
+    <<: *system-runtime
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:18045:8000"
+
+  worker-test:
+    <<: *system-runtime
+    command: celery -A app.worker.celery_app.celery_app worker --loglevel=INFO --concurrency=2
+
+  beat-test:
+    <<: *system-runtime
+    command: celery -A app.worker.celery_app.celery_app beat --loglevel=INFO --schedule=/tmp/system-test-beat

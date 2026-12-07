@@ -1,0 +1,54 @@
+# Phase 3.4 system integration report
+
+Phase 3.4 remains in progress. The coordinated acceptance covers store setup and Staff enrollment, product onboarding and publication, and one online order through payment, Staff delivery, Admin reconciliation and fiscal export. D–N still have acceptance gaps. [Scenario-by-scenario tracker](phase-3-4-integration-tracker.md)
+
+## Runtime and contracts
+
+Customer and Staff use typed Flutter repositories against FastAPI `/v1`. Admin uses the authenticated Next.js gateway and an encrypted session held in shared Redis. The same backend applies ownership, role, store, MFA, expected revisions and idempotency. PostgreSQL remains authoritative for custody, ordering, payments and documents. The browser and Flutter clients refresh the relevant views after each handoff. Test-only fixture signals coordinate the order of operations while the clients submit the real business commands.
+
+The regular Compose stack and Admin Redis overlay retain the development database and private object storage. The disposable `white-cloud-system` project uses separate PostgreSQL, Redis and S3-compatible storage. Its FastAPI, worker and Beat services use test configuration and deterministic adapters. The coordinated fixture runs in an isolated schema and shares the object store. The worker smoke checks use the migrated test schema and do not settle the fixture's business data. The public API accepted the configured loopback Customer origin and rejected an unapproved origin. [Windows CMD startup and test procedure](../runbooks/system-integration.md)
+
+| Change | Contract and behavior |
+| --- | --- |
+| Catalogue discovery | Extended `GET /v1/catalogue` with literal `q` and `category_id`, preserving stable pagination and publication checks. Added `GET /v1/catalogue/categories` for the eligible category tree. |
+| Customer profile | Added owner-only `GET` and `PUT /v1/customer/profile`. The editable field is `display_name`. Writes require the expected revision and an idempotency key. |
+| Notifications | Added saved preference and customer-visible event reads at `/v1/customer/notification-preferences` and `/v1/customer/notifications`. The inbox returns event types and references. |
+| Fiscal documents | Added owned order credit-note detail at `/v1/orders/{order_id}/credit-notes/{credit_id}`. The Customer viewer generates branded PDFs from persisted invoice and credit fields and exposes platform print and export. |
+| Schema | Revision `0023_customer_profile_details` adds nullable `display_name` and a positive `revision` defaulting to `1`. The predecessor upgrade preserved the synthetic existing Customer and the database still has 131 application tables. |
+
+The OpenAPI snapshot has 232 operations across 211 paths. The Admin projection derives from that snapshot. [API integration guide](api-integration-guide.md) · [Security matrix](../architecture/security-and-permissions.md) · [Physical data dictionary](../database/master-data-dictionary.md)
+
+## Reconciliation evidence
+
+- A verified store readiness before activation, the approved staff grant, another-store denial, and Customer serviceability for the configured postcode.
+- B linked the approved version across private evidence, independent review, receipt, lot verification, released custody and the visible listing. Customer read two available units, ₹49.00 selling price and ₹52.00 MRP from the API.
+- C checked verified capture, firm inventory reservations and committed capacity before fulfilment. After delivery, Admin checked a one-unit stock deduction and zero inventory reconciliation issues. The issued invoice total matched the accepted and captured amount. Customer received the delivered state, transactional inbox and invoice for that same order, then produced PDF bytes.
+- Existing regressions cover other inventory, payment, capacity, document and notification invariants. The full cross-domain results for D–N require coordinated execution. [Integration tracker](phase-3-4-integration-tracker.md)
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| Full backend regression | 198 passed, 0 failed, 0 skipped. Pytest reported 183 warnings. |
+| Targeted checkout boundary regression | 4 passed, 0 failed, 46 other commerce tests deselected. The final-capacity case fixes the quote clock and matches hold durations so both channels target exactly one available delivery window. |
+| Backend lint and formatting | Ruff lint and formatting passed. |
+| Database and contract | Clean migration passed. A seeded `0022` database reached `0023` with the prior profile intact. `alembic check` found no pending changes. OpenAPI and Admin projections matched. |
+| Customer and Staff shared wire suite | 1 Customer test, 1 Staff test and 1 Admin production browser test passed together. Fixture completed successfully. |
+| Flutter automated regression | Customer 24 passed and Staff 38 passed. Both reported 0 failed and 0 skipped. Both analyzers and Dart format checks passed. |
+| Flutter builds | Both web production builds and both JDK 17 Android debug builds passed. The Staff emulator APK was built for x86-64. |
+| Android emulator | API 36. Customer and Staff cold activity launches passed. The final Customer rebuild could not replace the older installed debug APK after the emulator ran low on disk. |
+| Admin automated regression | 8 unit and form tests passed with 0 failed and 0 skipped. TypeScript checks, contract validation, lint and the production build passed. Lint reported 8 starter warnings. |
+| Admin production browser regression | 2 passed, 0 failed, 0 skipped, including shared Redis sessions across independent Next.js processes and Manager and Super Admin acceptance. An initial run encountered an unavailable CDP browser. Restarting the isolated browser resolved it. |
+| Real infrastructure | 1 worker and private-storage smoke test passed after the worker restart. Each of the six registrations executed twice and returned successfully. Beat dispatched periodic work, and storage denied unsigned reads. An authenticated Admin session read returned `200` before Redis interruption and `503` during it. |
+| Branding | Asset and token verification passed, including 17 foreground pairs at a 4.5:1 contrast ratio or higher. Existing shared logo assets were used for the browser, Flutter clients and fiscal PDF. |
+
+## Decisions and open checks
+
+- The Customer cache keeps a single unfiltered first page of up to 48 public cards for 24 hours. It matches the API origin, Customer scope and store. Offline search filters those cached cards. The cold-start flow still needs a resolved authenticated store to display its snapshot. Checkout, payment and reservations require the API.
+- The inbox loads up to 100 recent transactional events. Verified phone changes and promotional messaging require separate scope. The app reads saved notification preferences regardless of the configured delivery provider.
+- Customer documents use the device's PDF printing and sharing infrastructure. A generated invoice was verified through the network fixture. Device print dialogs, OS export interoperability and non-Latin PDF glyph rendering remain checks.
+- Live payment, Dynamic UPI, SMS, certified provider settlement and production deployment depend on separate environment setup. Local verification used synthetic identities and deterministic adapters. iOS runtime requires macOS and Xcode.
+- Follow-up security acceptance should include already-open revoked clients across all grant types, customer document and private evidence isolation under interruptions, Redis recovery and replay after ambiguous external responses. These are verification items for Phase 3.5 and the applicable Phase 3.4 acceptance gaps.
+- The repository-wide Admin format check reports 165 files, including the generated OpenAPI projection. Its generator check passed. The eight Admin lint warnings come from starter components and parsing utilities. The build also reported toolchain deprecation warnings for the current Android Gradle and Kotlin versions.
+
+The local checkpoint is identified by its Git subject `Implement Phase 3.4 system integration checkpoint`.

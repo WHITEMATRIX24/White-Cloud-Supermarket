@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
@@ -5,11 +7,15 @@ import 'package:white_cloud_customer/core/network/customer_api.dart';
 import 'package:white_cloud_customer/features/auth/data/customer_session.dart';
 import 'package:white_cloud_customer/features/shopping/data/http_shop_repository.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/fiscal_document.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 
 import '../test/support/shop_test_transport.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // Keep asset loading available for PDF verification while using the loopback API.
+  HttpOverrides.global = null;
   test(
     'isolated PostgreSQL and Redis order from OTP to delivery, invoice and support',
     () async {
@@ -39,6 +45,18 @@ void main() {
 
       await signIn('+919810000001');
       expect(requireResult(await session.restore()), isNotNull);
+      const system = bool.fromEnvironment('SYSTEM_E2E');
+      final profile = requireResult(await repo.profile());
+      expect(profile.name, isNull);
+      final changed = requireResult(
+        await repo.saveProfile(profile, 'Integration customer', commandKey()),
+      );
+      expect(changed.revision, profile.revision + 1);
+      expect(requireResult(await repo.profile()).name, changed.name);
+      expect(
+        (await repo.saveProfile(profile, 'Stale name', commandKey())).isErr,
+        isTrue,
+      );
       expect(
         requireResult(await repo.setPreference('SMS', enabled: false)),
         isFalse,
@@ -47,6 +65,7 @@ void main() {
         requireResult(await repo.setPreference('SMS', enabled: true)),
         isTrue,
       );
+      expect(requireResult(await repo.preferences())['SMS'], isTrue);
       const AddressFields fields = (
         label: 'Integration address',
         recipient: 'Test customer',
@@ -72,7 +91,63 @@ void main() {
       expect(availability.storeId, estimate.storeId);
       expect(estimate.hasCapacity, isTrue);
       final store = estimate.storeId!;
-      final product = requireResult(await repo.catalogue(store)).items.single;
+      final category = requireResult(await repo.categories(store)).single;
+      if (system) {
+        Json? configured;
+        for (var retry = 0; retry < 140 && configured == null; retry++) {
+          configured = (await control.get<Json>('/__system__/setup')).data;
+          if (configured == null) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        expect(configured, isNotNull);
+        final newService = requireResult(
+          await repo.service(configured!['postal_code']! as String),
+        );
+        expect(newService.storeId, configured['store']);
+        expect(newService.isOpen, isTrue);
+        expect(newService.hasCapacity, isTrue);
+        Json? state;
+        for (
+          var retry = 0;
+          retry < 140 && state?['product_published'] != true;
+          retry++
+        ) {
+          state = (await control.get<Json>('/__system__/state')).data!;
+          if (state['product_published'] != true) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        expect(state?['product_published'], isTrue);
+        final newlyPublished = requireResult(
+          await repo.catalogue(
+            store,
+            search: 'Staff wire test package',
+            category: category.id,
+          ),
+        ).items.single;
+        expect(newlyPublished.price, 4900);
+        expect(newlyPublished.mrp, 5200);
+        expect(newlyPublished.available, 2);
+        expect(
+          requireResult(await repo.product(store, newlyPublished.id)).version,
+          (state!['draft'] as Json)['version'],
+        );
+      }
+      final product = requireResult(
+        await repo.catalogue(store, search: 'Cleaner'),
+      ).items.single;
+      expect(category.id, product.categoryId);
+      expect(
+        requireResult(
+          await repo.catalogue(
+            store,
+            search: product.name,
+            category: category.id,
+          ),
+        ).items.single.id,
+        product.id,
+      );
       expect(
         requireResult(await repo.product(store, product.id)).name,
         product.name,
@@ -116,13 +191,42 @@ void main() {
       final capture = await control.post<Json>(
         '/__customer_test__/capture/${placed.id}',
       );
-      expect(capture.data?['notification_submitted'], isTrue);
+      expect(
+        capture.data?[system
+            ? 'notification_enqueued'
+            : 'notification_submitted'],
+        isTrue,
+      );
       expect(requireResult(await repo.payment(placed.id)).status, 'PAID');
       expect(
         requireResult(await repo.order(placed.id)).summary.order.status,
         'CONFIRMED',
       );
-      await control.post<Object?>('/__customer_test__/deliver/${placed.id}');
+      final notices = requireResult(await repo.notifications());
+      expect(
+        notices.items.any(
+          (notice) =>
+              notice.orderId == placed.id && notice.event == 'ORDER_CONFIRMED',
+        ),
+        isTrue,
+      );
+      if (system) {
+        var ready = false;
+        for (var retry = 0; retry < 140 && !ready; retry++) {
+          final state = (await control.get<Json>('/__system__/state')).data!;
+          expect(state['order'], placed.id);
+          ready = state['invoiced'] == true;
+          if (!ready) await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        expect(
+          ready,
+          isTrue,
+          reason:
+              'Staff delivery and Admin invoice for the same Customer order',
+        );
+      } else {
+        await control.post<Object?>('/__customer_test__/deliver/${placed.id}');
+      }
       final delivered = requireResult(await repo.order(placed.id));
       expect(delivered.summary.order.status, 'DELIVERED');
       expect(
@@ -131,6 +235,8 @@ void main() {
       );
       final invoice = requireResult(await repo.invoice(placed.id));
       expect(invoice.total, quote.payable);
+      final pdf = await fiscalPdf(invoice);
+      expect(String.fromCharCodes(pdf.take(4)), '%PDF');
       final printPath = '/v1/orders/${placed.id}/invoice/print';
       final printed = await dio.get<String>(
         printPath,
@@ -165,6 +271,8 @@ void main() {
 
       requireResult(await session.logout());
       await signIn('+919810000002');
+      expect(requireResult(await repo.profile()).name, isNull);
+      expect(requireResult(await repo.notifications()).items, isEmpty);
       expect(
         (await repo.address(addressId)).failureOrNull,
         isA<ServerFailure>().having(
@@ -194,5 +302,6 @@ void main() {
       requireResult(await session.logout());
       await control.post<Object?>('/__customer_test__/completed');
     },
+    timeout: const Timeout(Duration(minutes: 3)),
   );
 }

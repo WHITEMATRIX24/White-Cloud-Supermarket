@@ -137,14 +137,42 @@ class HttpShopRepository implements ShopRepository {
   Future<Result<ShopPageData<Product>>> catalogue(
     String store, {
     String? after,
+    String? search,
+    String? category,
     ReadScope? scope,
   }) => _object(
     'GET',
     _catalogue,
     (value) => page(value, decodeProduct),
-    query: {'store_id': store, 'limit': 48, ..._cursor(after)},
+    query: {
+      'store_id': store,
+      'limit': 48,
+      'q': ?search,
+      'category_id': ?category,
+      ..._cursor(after),
+    },
     signedIn: false,
     scope: scope,
+  );
+
+  @override
+  Future<Result<List<ProductCategory>>> categories(
+    String store, {
+    ReadScope? scope,
+  }) => _api.request(
+    'GET',
+    '$_catalogue/categories',
+    (data) => rows(
+      data,
+      (entry) => (
+        id: string(entry, 'id'),
+        name: string(entry, 'name'),
+        parentId: entry['parent_id'] as String?,
+      ),
+    ),
+    query: {'store_id': store},
+    signedIn: false,
+    cancelToken: _readToken(scope),
   );
 
   @override
@@ -288,6 +316,14 @@ class HttpShopRepository implements ShopRepository {
       _object('GET', '$_orders/$orderId/invoice', decodeInvoice);
 
   @override
+  Future<Result<CreditDocument>> credit(String orderId, String creditId) =>
+      _object(
+        'GET',
+        '$_orders/$orderId/credit-notes/$creditId',
+        decodeCreditDocument,
+      );
+
+  @override
   Future<Result<List<CreditNote>>> credits(String orderId) => _object(
     'GET',
     '$_orders/$orderId/credit-notes',
@@ -331,5 +367,58 @@ class HttpShopRepository implements ShopRepository {
         '/v1/customer/notification-preferences/$channel',
         (data) => flag(data, 'optional_enabled'),
         body: {'optional_enabled': enabled},
+      );
+
+  @override
+  Future<Result<Map<String, bool>>> preferences() => _api.request(
+    'GET',
+    '/v1/customer/notification-preferences',
+    (data) => Map.fromEntries(
+      rows(
+        data,
+        (entry) =>
+            MapEntry(string(entry, 'channel'), flag(entry, 'optional_enabled')),
+      ),
+    ),
+  );
+
+  CustomerProfile _profile(Json data) => (
+    name: data['display_name'] as String?,
+    phoneVerifiedAt: DateTime.parse(string(data, 'phone_verified_at')),
+    revision: integer(data, 'revision'),
+  );
+
+  @override
+  Future<Result<CustomerProfile>> profile() =>
+      _object('GET', '/v1/customer/profile', _profile);
+
+  @override
+  Future<Result<CustomerProfile>> saveProfile(
+    CustomerProfile current,
+    String? name,
+    String key,
+  ) => _object(
+    'PUT',
+    '/v1/customer/profile',
+    _profile,
+    body: {..._revision(current.revision), 'display_name': name},
+    key: key,
+  );
+
+  @override
+  Future<Result<ShopPageData<CustomerNotice>>> notifications({String? after}) =>
+      _object(
+        'GET',
+        '/v1/customer/notifications',
+        (data) => page(
+          data,
+          (entry) => (
+            event: string(entry, 'event_type'),
+            reference: string(entry, 'public_ref'),
+            orderId: entry['order_id'] as String?,
+            at: DateTime.parse(string(entry, 'created_at')),
+          ),
+        ),
+        query: _cursor(after),
       );
 }

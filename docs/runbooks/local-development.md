@@ -1,5 +1,7 @@
 # Local development runbook
 
+The [system integration runbook](system-integration.md) provides Windows CMD startup commands for all three applications, the disposable acceptance stack and coordinated A–C verification.
+
 ## Prerequisites
 
 - Git

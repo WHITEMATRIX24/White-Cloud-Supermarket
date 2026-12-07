@@ -1299,6 +1299,34 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
           }
         ]
       }
@@ -1920,7 +1948,10 @@
             "name": "action",
             "required": true,
             "schema": {
-              "enum": ["enable", "disable"],
+              "enum": [
+                "enable",
+                "disable"
+              ],
               "title": "Action",
               "type": "string"
             }
@@ -1994,7 +2025,12 @@
             "name": "action",
             "required": true,
             "schema": {
-              "enum": ["verify", "hold", "reject", "release"],
+              "enum": [
+                "verify",
+                "hold",
+                "reject",
+                "release"
+              ],
               "title": "Action",
               "type": "string"
             }
@@ -2105,7 +2141,11 @@
             "name": "action",
             "required": true,
             "schema": {
-              "enum": ["approve", "reject", "request-correction"],
+              "enum": [
+                "approve",
+                "reject",
+                "request-correction"
+              ],
               "title": "Action",
               "type": "string"
             }
@@ -2152,7 +2192,11 @@
             "name": "action",
             "required": true,
             "schema": {
-              "enum": ["verify", "hold", "reject"],
+              "enum": [
+                "verify",
+                "hold",
+                "reject"
+              ],
               "title": "Action",
               "type": "string"
             }
@@ -2521,7 +2565,13 @@
             "name": "kind",
             "required": true,
             "schema": {
-              "enum": ["categories", "suppliers", "tax", "versions", "skus"],
+              "enum": [
+                "categories",
+                "suppliers",
+                "tax",
+                "versions",
+                "skus"
+              ],
               "title": "Kind",
               "type": "string"
             }
@@ -3504,7 +3554,12 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": ["PENDING", "LEASED", "DONE", "DEAD"],
+                  "enum": [
+                    "PENDING",
+                    "LEASED",
+                    "DONE",
+                    "DEAD"
+                  ],
                   "type": "string"
                 },
                 {
@@ -4048,7 +4103,13 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": ["CREATING", "OPEN", "FAILED", "EXPIRED", "CAPTURED"],
+                  "enum": [
+                    "CREATING",
+                    "OPEN",
+                    "FAILED",
+                    "EXPIRED",
+                    "CAPTURED"
+                  ],
                   "type": "string"
                 },
                 {
@@ -4082,7 +4143,11 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": ["UNCHECKED", "CHECKED", "EXCEPTION"],
+                  "enum": [
+                    "UNCHECKED",
+                    "CHECKED",
+                    "EXCEPTION"
+                  ],
                   "type": "string"
                 },
                 {
@@ -4236,7 +4301,12 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": ["REQUESTED", "PROCESSING", "SETTLED", "REVIEW"],
+                  "enum": [
+                    "REQUESTED",
+                    "PROCESSING",
+                    "SETTLED",
+                    "REVIEW"
+                  ],
                   "type": "string"
                 },
                 {
@@ -4454,7 +4524,10 @@
             "name": "kind",
             "required": true,
             "schema": {
-              "enum": ["riders", "pickers"],
+              "enum": [
+                "riders",
+                "pickers"
+              ],
               "title": "Kind",
               "type": "string"
             }
@@ -4839,7 +4912,11 @@
             "name": "action",
             "required": true,
             "schema": {
-              "enum": ["request-review", "request-correction", "abandon"],
+              "enum": [
+                "request-review",
+                "request-correction",
+                "abandon"
+              ],
               "title": "Action",
               "type": "string"
             }
@@ -5162,7 +5239,11 @@
           "declarations": {
             "additionalProperties": {
               "items": {
-                "enum": ["CAPTURED", "NOT_DECLARED", "NOT_APPLICABLE"],
+                "enum": [
+                  "CAPTURED",
+                  "NOT_DECLARED",
+                  "NOT_APPLICABLE"
+                ],
                 "type": "string"
               },
               "maxItems": 3,
@@ -5278,7 +5359,11 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "enum": ["SMS", "PUSH", "EMAIL"],
+            "enum": [
+              "SMS",
+              "PUSH",
+              "EMAIL"
+            ],
             "title": "Channel",
             "type": "string"
           },
@@ -5298,7 +5383,12 @@
             "type": "string"
           }
         },
-        "required": ["event_type", "channel", "template_ref", "expected_revision"],
+        "required": [
+          "event_type",
+          "channel",
+          "template_ref",
+          "expected_revision"
+        ],
         "title": "TemplateInput",
         "type": "object"
       },
@@ -5323,7 +5413,11 @@
             "type": "string"
           }
         },
-        "required": ["reason", "code", "name"],
+        "required": [
+          "reason",
+          "code",
+          "name"
+        ],
         "title": "NamedInput",
         "type": "object"
       },
@@ -5359,7 +5453,13 @@
             "type": "string"
           }
         },
-        "required": ["reason", "code", "name", "legal_entity_id", "timezone"],
+        "required": [
+          "reason",
+          "code",
+          "name",
+          "legal_entity_id",
+          "timezone"
+        ],
         "title": "StoreInput",
         "type": "object"
       },
@@ -5390,7 +5490,11 @@
             "type": "string"
           }
         },
-        "required": ["reason", "service_area_id", "postal_code"],
+        "required": [
+          "reason",
+          "service_area_id",
+          "postal_code"
+        ],
         "title": "CoverageInput",
         "type": "object"
       },
@@ -5412,7 +5516,11 @@
             "type": "string"
           }
         },
-        "required": ["reason", "expected_active", "active"],
+        "required": [
+          "reason",
+          "expected_active",
+          "active"
+        ],
         "title": "LifecycleChange",
         "type": "object"
       },
@@ -5531,7 +5639,13 @@
             "type": "string"
           },
           "role": {
-            "enum": ["RECEIVER", "PICKER_PACKER", "RIDER", "CALL_DESK_AGENT", "MANAGER"],
+            "enum": [
+              "RECEIVER",
+              "PICKER_PACKER",
+              "RIDER",
+              "CALL_DESK_AGENT",
+              "MANAGER"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -5541,7 +5655,14 @@
             "type": "string"
           }
         },
-        "required": ["reason", "role", "store_id", "login_name", "employee_code", "display_name"],
+        "required": [
+          "reason",
+          "role",
+          "store_id",
+          "login_name",
+          "employee_code",
+          "display_name"
+        ],
         "title": "Provision",
         "type": "object"
       },
@@ -5560,7 +5681,9 @@
             "type": "string"
           }
         },
-        "required": ["reason"],
+        "required": [
+          "reason"
+        ],
         "title": "CredentialRequest",
         "type": "object"
       },
@@ -5574,7 +5697,9 @@
             "type": "string"
           }
         },
-        "required": ["reason"],
+        "required": [
+          "reason"
+        ],
         "title": "StaffDecision",
         "type": "object"
       },
@@ -5588,7 +5713,13 @@
             "type": "string"
           },
           "role": {
-            "enum": ["RECEIVER", "PICKER_PACKER", "RIDER", "CALL_DESK_AGENT", "MANAGER"],
+            "enum": [
+              "RECEIVER",
+              "PICKER_PACKER",
+              "RIDER",
+              "CALL_DESK_AGENT",
+              "MANAGER"
+            ],
             "title": "Role",
             "type": "string"
           },
@@ -5598,7 +5729,11 @@
             "type": "string"
           }
         },
-        "required": ["reason", "role", "store_id"],
+        "required": [
+          "reason",
+          "role",
+          "store_id"
+        ],
         "title": "Assignment",
         "type": "object"
       },
@@ -5606,7 +5741,11 @@
         "additionalProperties": false,
         "properties": {
           "expected_status": {
-            "enum": ["ACTIVE", "DISABLED", "SUSPENDED"],
+            "enum": [
+              "ACTIVE",
+              "DISABLED",
+              "SUSPENDED"
+            ],
             "title": "Expected Status",
             "type": "string"
           },
@@ -5617,12 +5756,19 @@
             "type": "string"
           },
           "status": {
-            "enum": ["ACTIVE", "DISABLED"],
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ],
             "title": "Status",
             "type": "string"
           }
         },
-        "required": ["reason", "expected_status", "status"],
+        "required": [
+          "reason",
+          "expected_status",
+          "status"
+        ],
         "title": "StatusRequest",
         "type": "object"
       },
@@ -5665,7 +5811,10 @@
           },
           "status": {
             "default": "ACTIVE",
-            "enum": ["ACTIVE", "DISABLED"],
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -5714,7 +5863,12 @@
             "type": "string"
           }
         },
-        "required": ["starts_at", "ends_at", "expected_revision", "reason"],
+        "required": [
+          "starts_at",
+          "ends_at",
+          "expected_revision",
+          "reason"
+        ],
         "title": "EffectiveConfig",
         "type": "object"
       },
@@ -5734,7 +5888,10 @@
             "type": "string"
           }
         },
-        "required": ["expected_revision", "reason"],
+        "required": [
+          "expected_revision",
+          "reason"
+        ],
         "title": "ConfigBody",
         "type": "object"
       },
@@ -5859,7 +6016,10 @@
           },
           "status": {
             "default": "ACTIVE",
-            "enum": ["ACTIVE", "DISABLED"],
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -5957,7 +6117,10 @@
             "type": "boolean"
           }
         },
-        "required": ["verified_unsent", "reason"],
+        "required": [
+          "verified_unsent",
+          "reason"
+        ],
         "title": "ReplayInput",
         "type": "object"
       },
@@ -5995,7 +6158,13 @@
             "type": "string"
           }
         },
-        "required": ["expected_revision", "reason", "effective_from", "effective_to", "intervals"],
+        "required": [
+          "expected_revision",
+          "reason",
+          "effective_from",
+          "effective_to",
+          "intervals"
+        ],
         "title": "ScheduleInput",
         "type": "object"
       },
@@ -6019,7 +6188,11 @@
             "type": "integer"
           }
         },
-        "required": ["weekday", "opens_at", "closes_at"],
+        "required": [
+          "weekday",
+          "opens_at",
+          "closes_at"
+        ],
         "title": "IntervalInput",
         "type": "object"
       },
@@ -6032,7 +6205,9 @@
             "type": "string"
           }
         },
-        "required": ["rider_id"],
+        "required": [
+          "rider_id"
+        ],
         "title": "RiderInput",
         "type": "object"
       },
@@ -6040,7 +6215,11 @@
         "additionalProperties": false,
         "properties": {
           "reason": {
-            "enum": ["CUSTOMER_RESCHEDULED", "ADDRESS_CONFIRMED", "COLLECTION_RESOLVED"],
+            "enum": [
+              "CUSTOMER_RESCHEDULED",
+              "ADDRESS_CONFIRMED",
+              "COLLECTION_RESOLVED"
+            ],
             "title": "Reason",
             "type": "string"
           },
@@ -6050,7 +6229,10 @@
             "type": "string"
           }
         },
-        "required": ["rider_id", "reason"],
+        "required": [
+          "rider_id",
+          "reason"
+        ],
         "title": "Reattempt",
         "type": "object"
       },
@@ -6069,7 +6251,10 @@
             "type": "boolean"
           }
         },
-        "required": ["support_reviewed", "reason"],
+        "required": [
+          "support_reviewed",
+          "reason"
+        ],
         "title": "FinalReturnReview",
         "type": "object"
       },
@@ -6077,7 +6262,11 @@
         "additionalProperties": false,
         "properties": {
           "decision": {
-            "enum": ["KEEP_BLOCKED", "SELLABLE", "MISSING_REVIEWED"],
+            "enum": [
+              "KEEP_BLOCKED",
+              "SELLABLE",
+              "MISSING_REVIEWED"
+            ],
             "title": "Decision",
             "type": "string"
           },
@@ -6093,7 +6282,10 @@
             "type": "string"
           }
         },
-        "required": ["decision", "reason"],
+        "required": [
+          "decision",
+          "reason"
+        ],
         "title": "DispositionInput",
         "type": "object"
       },
@@ -6106,7 +6298,9 @@
             "type": "string"
           }
         },
-        "required": ["picker_id"],
+        "required": [
+          "picker_id"
+        ],
         "title": "AssignPicker",
         "type": "object"
       },
@@ -6120,7 +6314,9 @@
             "type": "integer"
           }
         },
-        "required": ["expected_revision"],
+        "required": [
+          "expected_revision"
+        ],
         "title": "EditRevision",
         "type": "object"
       },
@@ -6144,7 +6340,11 @@
             "type": "string"
           }
         },
-        "required": ["store_id", "reason", "expected_revision"],
+        "required": [
+          "store_id",
+          "reason",
+          "expected_revision"
+        ],
         "title": "ListingBody",
         "type": "object"
       },
@@ -6176,7 +6376,12 @@
           "hold_cause": {
             "anyOf": [
               {
-                "enum": ["AUTHENTICITY_HOLD", "DAMAGE", "EXPIRY", "OTHER"],
+                "enum": [
+                  "AUTHENTICITY_HOLD",
+                  "DAMAGE",
+                  "EXPIRY",
+                  "OTHER"
+                ],
                 "type": "string"
               },
               {
@@ -6207,7 +6412,12 @@
             "type": "string"
           }
         },
-        "required": ["store_id", "reason", "expected_decision_id", "evidence_ids"],
+        "required": [
+          "store_id",
+          "reason",
+          "expected_decision_id",
+          "evidence_ids"
+        ],
         "title": "LotVerificationBody",
         "type": "object"
       },
@@ -6301,7 +6511,12 @@
             "type": "string"
           }
         },
-        "required": ["store_id", "reason", "expected_decision_id", "evidence_ids"],
+        "required": [
+          "store_id",
+          "reason",
+          "expected_decision_id",
+          "evidence_ids"
+        ],
         "title": "DataDecisionBody",
         "type": "object"
       },
@@ -6352,7 +6567,12 @@
             "type": "string"
           }
         },
-        "required": ["store_id", "reason", "expected_decision_id", "evidence_ids"],
+        "required": [
+          "store_id",
+          "reason",
+          "expected_decision_id",
+          "evidence_ids"
+        ],
         "title": "VerificationBody",
         "type": "object"
       },
@@ -6381,7 +6601,11 @@
             "type": "string"
           }
         },
-        "required": ["rider_id", "order_ids", "received_paise"],
+        "required": [
+          "rider_id",
+          "order_ids",
+          "received_paise"
+        ],
         "title": "CashReceipt",
         "type": "object"
       },
@@ -6395,7 +6619,9 @@
             "type": "string"
           }
         },
-        "required": ["reason"],
+        "required": [
+          "reason"
+        ],
         "title": "CashVarianceReview",
         "type": "object"
       },
@@ -6403,7 +6629,10 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "enum": ["accept", "recount"],
+            "enum": [
+              "accept",
+              "recount"
+            ],
             "title": "Action",
             "type": "string"
           },
@@ -6414,7 +6643,10 @@
             "type": "string"
           }
         },
-        "required": ["action", "reason"],
+        "required": [
+          "action",
+          "reason"
+        ],
         "title": "Review",
         "type": "object"
       },
@@ -6428,7 +6660,9 @@
             "type": "string"
           }
         },
-        "required": ["reason"],
+        "required": [
+          "reason"
+        ],
         "title": "Acknowledgement",
         "type": "object"
       },
@@ -6436,7 +6670,10 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "enum": ["approve", "reject"],
+            "enum": [
+              "approve",
+              "reject"
+            ],
             "title": "Action",
             "type": "string"
           },
@@ -6453,7 +6690,11 @@
             "type": "string"
           }
         },
-        "required": ["action", "expected_revision", "reason"],
+        "required": [
+          "action",
+          "expected_revision",
+          "reason"
+        ],
         "title": "Disposition",
         "type": "object"
       },
@@ -6508,7 +6749,10 @@
             "type": "string"
           }
         },
-        "required": ["reason", "review_ref"],
+        "required": [
+          "reason",
+          "review_ref"
+        ],
         "title": "CreditInput",
         "type": "object"
       },
@@ -6571,7 +6815,11 @@
             "$ref": "#/components/schemas/TaxCredit"
           }
         },
-        "required": ["invoice_line_id", "quantity", "tax"],
+        "required": [
+          "invoice_line_id",
+          "quantity",
+          "tax"
+        ],
         "title": "CreditItem",
         "type": "object"
       },
@@ -6579,12 +6827,18 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "enum": ["approve", "publish", "archive"],
+            "enum": [
+              "approve",
+              "publish",
+              "archive"
+            ],
             "title": "Action",
             "type": "string"
           }
         },
-        "required": ["action"],
+        "required": [
+          "action"
+        ],
         "title": "StateChange",
         "type": "object"
       },
@@ -6642,7 +6896,10 @@
             "title": "Order Item Id"
           }
         },
-        "required": ["category", "message"],
+        "required": [
+          "category",
+          "message"
+        ],
         "title": "CaseInput",
         "type": "object"
       },
@@ -6664,12 +6921,19 @@
             "type": "array"
           },
           "reason": {
-            "enum": ["SUPPORT_APPROVED", "ORDER_CANCELLED", "SHORTAGE"],
+            "enum": [
+              "SUPPORT_APPROVED",
+              "ORDER_CANCELLED",
+              "SHORTAGE"
+            ],
             "title": "Reason",
             "type": "string"
           }
         },
-        "required": ["amount_paise", "reason"],
+        "required": [
+          "amount_paise",
+          "reason"
+        ],
         "title": "RefundInput",
         "type": "object"
       },
@@ -6688,7 +6952,10 @@
             "type": "string"
           }
         },
-        "required": ["order_item_id", "amount_paise"],
+        "required": [
+          "order_item_id",
+          "amount_paise"
+        ],
         "title": "RefundLine",
         "type": "object"
       },
@@ -6702,7 +6969,9 @@
             "type": "string"
           }
         },
-        "required": ["reason"],
+        "required": [
+          "reason"
+        ],
         "title": "CheckRequest",
         "type": "object"
       },
@@ -6728,7 +6997,10 @@
             "type": "string"
           }
         },
-        "required": ["file", "alt_text"],
+        "required": [
+          "file",
+          "alt_text"
+        ],
         "title": "Body_upload_v1_manager_stores__store_id__products__version_id__media_post",
         "type": "object"
       },
@@ -6747,7 +7019,9 @@
             "type": "string"
           }
         },
-        "required": ["message"],
+        "required": [
+          "message"
+        ],
         "title": "StaffMessageInput",
         "type": "object"
       },
@@ -6766,7 +7040,10 @@
             "type": "string"
           }
         },
-        "required": ["expected_revision", "payout_reference"],
+        "required": [
+          "expected_revision",
+          "payout_reference"
+        ],
         "title": "PayoutEvidence",
         "type": "object"
       },
@@ -6792,7 +7069,11 @@
             "type": "string"
           }
         },
-        "required": ["expected_revision", "amount_paise", "reason"],
+        "required": [
+          "expected_revision",
+          "amount_paise",
+          "reason"
+        ],
         "title": "Remedy",
         "type": "object"
       },
@@ -6812,12 +7093,22 @@
             "type": "string"
           },
           "state": {
-            "enum": ["UNDER_REVIEW", "WAITING_CUSTOMER", "ESCALATED", "RESOLVED", "CLOSED"],
+            "enum": [
+              "UNDER_REVIEW",
+              "WAITING_CUSTOMER",
+              "ESCALATED",
+              "RESOLVED",
+              "CLOSED"
+            ],
             "title": "State",
             "type": "string"
           }
         },
-        "required": ["expected_revision", "state", "reason"],
+        "required": [
+          "expected_revision",
+          "state",
+          "reason"
+        ],
         "title": "Transition",
         "type": "object"
       },
@@ -6839,7 +7130,11 @@
             "type": "string"
           }
         },
-        "required": ["store_id", "reason", "content"],
+        "required": [
+          "store_id",
+          "reason",
+          "content"
+        ],
         "title": "RevisionBody",
         "type": "object"
       },
@@ -6954,7 +7249,9 @@
             "title": "Variant"
           }
         },
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "VersionContent",
         "type": "object"
       },
@@ -6990,7 +7287,10 @@
             "type": "boolean"
           }
         },
-        "required": ["is_packaged_food", "declarations"],
+        "required": [
+          "is_packaged_food",
+          "declarations"
+        ],
         "title": "LabelContent",
         "type": "object"
       },
@@ -6998,7 +7298,12 @@
         "additionalProperties": false,
         "properties": {
           "state": {
-            "enum": ["CAPTURED", "NOT_DECLARED", "NOT_APPLICABLE", "UNCAPTURED"],
+            "enum": [
+              "CAPTURED",
+              "NOT_DECLARED",
+              "NOT_APPLICABLE",
+              "UNCAPTURED"
+            ],
             "title": "State",
             "type": "string"
           },
@@ -7030,7 +7335,9 @@
             "title": "Value"
           }
         },
-        "required": ["state"],
+        "required": [
+          "state"
+        ],
         "title": "Declaration",
         "type": "object"
       },
@@ -7069,7 +7376,11 @@
             "type": "string"
           }
         },
-        "required": ["name", "value", "unit"],
+        "required": [
+          "name",
+          "value",
+          "unit"
+        ],
         "title": "Nutrient",
         "type": "object"
       },
@@ -7088,7 +7399,10 @@
             "type": "string"
           }
         },
-        "required": ["expected_revision", "reason"],
+        "required": [
+          "expected_revision",
+          "reason"
+        ],
         "title": "StateAction",
         "type": "object"
       }

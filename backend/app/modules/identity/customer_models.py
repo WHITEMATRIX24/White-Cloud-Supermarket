@@ -12,12 +12,15 @@ class CustomerProfile(Base):
     __table_args__ = (
         ForeignKeyConstraint(["user_id", "account_type"], ["users.id", "users.account_type"]),
         CheckConstraint("account_type = 'CUSTOMER'", name="ck_customer_profiles_account_type"),
+        CheckConstraint("revision > 0", name="ck_customer_profile_revision"),
     )
 
     user_id: Mapped[UUID] = mapped_column(primary_key=True)
     account_type: Mapped[str] = mapped_column(String(8), server_default="CUSTOMER")
     phone_e164: Mapped[str] = mapped_column(String(16), unique=True)
     phone_verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    display_name: Mapped[str | None] = mapped_column(String(120))
+    revision: Mapped[int] = mapped_column(server_default="1")
 
 
 class CustomerOtpChallenge(Base):

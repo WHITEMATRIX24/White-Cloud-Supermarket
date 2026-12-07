@@ -60,7 +60,12 @@ from app.modules.payments.reconciliation import reconcile_payments
 from app.modules.payments.refunds import process_refunds
 from app.modules.payments.service import record_notice
 from app.modules.platform.models import ServiceArea, ServiceAreaPostalCode, StoreServiceArea
-from app.modules.platform.operating import ScheduleInput, create_schedule
+from app.modules.platform.operating import (
+    EffectiveConfig,
+    ScheduleInput,
+    create_closure,
+    create_schedule,
+)
 from app.modules.taxation.commerce import (
     ProductTaxInput,
     StoreTaxInput,
@@ -317,9 +322,9 @@ async def setup_shop(
 
 
 @pytest.fixture
-async def shop(scenario: Scenario, concurrent_sessions: Sessions, monkeypatch) -> Shop:
+async def shop(scenario: Scenario, concurrent_sessions: Sessions, monkeypatch, request) -> Shop:
     monkeypatch.setattr(settings, "commerce_checkout_enabled", True)
-    return await setup_shop(scenario, concurrent_sessions)
+    return await setup_shop(scenario, concurrent_sessions, orders=getattr(request, "param", 5))
 
 
 async def balances(s: Shop) -> tuple[int, int, int, int]:
@@ -651,7 +656,7 @@ async def desk_post(shop: Shop, path: str, body: dict, key: UUID | None = None):
     )
 
 
-async def consented_desk_quote(shop: Shop):
+async def consented_desk_quote(shop: Shop, *, quantity: int = 2):
     customer_address = await shop.address()
     other_address = await shop.address(customer=1)
     await shop.cart(1)
@@ -680,7 +685,7 @@ async def consented_desk_quote(shop: Shop):
         await desk_post(
             shop,
             base + f"/items/{shop.scenario.sku}",
-            {"action": "add", "quantity": 2, "expected_revision": cart["revision"]},
+            {"action": "add", "quantity": quantity, "expected_revision": cart["revision"]},
         )
     )
     assert good(await shop.request("GET", "/cart"))["id"] != cart["id"]
@@ -810,6 +815,97 @@ async def test_assisted_pay_at_door_is_firm_and_collection_due(shop: Shop, call_
     async with shop.sessions() as db:
         codes = list(await db.scalars(select(OrderException.code)))
         assert "PAY_AT_DOOR_COLLECTION_OVERDUE" in codes
+
+
+async def test_online_and_assisted_compete_for_the_same_final_stock(shop: Shop, call_desk):
+    base, confirmation = await consented_desk_quote(shop, quantity=12)
+    quote = await shop.quote(12, customer=1)
+    online_key, phone_key = uuid4(), uuid4()
+    online, phone = await gather(
+        shop.place(quote, 1, key=online_key),
+        desk_post(shop, base + "/orders", confirmation, phone_key),
+    )
+    assert sorted([online.status_code, phone.status_code]) == [201, 409]
+    assert_problem(online if online.status_code == 409 else phone, 409, "STOCK_UNAVAILABLE")
+    if online.status_code == 201:
+        assert good(await shop.place(quote, 1, key=online_key), 201) == good(online, 201)
+    else:
+        replay = await desk_post(shop, base + "/orders", confirmation, phone_key)
+        assert good(replay, 201) == good(phone, 201)
+    assert await balances(shop) == (12, 12, 1, 1)
+
+
+async def test_online_and_assisted_reject_an_expired_lot(shop: Shop, call_desk):
+    base, confirmation = await consented_desk_quote(shop)
+    quote = await shop.quote(2, customer=1)
+    async with shop.sessions() as db:
+        lot = await db.get(Lot, shop.scenario.lot)
+        lot.expires_on = date.today() - timedelta(days=1)
+    online, phone = await gather(
+        shop.place(quote, 1), desk_post(shop, base + "/orders", confirmation)
+    )
+    assert_problem(online, 409, "STOCK_UNAVAILABLE")
+    assert_problem(phone, 409, "STOCK_UNAVAILABLE")
+    assert await balances(shop) == (12, 0, 0, 0)
+
+
+@pytest.fixture
+def shared_capacity_deadline(shop: Shop, monkeypatch):
+    # Both channels must quote the same delivery window to contend for capacity.
+    class QuoteClock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return shop.at
+
+    monkeypatch.setattr(quote_service, "datetime", QuoteClock)
+    monkeypatch.setattr(settings, "assisted_hold_minutes", settings.checkout_hold_minutes)
+
+
+@pytest.mark.parametrize("shop", [1], indirect=True)
+async def test_online_and_assisted_compete_for_the_same_final_capacity(
+    shop: Shop, call_desk, shared_capacity_deadline
+):
+    base, confirmation = await consented_desk_quote(shop, quantity=1)
+    quote = await shop.quote(1, customer=1)
+    async with shop.sessions() as db:
+        assisted = await db.get(quote_service.CheckoutQuote, UUID(confirmation["quote_id"]))
+        assert assisted.window_start == datetime.fromisoformat(quote["window_start"])
+    online, phone = await gather(
+        shop.place(quote, 1), desk_post(shop, base + "/orders", confirmation)
+    )
+    assert sorted([online.status_code, phone.status_code]) == [201, 409]
+    assert_problem(online if online.status_code == 409 else phone, 409, "CAPACITY_UNAVAILABLE")
+    assert await balances(shop) == (12, 1, 1, 1)
+
+
+async def test_online_and_assisted_reconcile_a_concurrent_store_closure(
+    shop: Shop, call_desk, shared_capacity_deadline
+):
+    base, confirmation = await consented_desk_quote(shop, quantity=1)
+    quote = await shop.quote(1, customer=1)
+
+    async def close_store():
+        async with shop.sessions() as db:
+            return await create_closure(
+                db,
+                shop.scenario.store,
+                shop.scenario.admin,
+                uuid4(),
+                EffectiveConfig(
+                    starts_at=datetime.fromisoformat(quote["window_start"]),
+                    ends_at=shop.at + timedelta(days=8),
+                    expected_revision=0,
+                    reason="Operational safety test",
+                ),
+            )
+
+    online, phone, _ = await gather(
+        shop.place(quote, 1), desk_post(shop, base + "/orders", confirmation), close_store()
+    )
+    assert online.status_code in (201, 409)
+    assert phone.status_code in (201, 409)
+    await shop.sweep()
+    assert await balances(shop) == (12, 0, 0, sum(r.status_code == 201 for r in (online, phone)))
 
 
 async def test_cart_ownership_duplicates_revisions_and_advisory_quote(shop: Shop):

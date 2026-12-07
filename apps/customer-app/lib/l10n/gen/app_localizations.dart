@@ -605,7 +605,7 @@ abstract class AppLocalizations {
   /// No description provided for @catalogueSearch.
   ///
   /// In en, this message translates to:
-  /// **'Search loaded products'**
+  /// **'Search products'**
   String get catalogueSearch;
 
   /// No description provided for @catalogueEmpty.
@@ -629,7 +629,7 @@ abstract class AppLocalizations {
   /// No description provided for @catalogueBrands.
   ///
   /// In en, this message translates to:
-  /// **'Browse by brand'**
+  /// **'Browse categories'**
   String get catalogueBrands;
 
   /// No description provided for @catalogueAll.
@@ -1141,6 +1141,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Issued'**
   String get invoiceIssued;
+
+  /// No description provided for @accountName.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get accountName;
+
+  /// No description provided for @accountPhoneVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone verified'**
+  String get accountPhoneVerified;
+
+  /// No description provided for @profileChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile changed. Close this form and reopen it to review the current profile.'**
+  String get profileChanged;
+
+  /// No description provided for @notificationInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get notificationInbox;
+
+  /// No description provided for @notificationEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No order updates yet.'**
+  String get notificationEmpty;
+
+  /// No description provided for @preferenceEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional messages enabled'**
+  String get preferenceEnabled;
+
+  /// No description provided for @preferenceDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional messages disabled'**
+  String get preferenceDisabled;
+
+  /// No description provided for @noticeOrderConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Order confirmed'**
+  String get noticeOrderConfirmed;
+
+  /// No description provided for @noticeDispatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Order dispatched'**
+  String get noticeDispatched;
+
+  /// No description provided for @noticeDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery unsuccessful'**
+  String get noticeDeliveryFailed;
+
+  /// No description provided for @noticeCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Order cancelled'**
+  String get noticeCancelled;
+
+  /// No description provided for @noticePaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmed'**
+  String get noticePaid;
+
+  /// No description provided for @noticeRefundStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund requested'**
+  String get noticeRefundStarted;
+
+  /// No description provided for @noticeRefundSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund settled'**
+  String get noticeRefundSettled;
+
+  /// No description provided for @documentPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print'**
+  String get documentPrint;
+
+  /// No description provided for @documentSaveShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Save or share PDF'**
+  String get documentSaveShare;
+
+  /// No description provided for @documentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to open the document action.'**
+  String get documentUnavailable;
 }
 
 class _AppLocalizationsDelegate
