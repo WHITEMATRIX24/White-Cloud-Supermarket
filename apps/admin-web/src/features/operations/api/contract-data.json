@@ -493,6 +493,87 @@
         }
       }
     },
+    "/v1/admin/platform/stores/{target_store_id}/lifecycle": {
+      "get": {
+        "summary": "Store Readiness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Store Id",
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Change Store Lifecycle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecycleChange"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/admin/platform/stores/{target_store_id}/lifecycle/history": {
+      "get": {
+        "summary": "Store Lifecycle History",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/v1/admin/product-tax-profiles": {
       "post": {
         "summary": "Product Tax",
@@ -552,8 +633,154 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
           }
         ]
+      },
+      "post": {
+        "summary": "Provision",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Provision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/admin/staff/{user_id}/credential-reset": {
+      "post": {
+        "summary": "Reset Credential",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/admin/staff/{user_id}/history": {
+      "get": {
+        "summary": "Staff History",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/admin/staff/{user_id}/revoke-sessions": {
+      "post": {
+        "summary": "Terminate Sessions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffDecision"
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/v1/admin/staff/{user_id}/roles": {
@@ -586,6 +813,90 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Assignment"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/admin/staff/{user_id}/roles/{assignment_id}/revoke": {
+      "post": {
+        "summary": "Revoke Assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffDecision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/admin/staff/{user_id}/status": {
+      "post": {
+        "summary": "Set Status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusRequest"
               }
             }
           },
@@ -2210,7 +2521,7 @@
             "name": "kind",
             "required": true,
             "schema": {
-              "enum": ["categories", "suppliers", "tax"],
+              "enum": ["categories", "suppliers", "tax", "versions", "skus"],
               "title": "Kind",
               "type": "string"
             }
@@ -2457,6 +2768,138 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/history/{kind}": {
+      "get": {
+        "summary": "Operational History",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "data",
+                "product-authenticity",
+                "lot-authenticity",
+                "publication",
+                "prices",
+                "versions",
+                "inventory"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
             }
           }
         ]
@@ -3555,6 +3998,301 @@
         }
       }
     },
+    "/v1/manager/stores/{store_id}/payment-reconciliation/attempts": {
+      "get": {
+        "summary": "Attempts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["CREATING", "OPEN", "FAILED", "EXPIRED", "CAPTURED"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reconciliation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["UNCHECKED", "CHECKED", "EXCEPTION"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reconciliation"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/payment-reconciliation/attempts/{attempt_id}": {
+      "get": {
+        "summary": "Attempt Details",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/payment-reconciliation/attempts/{attempt_id}/check": {
+      "post": {
+        "summary": "Check Attempt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/payment-reconciliation/refunds": {
+      "get": {
+        "summary": "Refunds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["REQUESTED", "PROCESSING", "SETTLED", "REVIEW"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Id"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/payment-reconciliation/refunds/{refund_id}": {
+      "get": {
+        "summary": "Refund Details",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "refund_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Refund Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/products/{version_id}/media": {
       "get": {
         "summary": "Review Media",
@@ -3625,6 +4363,126 @@
           },
           "required": true
         }
+      }
+    },
+    "/v1/manager/stores/{store_id}/reports/{kind}/print": {
+      "get": {
+        "summary": "Operational Report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "orders",
+                "inventory",
+                "stock-exceptions",
+                "expiry",
+                "cash-settlements",
+                "delivery-exceptions",
+                "reconciliation",
+                "payments"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "through_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Through Date"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/staff-options/{kind}": {
+      "get": {
+        "summary": "Staff Options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": ["riders", "pickers"],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
       }
     },
     "/v1/manager/stores/{store_id}/support-cases": {
@@ -4536,6 +5394,28 @@
         "title": "CoverageInput",
         "type": "object"
       },
+      "LifecycleChange": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "expected_active": {
+            "title": "Expected Active",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": ["reason", "expected_active", "active"],
+        "title": "LifecycleChange",
+        "type": "object"
+      },
       "ProductTaxInput": {
         "additionalProperties": false,
         "properties": {
@@ -4623,9 +5503,33 @@
         "title": "ProductTaxInput",
         "type": "object"
       },
-      "Assignment": {
+      "Provision": {
         "additionalProperties": false,
         "properties": {
+          "display_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "employee_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Employee Code",
+            "type": "string"
+          },
+          "login_name": {
+            "maxLength": 64,
+            "minLength": 3,
+            "title": "Login Name",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
           "role": {
             "enum": ["RECEIVER", "PICKER_PACKER", "RIDER", "CALL_DESK_AGENT", "MANAGER"],
             "title": "Role",
@@ -4637,8 +5541,89 @@
             "type": "string"
           }
         },
-        "required": ["role", "store_id"],
+        "required": ["reason", "role", "store_id", "login_name", "employee_code", "display_name"],
+        "title": "Provision",
+        "type": "object"
+      },
+      "CredentialRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enroll_mfa": {
+            "default": false,
+            "title": "Enroll Mfa",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "title": "CredentialRequest",
+        "type": "object"
+      },
+      "StaffDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "title": "StaffDecision",
+        "type": "object"
+      },
+      "Assignment": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "role": {
+            "enum": ["RECEIVER", "PICKER_PACKER", "RIDER", "CALL_DESK_AGENT", "MANAGER"],
+            "title": "Role",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": ["reason", "role", "store_id"],
         "title": "Assignment",
+        "type": "object"
+      },
+      "StatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_status": {
+            "enum": ["ACTIVE", "DISABLED", "SUSPENDED"],
+            "title": "Expected Status",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ACTIVE", "DISABLED"],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["reason", "expected_status", "status"],
+        "title": "StatusRequest",
         "type": "object"
       },
       "CapacityInput": {
@@ -5705,6 +6690,20 @@
         },
         "required": ["order_item_id", "amount_paise"],
         "title": "RefundLine",
+        "type": "object"
+      },
+      "CheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "title": "CheckRequest",
         "type": "object"
       },
       "Body_upload_v1_manager_stores__store_id__products__version_id__media_post": {

@@ -16,6 +16,20 @@ from app.modules.platform.stores import lock_operating_store
 from app.modules.taxation.delivery import profile_covering
 
 
+async def areas_with_valid_fees(db: AsyncSession, store: UUID, now: datetime) -> set[UUID]:
+    return set(
+        await db.scalars(
+            select(DeliveryFeeRule.service_area_id)
+            .where(
+                DeliveryFeeRule.store_id == store,
+                DeliveryFeeRule.status == "ACTIVE",
+                DeliveryFeeRule.ends_at > now,
+            )
+            .distinct()
+        )
+    )
+
+
 class FeeInput(EffectiveConfig):
     service_area_id: UUID
     tax_profile_id: UUID

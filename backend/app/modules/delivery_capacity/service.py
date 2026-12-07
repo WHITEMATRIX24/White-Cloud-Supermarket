@@ -11,11 +11,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.effective import EffectiveConfig, next_revision
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
-from app.modules.delivery_capacity.models import CapacityPolicy, CapacityWindow
+from app.modules.delivery_capacity.models import CapacityAllocation, CapacityPolicy, CapacityWindow
 from app.modules.platform.operating import OperatingCalendar, Span, operating_calendar
 from app.modules.platform.stores import active_store_timezone, lock_operating_store
 
 HORIZON = timedelta(days=7)
+
+
+async def lifecycle_capacity(db: AsyncSession, store: UUID, now: datetime) -> tuple[bool, int]:
+    policy = await db.scalar(
+        select(CapacityPolicy.id)
+        .where(
+            CapacityPolicy.store_id == store,
+            CapacityPolicy.status == "ACTIVE",
+            CapacityPolicy.ends_at > now,
+        )
+        .limit(1)
+    )
+    held = await db.scalar(
+        select(func.count())
+        .select_from(CapacityAllocation)
+        .where(
+            CapacityAllocation.store_id == store,
+            CapacityAllocation.state.in_(("HELD", "COMMITTED")),
+        )
+    )
+    return policy is not None, held or 0
 
 
 class CapacityInput(EffectiveConfig):

@@ -1,6 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
+import {
+  createSession,
+  deleteSession,
+  openSession,
+  readSession,
+  replaceSession,
+  sealSession
+} from './session-store';
 
 const storeSchema = z.object({
   id: z.uuid(),
@@ -26,19 +34,12 @@ const tokenSchema = z.object({
   refresh_expires_at: z.iso.datetime({ offset: true })
 });
 type Tokens = z.infer<typeof tokenSchema>;
-interface Session {
-  tokens: Tokens;
-  userId: string;
-  expires: number;
-  refresh?: Promise<Tokens | null>;
-}
-
-const globals = globalThis as typeof globalThis & {
-  whiteCloudAdminSessions?: Map<string, Session>;
-};
-const sessions = (globals.whiteCloudAdminSessions ??= new Map());
+const sessionSchema = z.object({ tokens: tokenSchema, userId: z.uuid(), expires: z.number() });
 const maxSessionAge = 8 * 60 * 60;
 const cookieName = 'wc-admin-session';
+const pendingRefresh = 'refresh:';
+const refreshDeadline = 25000;
+const validId = /^[\w-]{43}$/;
 
 export function configuredOrigin(key: 'ADMIN_API_ORIGIN' | 'ADMIN_APP_ORIGIN'): string {
   const value = process.env[key];
@@ -143,102 +144,98 @@ export async function login(input: {
   }
   const cookie = await cookies();
   const previous = cookie.get(cookieName)?.value;
-  const previousSession = previous ? sessions.get(previous) : undefined;
-  if (previous && previousSession) {
-    sessions.delete(previous);
-    const current = (await previousSession.refresh?.catch(() => null)) ?? previousSession.tokens;
-    await revoke(current.access_token).catch(() => undefined);
-  }
   const now = Date.now();
-  for (const [id, session] of sessions) {
-    if (session.expires <= now) sessions.delete(id);
-  }
-  if (sessions.size >= 10000) {
-    await revoke(tokens.access_token).catch(() => undefined);
-    return 503;
-  }
   const id = randomBytes(32).toString('base64url');
-  sessions.set(id, {
-    tokens,
-    userId: identity.user_id,
-    expires: Math.min(now + maxSessionAge * 1000, Date.parse(tokens.refresh_expires_at))
-  });
+  const expires = Math.min(now + maxSessionAge * 1000, Date.parse(tokens.refresh_expires_at));
+  try {
+    if (previous && validId.test(previous)) await invalidate(previous);
+    await createSession(
+      id,
+      sealSession(id, { tokens, userId: identity.user_id, expires }),
+      expires - now
+    );
+  } catch (error) {
+    await revoke(tokens.access_token).catch(() => undefined);
+    throw error;
+  }
   cookie.set(cookieName, id, {
     httpOnly: true,
     secure: configuredOrigin('ADMIN_APP_ORIGIN').startsWith('https:'),
     sameSite: 'strict',
     path: '/',
-    maxAge: maxSessionAge
+    maxAge: Math.ceil((expires - now) / 1000)
   });
   return 204;
 }
 
-async function refresh(id: string, session: Session, access: string): Promise<Tokens | null> {
-  if (session.tokens.access_token !== access) return session.tokens;
-  session.refresh ??= (async () => {
-    try {
-      const response = await authPost('refresh', { refresh_token: session.tokens.refresh_token });
-      if (!response.ok) {
-        if (response.status !== 401) throw new Error('Staff session refresh unavailable');
-        sessions.delete(id);
-        return null;
-      }
-      const tokens = tokenSchema.parse(await response.json());
-      session.tokens = tokens;
-      return tokens;
-    } catch (error) {
-      // An ambiguous refresh result may have consumed the old token.
-      sessions.delete(id);
-      throw error;
-    } finally {
-      session.refresh = undefined;
-    }
-  })();
-  return session.refresh;
+async function refresh(id: string, expected: string, session: z.infer<typeof sessionSchema>) {
+  const marker = pendingRefresh + Date.now() + ':' + randomBytes(16).toString('hex');
+  if (!(await replaceSession(id, expected, marker))) return;
+  let tokens: Tokens | undefined;
+  try {
+    const response = await authPost('refresh', { refresh_token: session.tokens.refresh_token });
+    if (response.status === 401) return;
+    if (!response.ok) throw new Error('Staff session refresh unavailable');
+    tokens = tokenSchema.parse(await response.json());
+    if (await replaceSession(id, marker, sealSession(id, { ...session, tokens })))
+      tokens = undefined;
+  } finally {
+    // The marker contains no old refresh token, so an ambiguous rotation cannot be retried.
+    if (tokens) await revoke(tokens.access_token).catch(() => undefined);
+    await replaceSession(id, marker);
+  }
 }
 
 export async function currentSession(): Promise<{ identity: Identity; access: string } | null> {
   const id = (await cookies()).get(cookieName)?.value;
-  if (!id) return null;
-  const session = sessions.get(id);
-  if (!session || session.expires <= Date.now()) {
-    sessions.delete(id);
-    return null;
+  if (!id || !validId.test(id)) return null;
+  let attemptedRefresh = false;
+  const deadline = Date.now() + refreshDeadline;
+  while (Date.now() < deadline) {
+    const stored = await readSession(id);
+    if (!stored) return null;
+    if (stored.startsWith(pendingRefresh)) {
+      const started = Number(stored.split(':')[1]);
+      if (Date.now() >= started + refreshDeadline) await replaceSession(id, stored);
+      else await new Promise((resolve) => setTimeout(resolve, 150));
+      continue;
+    }
+    const session = sessionSchema.parse(openSession(id, stored));
+    if (session.expires <= Date.now()) return null;
+    const access = session.tokens.access_token;
+    const response = await identityRequest(access);
+    if ((await readSession(id)) !== stored) continue;
+    if (response.status === 401 && !attemptedRefresh) {
+      attemptedRefresh = true;
+      await refresh(id, stored, session);
+      continue;
+    }
+    if (response.status === 401) {
+      await replaceSession(id, stored);
+      return null;
+    }
+    if (!response.ok) throw new Error('Staff identity temporarily unavailable');
+    const identity = identitySchema.parse(await response.json());
+    if (!canUseAdmin(identity) || identity.user_id !== session.userId) {
+      if (await replaceSession(id, stored)) await revoke(access).catch(() => undefined);
+      return null;
+    }
+    return { identity, access };
   }
-  let tokens = session.tokens;
-  let response = await identityRequest(tokens.access_token);
-  if (response.status === 401) {
-    const updated = await refresh(id, session, tokens.access_token);
-    if (!updated) return null;
-    tokens = updated;
-    response = await identityRequest(tokens.access_token);
+  throw new Error('Staff session rotation unavailable');
+}
+
+async function invalidate(id: string): Promise<void> {
+  const stored = await deleteSession(id);
+  if (stored && !stored.startsWith(pendingRefresh)) {
+    const session = sessionSchema.parse(openSession(id, stored));
+    await revoke(session.tokens.access_token).catch(() => undefined);
   }
-  if (response.status === 401) {
-    sessions.delete(id);
-    return null;
-  }
-  if (!response.ok) throw new Error('Staff identity temporarily unavailable');
-  const identity = identitySchema.parse(await response.json());
-  if (
-    !canUseAdmin(identity) ||
-    identity.user_id !== session.userId ||
-    sessions.get(id) !== session
-  ) {
-    sessions.delete(id);
-    return null;
-  }
-  return { identity, access: tokens.access_token };
 }
 
 export async function logout(): Promise<void> {
   const cookie = await cookies();
   const id = cookie.get(cookieName)?.value;
+  if (id && validId.test(id)) await invalidate(id);
   cookie.delete(cookieName);
-  if (!id) return;
-  const session = sessions.get(id);
-  sessions.delete(id);
-  if (session) {
-    const tokens = (await session.refresh?.catch(() => null)) ?? session.tokens;
-    await revoke(tokens.access_token).catch(() => undefined);
-  }
 }

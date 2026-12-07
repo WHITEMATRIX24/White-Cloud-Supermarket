@@ -17,6 +17,8 @@
 5. Confirm `/health/ready` reports database readiness.
 6. Apply the existing Alembic history with `docker compose exec -T api alembic upgrade head`. Confirm the current revision with `docker compose exec -T api alembic current` and use the [migration map](../database/migration-dependency-map.md) for dependencies.
 
+To run Admin Web against these services, use the optional loopback Redis overlay and configure the shared session key. The Admin runbook also records the two-instance acceptance setup and Staff enrollment workflow. [Admin Web runbook](admin-web.md)
+
 ## Inventory worker and isolated tests
 
 Apply pending migrations to the development database before starting the worker and scheduler. Compose starts one `beat` service. Run a single scheduler per environment and scale workers independently. Defaults are 15 minutes for expiry and current shelf-life policy review and 24 hours for reconciliation.

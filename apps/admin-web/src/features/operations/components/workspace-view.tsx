@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Table,
   TableBody,
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ActionForm } from '@/features/operations/api/contract';
+import type { Store } from '@/features/operations/api/session';
 import {
   formatValue,
   label,
@@ -30,13 +32,25 @@ import { cn } from '@/lib/utils';
 
 type OperationalView = View & { forms: ActionForm[]; paginated: boolean; limit: boolean };
 const recordFeatures = tableFeatures({});
+
+function allowsRecordAction(form: ActionForm, record: RecordRow): boolean {
+  if (!form.fields.some((field) => field.location === 'path')) return false;
+  if (form.path.endsWith('/replay')) return record.state === 'DEAD';
+  if (form.path.endsWith('/attempts/{attempt_id}/check')) return !!record.remote_link_id;
+  if (form.path.endsWith('/roles/{assignment_id}/revoke'))
+    return Array.isArray(record.roles) && record.roles.length > 0;
+  if (form.path.endsWith('/credential-reset')) return record.status === 'ACTIVE';
+  return true;
+}
 export function WorkspaceView({
   views,
   store,
+  stores,
   identity
 }: {
   views: OperationalView[];
   store?: string;
+  stores: Store[];
   identity: string;
 }) {
   const [index, setIndex] = useState(0);
@@ -58,7 +72,7 @@ export function WorkspaceView({
           ))}
         </nav>
       )}
-      <RecordList key={view.title} {...{ view, store, identity }} />
+      <RecordList key={view.title} {...{ view, store, stores, identity }} />
     </div>
   );
 }
@@ -66,16 +80,19 @@ export function WorkspaceView({
 function RecordList({
   view,
   store,
+  stores,
   identity
 }: {
   view: OperationalView;
   store?: string;
+  stores: Store[];
   identity: string;
 }) {
   const [pages, setPages] = useState<string[]>([]);
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [serverFilters, setServerFilters] = useState<Record<string, string>>({});
   const [record, setRecord] = useState<RecordRow | null>(null);
   const [action, setAction] = useState<ActionForm | null>(null);
   const [notice, setNotice] = useState('');
@@ -86,6 +103,7 @@ function RecordList({
       store,
       view.path,
       view.filters,
+      serverFilters,
       pages.at(-1),
       search,
       status
@@ -97,6 +115,7 @@ function RecordList({
           ...(pages.length ? { after: pages.at(-1)! } : {}),
           ...(search ? { q: search } : {}),
           ...(status ? { state: status } : {}),
+          ...serverFilters,
           ...view.filters
         }),
         { signal }
@@ -134,7 +153,7 @@ function RecordList({
       <div className='flex flex-wrap items-center justify-between gap-3 border-b p-4'>
         <h2 className='text-base font-semibold'>{view.title}</h2>
         <div className='flex flex-wrap items-center gap-2'>
-          {view.searchOrders ? (
+          {view.searchOrders || view.searchLabel ? (
             <>
               <form
                 className='flex gap-2'
@@ -150,39 +169,41 @@ function RecordList({
               >
                 <Input
                   name='search'
-                  placeholder='Order reference'
-                  aria-label='Order reference'
-                  maxLength={48}
-                  className='w-44'
+                  placeholder={view.searchLabel ?? 'Order reference'}
+                  aria-label={view.searchLabel ?? 'Order reference'}
+                  maxLength={view.searchOrders ? 48 : 64}
+                  className='w-56'
                 />
                 <Button type='submit' variant='outline'>
                   Search
                 </Button>
               </form>
-              <select
-                aria-label='Order status'
-                value={status}
-                onChange={(event) => {
-                  setStatus(event.target.value);
-                  setPages([]);
-                }}
-                className='bg-background h-8 rounded-md border px-2 text-sm'
-              >
-                <option value=''>Any status</option>
-                {[
-                  'PENDING_PAYMENT',
-                  'CONFIRMED',
-                  'PACKED',
-                  'OUT_FOR_DELIVERY',
-                  'DELIVERED',
-                  'DELIVERY_FAILED',
-                  'RETURN_RECEIVED'
-                ].map((state) => (
-                  <option key={state} value={state}>
-                    {formatValue('status', state)}
-                  </option>
-                ))}
-              </select>
+              {view.searchOrders && (
+                <select
+                  aria-label='Order status'
+                  value={status}
+                  onChange={(event) => {
+                    setStatus(event.target.value);
+                    setPages([]);
+                  }}
+                  className='bg-background h-8 rounded-md border px-2 text-sm'
+                >
+                  <option value=''>Any status</option>
+                  {[
+                    'PENDING_PAYMENT',
+                    'CONFIRMED',
+                    'PACKED',
+                    'OUT_FOR_DELIVERY',
+                    'DELIVERED',
+                    'DELIVERY_FAILED',
+                    'RETURN_RECEIVED'
+                  ].map((state) => (
+                    <option key={state} value={state}>
+                      {formatValue('status', state)}
+                    </option>
+                  ))}
+                </select>
+              )}
             </>
           ) : (
             <Input
@@ -211,6 +232,57 @@ function RecordList({
             ))}
         </div>
       </div>
+      {!!view.serverFilters?.length && (
+        <form
+          className='flex flex-wrap items-end gap-3 border-b p-4'
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            const filters: Record<string, string> = {};
+            for (const item of view.serverFilters ?? []) {
+              const value = String(data.get(item.key) ?? '').trim();
+              if (value) filters[item.key] = item.type === 'date' ? value + 'T00:00:00Z' : value;
+            }
+            setPages([]);
+            setServerFilters(filters);
+          }}
+        >
+          {view.serverFilters.map((field) => (
+            <div className='grid gap-2' key={field.key}>
+              <Label htmlFor={'filter-' + field.key}>{field.label}</Label>
+              {field.choices ? (
+                <select
+                  id={'filter-' + field.key}
+                  name={field.key}
+                  className='bg-background h-8 rounded-md border px-2 text-sm'
+                >
+                  <option value=''>Any</option>
+                  {field.choices.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {formatValue('status', choice)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Input
+                  id={'filter-' + field.key}
+                  name={field.key}
+                  type={field.type ?? 'text'}
+                  maxLength={64}
+                  pattern={
+                    field.key.endsWith('_id')
+                      ? '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+                      : undefined
+                  }
+                />
+              )}
+            </div>
+          ))}
+          <Button type='submit' variant='outline'>
+            Apply filters
+          </Button>
+        </form>
+      )}
       {notice && (
         <p className='text-muted-foreground p-4 text-sm' role='status'>
           {notice}
@@ -290,7 +362,7 @@ function RecordList({
             <DialogDescription>Server record and related information</DialogDescription>
             <div className='flex flex-wrap gap-2'>
               {view.forms
-                .filter((form) => form.fields.some((field) => field.location === 'path'))
+                .filter((form) => allowsRecordAction(form, record))
                 .map((form) => (
                   <Button key={form.path} variant='outline' onClick={() => setAction(form)}>
                     {form.title}
@@ -319,8 +391,15 @@ function RecordList({
           form={action}
           record={record}
           store={store}
+          stores={stores}
           onClose={() => setAction(null)}
           onComplete={completed}
+          reloadRecord={async () => {
+            const refreshed = await result.refetch({ throwOnError: true });
+            if (!record) return null;
+            const key = typeof record.id === 'string' ? 'id' : 'product_version_id';
+            return rows(refreshed.data).find((row) => row[key] === record[key]) ?? null;
+          }}
         />
       )}
     </section>

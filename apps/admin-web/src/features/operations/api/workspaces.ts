@@ -4,6 +4,9 @@ const delivery = '/v1/delivery/stores/{store_id}/tasks';
 const picking = '/v1/fulfilment/stores/{store_id}/pick-tasks';
 const platform = '/v1/admin/platform';
 const rules = '/v1/admin/stores/{store_id}';
+const reconciliation = manager + '/payment-reconciliation';
+export const catalogueOptions = manager + '/catalogue/reference/{kind}';
+export const staffOptions = manager + '/staff-options/{kind}';
 
 export interface View {
   title: string;
@@ -13,6 +16,8 @@ export interface View {
   actions?: string[];
   filters?: Record<string, string>;
   searchOrders?: boolean;
+  searchLabel?: string;
+  serverFilters?: { key: string; label: string; choices?: string[]; type?: 'date' }[];
   superOnly?: boolean;
 }
 interface Workspace {
@@ -181,6 +186,37 @@ export const workspaces: Record<string, Workspace> = {
       }
     ]
   },
+  history: {
+    title: 'Operational decisions',
+    description: 'Browse the decision records for the active store.',
+    views: [
+      ['data', 'Product data'],
+      ['product-authenticity', 'Product authenticity'],
+      ['lot-authenticity', 'Lot authenticity and release'],
+      ['publication', 'Store publication'],
+      ['prices', 'Price schedule'],
+      ['versions', 'Product revisions'],
+      ['inventory', 'Inventory decisions']
+    ].map(([kind, title]) => ({
+      title,
+      path: manager + '/history/{kind}',
+      columns: [
+        'occurred_at',
+        'action',
+        'outcome',
+        'product_version_id',
+        'actor_user_id',
+        'reason'
+      ],
+      filters: { kind },
+      serverFilters: [
+        { key: 'actor_id', label: 'Decision actor' },
+        { key: 'resource_id', label: 'Resource identifier' },
+        { key: 'since', label: 'On or after (UTC)', type: 'date' },
+        ...(kind !== 'inventory' ? [{ key: 'version_id', label: 'Product version' }] : [])
+      ]
+    }))
+  },
   fulfilment: {
     title: 'Fulfilment',
     description: 'Follow pick allocation, accepted scans, bags and shortage outcomes.',
@@ -292,6 +328,51 @@ export const workspaces: Record<string, Workspace> = {
       }
     ]
   },
+  reconciliation: {
+    title: 'Payment reconciliation',
+    description: 'Review provider observations, captured amounts and refund processing.',
+    views: [
+      {
+        title: 'Payment attempts',
+        path: reconciliation + '/attempts',
+        columns: ['order_id', 'provider', 'remote_link_id', 'state', 'checked_at', 'expires_at'],
+        detail: [
+          { path: reconciliation + '/attempts/{attempt_id}', parameter: 'attempt_id', key: 'id' }
+        ],
+        actions: [reconciliation + '/attempts/{attempt_id}/check'],
+        serverFilters: [
+          {
+            key: 'state',
+            label: 'Attempt state',
+            choices: ['CREATING', 'OPEN', 'FAILED', 'EXPIRED', 'CAPTURED']
+          },
+          {
+            key: 'reconciliation',
+            label: 'Reconciliation status',
+            choices: ['UNCHECKED', 'CHECKED', 'EXCEPTION']
+          },
+          { key: 'since', label: 'Created on or after (UTC)', type: 'date' },
+          { key: 'order_id', label: 'Order identifier' }
+        ]
+      },
+      {
+        title: 'Refund requests',
+        path: reconciliation + '/refunds',
+        columns: ['id', 'capture_id', 'amount_paise', 'state', 'created_at'],
+        detail: [
+          { path: reconciliation + '/refunds/{refund_id}', parameter: 'refund_id', key: 'id' }
+        ],
+        serverFilters: [
+          {
+            key: 'state',
+            label: 'Refund state',
+            choices: ['REQUESTED', 'PROCESSING', 'SETTLED', 'REVIEW']
+          },
+          { key: 'order_id', label: 'Order identifier' }
+        ]
+      }
+    ]
+  },
   planning: {
     title: 'Delivery planning',
     description: 'Review operating hours, effective delivery fees and booked capacity.',
@@ -386,7 +467,19 @@ export const workspaces: Record<string, Workspace> = {
         title: 'Stores',
         path: platform + '/stores',
         columns: ['name', 'code', 'timezone', 'is_active'],
-        actions: [platform + '/stores']
+        detail: [
+          {
+            path: platform + '/stores/{target_store_id}/lifecycle',
+            parameter: 'target_store_id',
+            key: 'id'
+          },
+          {
+            path: platform + '/stores/{target_store_id}/lifecycle/history',
+            parameter: 'target_store_id',
+            key: 'id'
+          }
+        ],
+        actions: [platform + '/stores', platform + '/stores/{target_store_id}/lifecycle']
       },
       {
         title: 'Legal entities',
@@ -416,8 +509,17 @@ export const workspaces: Record<string, Workspace> = {
       {
         title: 'Staff accounts',
         path: '/v1/admin/staff',
+        searchLabel: 'Staff name, login or employee code',
         columns: ['display_name', 'login_name', 'status', 'mfa_enrolled', 'roles'],
-        actions: ['/v1/admin/staff/{user_id}/roles']
+        detail: [{ path: '/v1/admin/staff/{user_id}/history', parameter: 'user_id', key: 'id' }],
+        actions: [
+          '/v1/admin/staff',
+          '/v1/admin/staff/{user_id}/roles',
+          '/v1/admin/staff/{user_id}/roles/{assignment_id}/revoke',
+          '/v1/admin/staff/{user_id}/status',
+          '/v1/admin/staff/{user_id}/credential-reset',
+          '/v1/admin/staff/{user_id}/revoke-sessions'
+        ]
       }
     ]
   },
@@ -453,7 +555,12 @@ export const workspaces: Record<string, Workspace> = {
       {
         title: 'Audit events',
         path: '/v1/admin/audit-events',
-        columns: ['occurred_at', 'action', 'outcome', 'actor_user_id', 'store_id', 'request_id']
+        columns: ['occurred_at', 'action', 'outcome', 'actor_user_id', 'store_id', 'request_id'],
+        serverFilters: [
+          { key: 'action', label: 'Audit action' },
+          { key: 'actor_id', label: 'Actor identifier' },
+          { key: 'request_id', label: 'Request identifier' }
+        ]
       }
     ]
   }
@@ -468,11 +575,14 @@ export const readings = new Set(
   )
 );
 readings.add('/v1/staff/ingestion/evidence/{evidence_id}');
+readings.add(staffOptions);
 export const printableDocuments = new Map([
   [manager + '/orders/{order_id}/invoice', 'invoice'],
   [manager + '/credit-notes/{credit_id}', 'credit note']
 ]);
 for (const path of printableDocuments.keys()) readings.add(path + '/print');
+export const reportsOperation = manager + '/reports/{kind}/print';
+readings.add(reportsOperation);
 readings.add(manager + '/dashboard');
 
 export const actions = new Set(

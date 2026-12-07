@@ -3,7 +3,8 @@ export type RecordRow = Record<string, unknown>;
 export class GatewayError extends Error {
   constructor(
     public status: number,
-    public code?: string
+    public code?: string,
+    public reasons: string[] = []
   ) {
     super(
       code?.replaceAll('_', ' ').toLowerCase() ??
@@ -37,8 +38,10 @@ export async function operationsRequest(url: string, init?: RequestInit): Promis
     throw new GatewayError(401);
   }
   if (!response.ok) {
-    const json = (await response.json().catch(() => null)) as { detail?: { code?: string } } | null;
-    throw new GatewayError(response.status, json?.detail?.code);
+    const json = (await response.json().catch(() => null)) as {
+      detail?: { code?: string; reasons?: string[] };
+    } | null;
+    throw new GatewayError(response.status, json?.detail?.code, json?.detail?.reasons);
   }
   return response.status === 204 ? null : await response.json();
 }

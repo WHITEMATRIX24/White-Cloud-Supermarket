@@ -14,20 +14,22 @@ from app.modules.identity.staff_secrets import normalize_login, verify_password,
 async def login_staff(
     db: AsyncSession, login_name: str, password: str, totp_code: str | None
 ) -> SessionTokens | None:
-    result = await db.execute(
-        select(User, StaffCredential.password_hash)
+    user = await db.scalar(
+        select(User)
         .join(StaffProfile, StaffProfile.user_id == User.id)
-        .join(StaffCredential, StaffCredential.staff_id == User.id)
         .where(StaffProfile.login_name == normalize_login(login_name))
         .with_for_update(of=User)
     )
-    match = result.one_or_none()
-    password_hash = match[1] if match is not None else None
+    credential = await db.get(StaffCredential, user.id, populate_existing=True) if user else None
+    password_hash = (
+        credential.password_hash
+        if credential and credential.password_hash.startswith("$argon2")
+        else None
+    )
     verified = await to_thread(verify_password, password, password_hash)
-    if match is None:
+    if user is None:
         return None
 
-    user = match[0]
     if not verified or user.status != "ACTIVE":
         _record_denied_login(db, user)
         return None

@@ -13,6 +13,7 @@ export interface Schema {
   items?: Schema;
   title?: string;
   default?: unknown;
+  maxItems?: number;
 }
 export interface Parameter {
   name: string;
@@ -40,6 +41,9 @@ export interface ActionField {
   nullable: boolean;
   initial?: string;
   location: 'path' | 'body';
+  children?: ActionField[];
+  item?: ActionField;
+  maxItems?: number;
 }
 export interface ActionForm {
   title: string;
@@ -59,7 +63,8 @@ function field(
   key: string,
   raw: Schema,
   required: boolean,
-  location: 'path' | 'body'
+  location: 'path' | 'body',
+  depth = 0
 ): ActionField {
   const schema = resolve(raw);
   const selected = resolve(schema.anyOf?.find((entry) => entry.type !== 'null') ?? schema);
@@ -76,7 +81,18 @@ function field(
         : typeof selected.default === 'object'
           ? JSON.stringify(selected.default)
           : String(selected.default),
-    location
+    location,
+    children:
+      depth < 6 && selected.properties
+        ? Object.entries(selected.properties).map(([name, shape]) =>
+            field(name, shape, selected.required?.includes(name) ?? false, 'body', depth + 1)
+          )
+        : undefined,
+    item:
+      depth < 6 && selected.items
+        ? field(key === 'intervals' ? 'interval' : 'entry', selected.items, true, 'body', depth + 1)
+        : undefined,
+    maxItems: selected.maxItems
   };
 }
 

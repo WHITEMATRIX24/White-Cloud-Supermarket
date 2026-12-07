@@ -1,66 +1,91 @@
 # Phase 3.3 Admin Web implementation report
 
-The local Admin application supports MFA-verified Manager and Super Admin sessions, assigned-store operations and platform administration. It replaces the starter's sample data, routes and branding. The work began at Staff checkpoint `abca5aa` on `develop`. The local checkpoint is named `Implement Phase 3.3 Admin operational workspaces`. [Admin specification](admin-web-specification.md)
+Phase 3.3 passed its local internal acceptance gate. This final verification follows the Admin operational checkpoint `81af48b` on `develop`. The completed work runs through the existing Next.js app and FastAPI backend. Customer and Staff wire tests exercised the final shared backend. [Admin specification](admin-web-specification.md)
 
-## Navigation
+## Implemented workspaces
 
-- **Manager** has Overview, Orders, Catalogue, Inventory, Fulfilment, Delivery, Support, Payments & documents, Delivery planning, Notifications, and Account.
-- **Super Admin** has those operational workspaces plus Platform, Staff access, Tax configuration, and Audit history. Configuration and replay forms inside shared workspaces also use the Super Admin scope.
-- The branded login and MFA screens, sidebar, account, loading states, favicon, and metadata use Phase 3.0 assets. Invoice and credit-note print views use the shared official document mark. The browser loaded the central horizontal logo and exercised desktop and mobile viewports. Token and artwork drift checks passed with 17 configured contrast pairs meeting 4.5:1. [Brand guidelines](../design/brand-guidelines.md)
-
-## Integration and contracts
-
-The dashboard summarizes authorized data in FastAPI. The Next.js gateway restores a verified Staff session, forwards only allowlisted OpenAPI operations, checks the selected store and mutation origin, and leaves the final authorization and decision rules in FastAPI. Browser cookies carry an opaque session identifier with HttpOnly and SameSite=Strict. HTTPS origins also use Secure. Staff tokens and MFA verification data stay on the server. Refresh rotation is coordinated per session. Private documents and evidence use non-cacheable responses. The print gateway restricts HTML to the two explicit document operations and applies a sandboxed content security policy.
-
-| Added contract group | Scope and behavior |
+| Area | Final implementation |
 | --- | --- |
-| Platform, identity and audit | List and create legal entities, stores, service areas and store coverage. List staff with role assignments and MFA enrollment status. Add audited role assignments. Browse filtered, cursor-based audit history and correlation identifiers. |
-| Dashboard and order detail | Store-date aggregates and exact order lookups with quote reference, reservation generations, stock allocations, capacity history, and order lifecycle. Order-board filters use bounded exact references and declared statuses. |
-| Catalogue and media | Store-scoped categories, suppliers and tax classifications, immutable version references, visible SKU barcodes, and version-specific media. The existing review endpoint supplies the additional product details. |
-| Delivery and cash | Scoped assignment, dispatch and proof history without OTP data, plus settlement detail and independent variance review metadata. |
-| Fiscal documents | Issued invoice and credit-note registers, details and printable HTML. Credit-note details include refund and invoice references and the issued line amounts. |
-| Notifications | Store-scoped outbox records and safe attempt history by event, plus a Super Admin template register. Existing outbox reads still default to dead letters. |
+| Role-based navigation | Managers use Overview, Orders, Catalogue, Inventory, Fulfilment, Delivery, Support, Payments & documents, Payment reconciliation, Delivery planning, Notifications, Operational decisions, Reports and Account. Super Admins also use Platform, Staff access, Tax configuration and Audit history. |
+| Staff | Search the Staff directory, provision a store-scoped role, issue or reset one-time enrollment, activate or deactivate accounts, assign and revoke grants, revoke existing sessions, and review MFA enrollment status and administrative history. |
+| Store lifecycle | New Admin stores start inactive. Activation validates the legal entity, the postcode and fee coverage, operating hours, and a valid capacity policy. Deactivation checks outstanding orders, pickups, deliveries, returns, custody and capacity commitments, unsettled Rider cash, unresolved refunds, and inventory exceptions. The command records the reason and uses the commerce store lock. |
+| Payments | Filter and page through attempts and refunds. Inspect verified captures, late or duplicate outcomes, provider reconciliation, refund processing and captured, refunded, pending, reserved-for-review and refundable amounts. Provider checks use the configured adapter and the existing capture deduplication and authentication boundary. Support escalation respects Manager financial limits and independent Super Admin approval. |
+| Historical decisions | Separate paginated views cover product data, product authenticity, lot decisions, immutable versions, listing enablement, prices and inventory actions. Views show applicable actors, dates, reasons, previous references and scoped evidence. |
+| Forms | Store, staff and catalogue lookups use authorized records. Defined object and array shapes, including weekly hours, render as structured fields. Conflicts reload the current record and require fresh confirmation. An uncertain response retains the exact payload and original idempotency key in the confirmation dialog. |
+| Operational reports | Eight protected print views cover orders, current inventory, stock exceptions, expiry, cash settlements, failed delivery attempts, reconciliation and payments/refunds. They use server values, documented store-local dates, generation time and the White Cloud document mark. Private fiscal documents continue through the existing invoice and credit-note renderers. |
+| Notifications | The template register, per-state outbox tabs, dead-letter details, safe provider attempt history and controlled verified-unsent replay remain available. Operators can confirm replay outcomes without accessing OTP values or provider credentials. |
 
-The OpenAPI snapshot contains **208 operations on 190 paths**, up from 182 on 171. It adds 26 operations and preserves existing paths and methods. Alembic remains at `0022_business_operations` with 131 application tables, plus the migration tracking table. The schema comparison found no new upgrade operations. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [API integration guide](api-integration-guide.md)
+## API and data
 
-## Browser acceptance
+The final FastAPI contract has **226 operations across 206 paths**, up from 208 across 190. Eighteen operations were added.
 
-Two Chromium tests exercise the Next.js production server using real Manager and Super Admin Staff MFA sessions. The disposable fixture uses actual PostgreSQL and Redis, isolated Staff identities and local payment and delivery adapters. Some prerequisites, such as the Receiver-originated draft and the packed delivery, are created by backend setup. Scenario commands and reads use the authenticated Admin gateway unless indicated below.
-
-| Scenario | Verified result |
+| Prefix | Added operations |
 | --- | --- |
-| A. Platform | Super Admin created a legal entity, store, service area and postcode coverage, then configured hours, a delivery fee and capacity. Exact replay returned the same record. A changed payload with the original key conflicted. The request appeared in audit history. |
-| B. Product approval | The Manager independently approved a Receiver draft, verified the product and lot, released stock, set a price and enabled publication. The same Manager could not approve a version they authored. |
-| C. Inventory | The Manager reviewed a Receiver count. The Receiver submitted the adjustment through the Staff API. Manager authorization changed physical stock by one unit, then reconciliation reported no issue. |
-| D. Order monitoring | The board included a real test order with its confirmed history, accepted quote reference, firm stock, committed capacity, paid status and queued picking. |
-| E. Finance | The Manager issued an invoice after verified delivery and authorized a refund within the configured cap. The local worker confirmed the refund. The Admin read the resulting credit note and checked the protected branded documents. |
-| F. Delivery exception | The Manager authorized a reattempt. Task assignment changed while the failed order status, order reference and outstanding bag count remained consistent. Assignment history, dispatched bag scans and the original failure reason remained visible. |
-| G. Cash settlement | The Manager recorded a variance. Self-review returned 403. Super Admin independently approved it. Settlement detail retained the received amount, original receiver, review actor, and order references. |
-| H. Security | Cross-store and forbidden route access, self-approval, an excessive refund and a rejected mutation origin were verified. Authorized store switching, concurrent refresh and logout were exercised. |
+| `/v1/admin/staff` | POST directory provisioning. GET account history. POST account status, credential reset, session revocation, and individual role revocation. |
+| `/v1/staff/auth` | POST `/enrollment` for single-use Staff credential enrollment. |
+| `/v1/admin/platform/stores/{target_store_id}` | GET and POST `/lifecycle` and GET `/lifecycle/history`. |
+| `/v1/manager/stores/{store_id}/payment-reconciliation` | GET `/attempts`, `/attempts/{attempt_id}`, `/refunds` and `/refunds/{refund_id}`. POST `/attempts/{attempt_id}/check`. |
+| `/v1/manager/stores/{store_id}` | GET `/history/{kind}`, `/reports/{kind}/print` and `/staff-options/{kind}`. |
 
-## Verification
+The existing Staff list gained search. Store role grants require an audited reason. Catalogue reference reads gained scoped version and SKU choices. Notification views gained replay count and timing. Store creation now stages configuration with an inactive record. Existing customer payment and Staff authentication paths retain their wire contracts. [OpenAPI snapshot](../../contracts/openapi/v1.json) · [Integration guide](api-integration-guide.md)
 
-| Check | Result |
+PostgreSQL remains at `0022_business_operations` with **131 application tables**. A clean migration and the `0021_notification_outbox` to head upgrade passed. Alembic reported no new upgrade operations. The enrollment workflow reuses the credential record until the one-time code is redeemed, so the implementation required no schema migration.
+
+## Shared sessions and Staff access
+
+Admin session records are stored in shared Redis with an eight-hour maximum TTL. The opaque browser cookie is HttpOnly and SameSite=Strict and uses Secure on HTTPS. Redis keys hash the cookie identifier. AES-256-GCM encrypts the server-side tokens and binds each record to its Redis key. Each privileged request asks FastAPI for current identity and grants. Exact-origin validation and fetch metadata guard mutations. [Admin session ADR](../adr/0006-admin-shared-sessions.md) · [Security and permissions](../architecture/security-and-permissions.md)
+
+Refresh rotation claims the stored record atomically, replacing it with a temporary marker that contains no old token. A second process waits for its result. An uncertain or interrupted rotation requires a new sign-in. Logout removes shared state and revokes the upstream Staff session when available. Browser access revocation follows current FastAPI permissions on the next protected request.
+
+Browser provisioning is limited to known store-scoped Staff roles. The Super Admin issues a 15-minute single-use enrollment code and supplies it through an approved private channel. The staff member sets the password, and initial MFA setup is revealed only to the staff member completing enrollment. Protected administration endpoints record actions and reasons. Credential reset, account deactivation, and grant revocation terminate existing sessions. The last effective Super Admin guard is serialized in PostgreSQL.
+
+## Production browser acceptance
+
+Two Chromium tests ran against the production Next.js build and an isolated FastAPI fixture using PostgreSQL and Redis. Both Manager and Super Admin use real Staff MFA identities. Gateway assertions exercise real access checks and operations. Receiver-created fixtures, signed provider events, evidence byte storage and worker runs use deterministic local setup. The second independent Admin server provides a separate process for the shared-session checks.
+
+| Scenario | Evidence |
 | --- | --- |
-| Admin unit tests | 6 passed, 0 failed, 0 skipped |
-| Production browser suite | 2 passed, 0 failed, 0 skipped. Both tests ran against the production build and together cover scenarios A through H. |
-| Isolated browser API fixture | 1 passed, 0 failed, 0 skipped |
-| Full backend regression | 197 passed, 0 failed, 0 skipped, with 182 dependency deprecation warnings. This run began before the final delivery-history and fiscal-read additions. The final browser run exercised those additions. |
-| Final focused backend regression | 24 passed, 0 failed, 0 skipped, with 22 Alembic configuration warnings. Covers platform administration, fiscal and support operations, and fulfilment and delivery. |
-| Customer Flutter | 23 passed, 0 failed, 0 skipped |
-| Staff Flutter | 38 passed, 0 failed, 0 skipped |
-| TypeScript and Next.js | Type checking and production build passed |
-| Formatting and lint | Python checks and Admin formatting on changed application files passed. Admin lint passed with 8 existing starter warnings. The workspace-wide Admin formatting check reported drift in 164 unchanged files. |
-| Contract and model | FastAPI snapshot, Admin projection and Alembic schema comparison passed |
+| A. Platform setup | Super Admin created the legal entity, area and store, configured postcode coverage, fee, operating schedule and capacity, and activated the store. Exact replay returned the same entity. A changed payload with the same key conflicted. Audit correlated the write. |
+| B. Product approval | Manager independently approved a Receiver draft, verified product and lot, released the lot, priced and published the product. The maker's own approval was denied. |
+| C. Inventory | Manager reviewed a Receiver count and independently authorized the adjustment. The Receiver submitted the adjustment through the Staff API. Stock fell by one unit and reconciliation found zero issues. |
+| D. Order monitoring | The order board and scoped detail showed real orders with accepted quote, confirmed history, firm stock, committed capacity, paid status and queued picking. |
+| E. Financial operations | The Manager issued the delivery-backed invoice and authorized a within-limit partial refund. The test provider confirmed money movement before credit issuance. Protected branded documents rendered. |
+| F. Delivery exception | Manager authorized a reattempt with the original order status and custody count preserved. Assignment history retained the failed attempt, reason and bag scans. |
+| G. Cash settlement | Manager recorded a variance and was denied self-review. Super Admin reviewed it independently. Order and reviewer references remained intact. |
+| H. Security | Verified assigned-store switching, denial of foreign stores and forbidden routes, CSRF protection, MFA, maker-checker, and refund authority limits. |
+| I. Staff lifecycle | Super Admin provisioned a store Manager. The browser redeemed the invite and displayed initial authenticator enrollment. Real Staff and Admin sessions lost access on grant revocation. A new session lost access on deactivation. The used enrollment code could not be reused. |
+| J. Store lifecycle | Verified safe deactivation and validated reactivation. Attempted deactivation of the primary store with a failed delivery and open work returned 409. The store's transition history remained visible. |
+| K. Private evidence | Chromium rendered the scoped product and lot evidence images. A foreign store returned 403. Asking for the same evidence from another authorized store returned 404. |
+| L. Refund escalation | The Manager was denied over-limit authority and escalated the case. Super Admin independently authorized the 500-paise refund, the test provider confirmed it, and the applicable credit note issued. |
+| M. Payment reconciliation | Filtered for a provider link mismatch, ran the authorized local provider check, reviewed the persisted reconciliation result, and inspected a provider-confirmed refund attempt. |
+| N. Notification replay | A failed deterministic notification reached the dead-letter queue. Super Admin replayed it after verifying it was unsent. Two worker runs produced one logical submission and the original failed attempt remained visible. |
+| O. Network interruption | Intercepted the browser response after the actual server committed the area. The confirmation dialog repeated the same idempotency key and identical body. Exactly one area exists. |
+| P. Revision conflict | Opened a real browser form, applied an intervening store change, submitted the stale confirmation and viewed the updated state before confirming the new decision. Keyboard traversal and the expected-status form label were exercised. |
+| Q. Shared sessions | Restored one cookie through a separate production instance. Six concurrent requests across both instances survived coordinated rotation. Logout and Redis TTL expiry denied subsequent recovery. Staff grant and account revocation denied further Admin restoration. |
 
-## Remaining work and operating decisions
+The browser suite also checked desktop and mobile navigation, the central brand logo, all eight protected report routes, immutable document branding, and condition-specific error handling. The brand asset and token drift checks passed with 17 foreground pairs at 4.5:1 or better.
 
-- Staff provisioning and credential maintenance use the existing operator CLI. The browser has directory, assignment, and enrollment visibility. Credential reset, account deactivation, and grant revocation still need guarded browser contracts and tests.
-- The platform screen displays store status. Exceptional closure uses the guarded operations workflow. An independent store lifecycle change requires its own command.
-- Payment exceptions and refunds are visible from order details and dashboard data. A dedicated provider reconciliation queue and detailed refund-attempt history remain open. Historical catalogue decisions and some other bounded workspace lists also need richer filters and independent history views.
-- Some administrative forms accept nested JSON and UUID references from the contract. Further UX work includes record selectors, explicit state-dependent controls, and printable operational summary reports. Fiscal documents have printable views.
-- Browser acceptance covers the scenarios listed above. Standalone coverage is still missing for several requested paths, including attachment preview, refund escalation, outbound notification replay, browser network interruption and recovered revision conflicts. Existing backend operations retain their domain checks.
-- The Admin session store is in process with an eight-hour lifetime. A restart requires a fresh sign-in. A multi-instance deployment needs a shared session store and cross-instance refresh coordination. The first authorized store is the default until the operator selects another.
-- Merchant, SMS, email, object storage, tax and fiscal review settings depend on the operating environment. The verification used test identities and providers. Live provider activation, production deployment and the pilot remain subject to separate approval.
+## Final regression results
 
-The Phase 3 tracker records the implemented checkpoint and its remaining scope. [Phase 3 progress](phase-3-progress.md)
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Admin unit and form contract tests | 8 | 0 | 0 |
+| Admin production Chromium tests | 2 | 0 | 0 |
+| Isolated Admin API fixture | 1 | 0 | 0 |
+| Final backend regression against isolated PostgreSQL and Redis | 198 | 0 | 0 |
+| Customer Flutter | 23 | 0 | 0 |
+| Staff Flutter | 38 | 0 | 0 |
+| Customer Flutter wire verification | 1 | 0 | 0 |
+| Staff Flutter wire verification | 6 | 0 | 0 |
+| Isolated Customer and Staff wire API fixtures | 3 | 0 | 0 |
+
+TypeScript, Next.js production build, Admin contract projection, backend Ruff lint and formatting, both Flutter analysis runs, OpenAPI and the Alembic checks passed. The full backend run reported 183 Starlette and Alembic deprecation warnings. Admin lint produced 8 unchanged starter warnings. The project-wide Admin formatter still flags 164 unchanged files. The changed Admin application files passed their formatting check.
+
+## Operating decisions and technical debt
+
+- Staff MFA setup uses the existing TOTP model. Cross-store role commands address an explicit grant and current assignment. The first Super Admin remains a trusted operator bootstrap.
+- Configure both Admin instances with the same authenticated Redis service and encryption key. A Redis outage fails closed. Redis data loss ends existing Admin sessions. The local exercise used one isolated Redis service with two Admin processes. HTTPS deployments require authenticated TLS to the session store. [Local and deployment runbook](../runbooks/admin-web.md)
+- Inventory reports are current snapshots. Dated reports cap output at 500 records and disclose truncation. The payment report groups refunds with captures in the selected reporting dates. A few technical fields with no declared subfields still accept JSON. Existing result IDs remain visible in detail views.
+- Live merchants, messaging credentials and callbacks, approved fiscal settings and any production object storage must be configured separately. The local gate used deterministic providers and test identities.
+
+The final local Git checkpoint is named `Complete Phase 3.3 Admin acceptance`. [Phase 3 progress](phase-3-progress.md)

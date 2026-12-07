@@ -850,7 +850,7 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
 @router.get("/manager/stores/{store_id}/catalogue/reference/{kind}", responses=READ_ERRORS)
 async def catalogue_reference(
     store_id: UUID,
-    kind: Literal["categories", "suppliers", "tax"],
+    kind: Literal["categories", "suppliers", "tax", "versions", "skus"],
     db: Db,
     actor: Actor,
     q: Annotated[str, Query(max_length=100)] = "",
@@ -859,6 +859,39 @@ async def catalogue_reference(
     await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
     if kind == "suppliers":
         return await receiving_suppliers(db, q.strip(), limit)
+    if kind in {"versions", "skus"}:
+        scope = union(
+            select(ProductVersionOrigin.product_version_id).where(
+                ProductVersionOrigin.store_id == store_id
+            ),
+            received_versions(store_id),
+            submitted_versions(store_id),
+        )
+        statement = (
+            select(ProductVersion.id, ProductVersion.name, Sku.sku_code)
+            if kind == "versions"
+            else select(Sku.id, Sku.sku_code, Sku.sku_code).distinct()
+        )
+        statement = (
+            statement.select_from(ProductVersion)
+            .join(
+                Sku,
+                Sku.id == ProductVersion.sku_id,
+            )
+            .where(ProductVersion.id.in_(scope), Sku.is_active)
+        )
+        if q.strip():
+            statement = statement.where(
+                ProductVersion.name.icontains(q.strip(), autoescape=True)
+                | Sku.sku_code.icontains(q.strip(), autoescape=True)
+            )
+        statement = statement.order_by(
+            Sku.sku_code, ProductVersion.id if kind == "versions" else Sku.id
+        )
+        return [
+            ReceivingChoice(id=key, label=label, detail=code if label != code else "")
+            for key, label, code in await db.execute(statement.limit(limit))
+        ]
     return await receiving_classifications(db, tax=kind == "tax", search=q.strip(), limit=limit)
 
 

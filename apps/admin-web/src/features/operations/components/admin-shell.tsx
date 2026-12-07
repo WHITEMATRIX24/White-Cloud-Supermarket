@@ -66,6 +66,7 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
       label: 'Operations',
       links: [
         ['overview', { title: 'Overview' }],
+        ['reports', { title: 'Operational reports' }],
         ...links.filter(([, view]) => !view.global)
       ] as const
     },
@@ -73,6 +74,7 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
   ];
   const icons: Record<string, keyof typeof Icons> = {
     overview: 'dashboard',
+    reports: 'post',
     orders: 'post',
     catalogue: 'product',
     inventory: 'workspace',
@@ -80,6 +82,7 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
     delivery: 'calendar',
     support: 'chat',
     finance: 'billing',
+    reconciliation: 'billing',
     planning: 'calendar',
     notifications: 'notification',
     platform: 'adjustments',

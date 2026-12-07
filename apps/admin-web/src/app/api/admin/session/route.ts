@@ -32,9 +32,13 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!validMutationOrigin(request)) return new Response(null, { status: 403, headers: noCache });
-  await logout();
-  return new Response(null, { status: 204, headers: noCache });
+  try {
+    if (!validMutationOrigin(request)) return new Response(null, { status: 403, headers: noCache });
+    await logout();
+    return new Response(null, { status: 204, headers: noCache });
+  } catch {
+    return new Response(null, { status: 503, headers: noCache });
+  }
 }
 
 export async function GET() {

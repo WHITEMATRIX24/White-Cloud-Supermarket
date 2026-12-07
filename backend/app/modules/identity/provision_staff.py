@@ -39,6 +39,9 @@ async def provision_staff(
     password: str,
     role: RoleCode,
     store_id: UUID | None = None,
+    enrollment_hash: str | None = None,
+    granted_by_id: UUID | None = None,
+    request_id: UUID | None = None,
 ) -> StaffEnrollment:
     """Create a staff identity through a trusted operator, inside the caller's transaction."""
     login_name = normalize_login(login_name)
@@ -54,8 +57,8 @@ async def provision_staff(
     if role_record is None or role == RoleCode.CUSTOMER:
         raise ValueError("Choose an operational staff role or Super Admin")
 
-    password_hash = await asyncio.to_thread(hash_password, password)
-    secret = random_base32() if role_record.requires_mfa else None
+    password_hash = enrollment_hash or await asyncio.to_thread(hash_password, password)
+    secret = random_base32() if role_record.requires_mfa and enrollment_hash is None else None
     encrypted_secret = encrypt_mfa_secret(secret) if secret is not None else None
 
     user = User(account_type="STAFF")
@@ -74,7 +77,14 @@ async def provision_staff(
     if encrypted_secret is not None:
         session.add(MfaCredential(staff_id=user.id, encrypted_secret=encrypted_secret))
 
-    await grant_role(session, user_id=user.id, role=role, store_id=store_id, request_id=uuid4())
+    await grant_role(
+        session,
+        user_id=user.id,
+        role=role,
+        store_id=store_id,
+        request_id=request_id or uuid4(),
+        granted_by_id=granted_by_id,
+    )
     uri = (
         TOTP(secret).provisioning_uri(login_name, issuer_name=settings.app_name) if secret else None
     )

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db_session
 from app.modules.identity.authorization import ActorContext
+from app.modules.identity.enrollment import redeem
 from app.modules.identity.login_limits import WINDOW_SECONDS, login_attempt_allowed, login_redis
 from app.modules.identity.models import Role, UserRole
 from app.modules.identity.sessions import (
@@ -69,6 +70,17 @@ class StaffLogin(BaseModel):
 
 class StaffRefresh(BaseModel):
     refresh_token: SecretStr = Field(min_length=TOKEN_LENGTH, max_length=TOKEN_LENGTH)
+
+
+class StaffEnrollmentInput(BaseModel):
+    login_name: str = Field(min_length=3, max_length=64)
+    enrollment_code: SecretStr = Field(min_length=64, max_length=64)
+    password: SecretStr = Field(min_length=15, max_length=256)
+
+
+class StaffEnrollmentResult(BaseModel):
+    user_id: UUID
+    authenticator_uri: str | None
 
 
 class AssignedRole(BaseModel):
@@ -144,6 +156,35 @@ async def refresh(payload: StaffRefresh, response: Response, session: _DbSession
         raise _unauthenticated()
     response.headers["Cache-Control"] = "no-store"
     return tokens
+
+
+@router.post("/enrollment", responses=AUTH_BODY_ERRORS)
+async def enroll(
+    payload: StaffEnrollmentInput, request: Request, response: Response, session: _DbSession
+) -> StaffEnrollmentResult:
+    login_name = normalize_login(payload.login_name)
+    source = request.client.host if request.client else "unknown"
+    try:
+        allowed = await login_attempt_allowed(login_redis, source, login_name)
+    except RedisError as error:
+        raise HTTPException(status_code=503, detail="Staff enrollment unavailable") from error
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attempts",
+            headers={"Retry-After": str(WINDOW_SECONDS)},
+        )
+    async with session.begin():
+        result = await redeem(
+            session,
+            login_name,
+            payload.enrollment_code.get_secret_value(),
+            payload.password.get_secret_value(),
+        )
+    if result is None:
+        raise _unauthenticated()
+    response.headers["Cache-Control"] = "private, no-store"
+    return StaffEnrollmentResult(user_id=result[0], authenticator_uri=result[1])
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -9,10 +10,12 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
+from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import record_event
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.identity.address_router import private_address_response
 from app.modules.identity.authorization import PermissionCode, has_permission
+from app.modules.platform.lifecycle import StoreReadiness, activation_gaps, deactivation_blockers
 from app.modules.platform.models import (
     LegalEntity,
     ServiceArea,
@@ -162,7 +165,106 @@ async def create_store(body: StoreInput, key: RequestId, db: Db, actor: Actor) -
     if not await db.get(LegalEntity, body.legal_entity_id):
         raise CommandProblem(404, "LEGAL_ENTITY_NOT_FOUND")
     return await _create(
-        db, actor, key, body, Store, body.model_dump(exclude={"reason"}), StoreView
+        db,
+        actor,
+        key,
+        body,
+        Store,
+        body.model_dump(exclude={"reason"}) | {"is_active": False},
+        StoreView,
+    )
+
+
+class LifecycleChange(Change):
+    expected_active: bool
+    active: bool
+
+
+class LifecycleEvent(BaseModel):
+    occurred_at: datetime
+    actor_user_id: UUID | None
+    request_id: UUID
+    reason: str | None
+    active: bool | None
+
+
+@router.get("/stores/{target_store_id}/lifecycle")
+async def store_readiness(target_store_id: UUID, db: Db, actor: Actor) -> StoreReadiness:
+    await _authorize(db, actor)
+    store = await db.get(Store, target_store_id)
+    if store is None:
+        raise CommandProblem(404, "STORE_NOT_FOUND")
+    return StoreReadiness(
+        active=store.is_active,
+        activation_missing=await activation_gaps(db, store),
+        deactivation_blockers=await deactivation_blockers(db, store.id),
+    )
+
+
+@router.get("/stores/{target_store_id}/lifecycle/history")
+async def store_lifecycle_history(
+    target_store_id: UUID, db: Db, actor: Actor, limit: Limit = 50
+) -> list[LifecycleEvent]:
+    await _authorize(db, actor)
+    rows = await db.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.store_id == target_store_id,
+            AuditEvent.action == "platform.store.lifecycle",
+        )
+        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id)
+        .limit(limit)
+    )
+    return [
+        LifecycleEvent(
+            occurred_at=row.occurred_at,
+            actor_user_id=row.actor_user_id,
+            request_id=row.request_id,
+            reason=row.facts.get("reason"),
+            active=row.facts.get("active"),
+        )
+        for row in rows
+    ]
+
+
+@router.post("/stores/{target_store_id}/lifecycle")
+async def change_store_lifecycle(
+    target_store_id: UUID, body: LifecycleChange, key: RequestId, db: Db, actor: Actor
+) -> StoreView:
+    await _authorize(db, actor)
+
+    async def execute():
+        store = await lock_operating_store(db, target_store_id)
+        if store.is_active != body.expected_active or store.is_active == body.active:
+            raise CommandProblem(409, "STORE_STATUS_CHANGED")
+        if body.active:
+            gaps = await activation_gaps(db, store)
+            if gaps:
+                raise CommandProblem(409, "STORE_ACTIVATION_INCOMPLETE", *gaps)
+        else:
+            blockers = await deactivation_blockers(db, store.id)
+            if blockers:
+                raise CommandProblem(
+                    409,
+                    "STORE_HAS_OUTSTANDING_WORK",
+                    *(f"{code}={value}" for code, value in blockers.items()),
+                )
+        store.is_active = body.active
+        record_event(
+            db,
+            action="platform.store.lifecycle",
+            outcome="SUCCESS",
+            target_type="stores",
+            target_id=store.id,
+            store_id=store.id,
+            actor_user_id=actor.user_id,
+            request_id=key,
+            facts={"reason": body.reason, "active": body.active},
+        )
+        return _store(store)
+
+    return await commit_command(
+        db, actor.user_id, key, f"platform:lifecycle:{target_store_id}", body, StoreView, execute
     )
 
 

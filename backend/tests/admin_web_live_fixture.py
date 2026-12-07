@@ -3,12 +3,14 @@
 import asyncio
 import os
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
 from uuid import uuid4
 
 import pytest
 import uvicorn
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
+from PIL import Image
 from pydantic import SecretStr
 from pyotp import parse_uri
 from sqlalchemy import select, update
@@ -36,6 +38,7 @@ from test_staff_auth import PASSWORD
 
 from app.core.config import settings
 from app.main import app
+from app.modules.catalogue import router as catalogue_router
 from app.modules.catalogue.intake import intake_snapshot
 from app.modules.catalogue.models import ProductVersion
 from app.modules.identity.assignments import grant_role
@@ -43,6 +46,10 @@ from app.modules.identity.authorization import RoleCode
 from app.modules.identity.provision_staff import provision_staff
 from app.modules.identity.router import get_staff_actor
 from app.modules.identity.staff_models import AuthSession
+from app.modules.notifications.models import NotificationTemplate, OutboxEvent
+from app.modules.notifications.providers import FailingSmsProvider, LocalSmsProvider
+from app.modules.notifications.worker import send_notifications
+from app.modules.orders.models import Order
 from app.modules.payments.providers import LocalHostedProvider
 from app.modules.payments.refunds import process_refunds
 from app.modules.platform.models import Store
@@ -87,6 +94,9 @@ async def test_admin_web_loopback(
     monkeypatch.setattr(settings, "payment_manager_refund_limit_paise", 400)
     order, attempt, amount = await hosted_payment(shop)
     good(await payment_webhook(shop, capture_notice(attempt, amount), payment_secret), 202)
+    mismatch = capture_notice(attempt, amount, payment_id="admin_mismatched_link_payment")
+    mismatch["capture"]["link_id"] = "wrong_verified_link"
+    good(await payment_webhook(shop, mismatch, payment_secret), 202)
     scoped.actor = call_desk[0].id
     cash_order, cash_due = await door_order(shop, monkeypatch)
     cash_path, cash_plan, cash_bag = await packed_with_rider(
@@ -97,6 +107,14 @@ async def test_admin_web_loopback(
     await prove_delivery(shop, cash_path, delivery_codes)
     fixture = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     complete = asyncio.Event()
+    sample = BytesIO()
+    Image.new("RGB", (12, 12), (38, 45, 98)).save(sample, "JPEG")
+
+    async def fixture_image(_):
+        return sample.getvalue()
+
+    monkeypatch.setattr(catalogue_router, "download", fixture_image)
+    monkeypatch.setattr(settings, "notification_max_attempts", 1)
     async with shop.sessions() as db:
         tax_id = await db.scalar(select(DeliveryTaxProfile.id).limit(1))
         manager = await provision_staff(
@@ -142,6 +160,36 @@ async def test_admin_web_loopback(
         product = await db.get(ProductVersion, scoped.version)
         tax = product.tax_classification_id
         original_content = (await intake_snapshot(db, product)).model_dump(mode="json")
+        source_order = await db.get(Order, order["id"])
+        notification = OutboxEvent(
+            id=uuid4(),
+            aggregate_type="order",
+            aggregate_id=source_order.id,
+            version=1,
+            event_type="ADMIN_TEST_REPLAY",
+            store_id=store,
+            customer_id=source_order.customer_id,
+            payload={"public_ref": source_order.public_ref},
+            next_at=datetime.now(UTC) - timedelta(days=1),
+        )
+        db.add_all(
+            [
+                notification,
+                NotificationTemplate(
+                    event_type=notification.event_type,
+                    channel="SMS",
+                    revision=1,
+                    approved_by=admin.user_id,
+                    template_ref="admin_fixture_approved",
+                ),
+            ]
+        )
+        replay_event = notification.id
+    assert (
+        await send_notifications(ScopedSessions(shop.sessions), FailingSmsProvider(), limit=1) == 0
+    )
+    async with shop.sessions() as db:
+        assert (await db.get(OutboxEvent, replay_event)).state == "DEAD"
     scoped.actor = scoped.checker
     count_lot = await _another_lot(shop, qty=3)
     scoped.actor = receiver.user_id
@@ -237,6 +285,8 @@ async def test_admin_web_loopback(
             "other_store": shop.scenario.other_store,
             "version": shop.scenario.version,
             "order_id": order["id"],
+            "payment_attempt": attempt["id"],
+            "notification_event": replay_event,
             "tax_profile_id": tax_id,
             "count_id": count["id"],
             "adjustment": adjustment_body(scoped, count, delta=-1),
@@ -278,6 +328,15 @@ async def test_admin_web_loopback(
                 ScopedSessions(shop.sessions), LocalHostedProvider(payment_secret)
             )
         }
+
+    @fixture.post("/__admin_fixture__/process-notifications")
+    async def notifications():
+        sender = LocalSmsProvider()
+        run = await asyncio.gather(
+            send_notifications(ScopedSessions(shop.sessions), sender),
+            send_notifications(ScopedSessions(shop.sessions), sender),
+        )
+        return {"submitted": sum(run)}
 
     fixture.mount("/", app)
     server = uvicorn.Server(

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionForms, targetFor } from './contract';
 import { formatValue, rows } from './service';
+import { openSession, sealSession } from './session-store';
 import {
   canUseAdmin,
   isSuperAdmin,
@@ -109,4 +110,33 @@ test('table formatting retains numeric paise and handles empty and paginated rec
   assert.deepEqual(rows({ items: [{ quantity: 0 }] }), [{ quantity: 0 }]);
   assert.equal(formatValue('amount_paise', 7180), '₹71.80');
   assert.equal(formatValue('amount_paise', 0), '₹0.00');
+});
+
+test('shared session credentials are confidential and bound to the opaque identifier', () => {
+  const before = process.env.ADMIN_SESSION_KEY;
+  process.env.ADMIN_SESSION_KEY = 'ab'.repeat(32);
+  try {
+    const data = { refresh_token: 'test-only-credential' };
+    const sealed = sealSession('test-session', data);
+    assert.notEqual(sealSession('test-session', data), sealed);
+    assert.ok(!sealed.includes(data.refresh_token));
+    assert.deepEqual(openSession('test-session', sealed), data);
+    assert.throws(() => openSession('other-session', sealed));
+    const tampered = Buffer.from(sealed, 'base64url');
+    tampered[28] ^= 1;
+    assert.throws(() => openSession('test-session', tampered.toString('base64url')));
+  } finally {
+    if (before === undefined) delete process.env.ADMIN_SESSION_KEY;
+    else process.env.ADMIN_SESSION_KEY = before;
+  }
+});
+
+test('operating schedule inputs project weekday and times as structured controls', () => {
+  const schedule = actionForms(['/v1/admin/stores/{store_id}/operating-schedules'], true)[0];
+  const intervals = schedule.fields.find((field) => field.key === 'intervals');
+  assert.equal(intervals?.maxItems, 100);
+  assert.deepEqual(
+    intervals?.item?.children?.map((field) => field.key),
+    ['closes_at', 'opens_at', 'weekday']
+  );
 });

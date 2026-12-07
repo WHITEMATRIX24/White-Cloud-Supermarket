@@ -6,7 +6,7 @@ import {
   staffFetch,
   validMutationOrigin
 } from '@/features/operations/api/session';
-import { printableDocuments } from '@/features/operations/api/workspaces';
+import { printableDocuments, reportsOperation } from '@/features/operations/api/workspaces';
 import { z } from 'zod';
 
 const uuid = z.uuid();
@@ -121,7 +121,10 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
     const outgoing = new Headers(noCache);
     const type = upstream.headers.get('content-type')?.split(';')[0];
     if (type === 'text/html' && upstream.ok) {
-      if (!template.endsWith('/print') || !printableDocuments.has(template.slice(0, -6)))
+      if (
+        template !== reportsOperation &&
+        (!template.endsWith('/print') || !printableDocuments.has(template.slice(0, -6)))
+      )
         return new Response(null, { status: 502, headers: noCache });
       outgoing.set(
         'Content-Security-Policy',
@@ -136,6 +139,7 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
       return new Response(null, { status: upstream.ok ? 502 : upstream.status, headers: noCache });
     }
     if (type) outgoing.set('Content-Type', type);
+    if (type === 'application/pdf') outgoing.set('Content-Disposition', 'attachment');
     return new Response(upstream.body, { status: upstream.status, headers: outgoing });
   } catch (error) {
     const status =

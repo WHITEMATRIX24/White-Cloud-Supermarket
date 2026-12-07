@@ -16,15 +16,16 @@ Manager and Super Admin permissions require a staff session with a verified seco
 
 ## Admin gateway and permission checks
 
-The Admin app accepts MFA-verified Managers and Super Admins. The browser cookie identifies a process-local session and uses HttpOnly, SameSite=Strict and Secure for HTTPS. A write requires the configured browser origin and rejects cross-site fetch metadata. Every forwarded request uses the signed-in Staff token and an exact OpenAPI operation from the Admin allowlist. FastAPI still validates the grant, requested store, maker-checker rules, decision limits and resource associations.
+The Admin app accepts MFA-verified Managers and Super Admins. The opaque cookie refers to an encrypted server-side Redis record and uses HttpOnly, SameSite=Strict and Secure for HTTPS. A write requires the configured browser origin and rejects cross-site fetch metadata. Every forwarded request uses the signed-in Staff token and an exact OpenAPI operation from the Admin allowlist. FastAPI validates the current grant, requested store, maker-checker rules, decision limits and resource associations. The Redis record has an eight-hour maximum TTL and an atomic refresh marker. An interrupted refresh invalidates the operation and discards the old credential. [Shared session ADR](../adr/0006-admin-shared-sessions.md)
 
 | Operation group | Backend scope |
 | --- | --- |
 | Audit history | Global `platform.users.manage`. Filtered cursor reads return actor, store, action, outcome, resource and request correlation. Decision payloads and embedded secrets are excluded. |
-| Directory and role grants | Global `platform.users.manage` for staff directory reads and `platform.roles.manage` for grants. Manager grants require MFA enrollment. Role changes are audited. Password verifiers and seed material are excluded. |
-| Platform setup | Global `platform.stores.manage` for legal entities, store configuration and coverage. Platform commands keep the actor and idempotency key for audit. |
+| Directory, credentials and grants | Global `platform.users.manage` for directory, account state, credential enrollment and session revocation. Global `platform.roles.manage` for grants and revocation. Manager grants require an enrolled authenticator. Browser provisioning creates only store-scoped roles. Changes require verified MFA and an audited reason. The last effective Super Admin guard serializes privileged changes in PostgreSQL. |
+| Platform setup and lifecycle | Global `platform.stores.manage` for legal entities, store configuration, coverage and lifecycle. Activation validates configuration. Deactivation rejects unsafe work while holding the commerce store lock. The actor, reason and command key remain in audit history. |
 | Manager operational history | Authorized store plus each domain permission. Delivery history returns assignment, dispatch and verified-proof metadata without challenge data. Invoice and credit-note views require support decision authority and store linkage. |
 | Notification operations | Scoped `fulfilment.monitor` for outbox reads and `platform.rules.manage` for replay. Attempt detail excludes payloads and provider credentials. |
+| Reconciliation and reports | `refund.decide` scopes payment attempts, provider checks and refund processing to the selected store. Operational print views check the applicable inventory, fulfilment, delivery or financial permission and return private no-store responses. |
 
 ## Ownership, sensitive fields and separation of duties
 

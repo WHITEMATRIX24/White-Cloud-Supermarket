@@ -57,6 +57,9 @@ class OutboxView(BaseModel):
     aggregate_id: UUID
     state: str
     attempts: int
+    replays: int
+    next_at: datetime
+    finished_at: datetime | None
     last_error: str | None
 
 

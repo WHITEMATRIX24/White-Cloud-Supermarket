@@ -6,6 +6,7 @@ import { workspaces } from '@/features/operations/api/workspaces';
 import { requireWorkspace, workspaceStores } from '@/features/operations/api/workspace-server';
 import { WorkspaceView } from '@/features/operations/components/workspace-view';
 import { Overview } from '@/features/operations/components/overview';
+import { Reports } from '@/features/operations/components/reports';
 import { notFound } from 'next/navigation';
 
 export default async function OperationsPage({
@@ -56,6 +57,12 @@ export default async function OperationsPage({
         )}
       </PageContainer>
     );
+  if (workspace === 'reports')
+    return (
+      <PageContainer pageTitle='Operational reports' pageDescription={store?.name}>
+        {store ? <Reports key={store.id} store={store.id} /> : <p>Select an authorized store.</p>}
+      </PageContainer>
+    );
   const page = Object.hasOwn(workspaces, workspace) ? workspaces[workspace] : undefined;
   if (!page) notFound();
   if (page.global && !superAdmin)
@@ -92,6 +99,7 @@ export default async function OperationsPage({
         key={workspace + ':' + (store?.id ?? 'global')}
         views={views}
         store={store?.id}
+        stores={stores}
         identity={identity.user_id}
       />
     </PageContainer>

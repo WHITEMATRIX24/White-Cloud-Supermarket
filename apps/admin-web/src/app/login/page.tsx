@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { LoginForm } from '@/features/operations/components/login-form';
 
@@ -17,6 +18,9 @@ export default function LoginPage() {
           Use your staff account and authenticator code.
         </p>
         <LoginForm />
+        <Link href='/enrollment' className='text-primary mt-4 inline-block text-sm underline'>
+          Set up a Staff credential
+        </Link>
       </section>
     </main>
   );

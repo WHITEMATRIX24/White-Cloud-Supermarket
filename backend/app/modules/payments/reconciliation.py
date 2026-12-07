@@ -13,6 +13,19 @@ CHECK_INTERVAL = timedelta(minutes=2)
 LOOKBACK = timedelta(days=2)
 
 
+async def provider_notices(provider: HostedPaymentProvider, attempt_id: UUID, link_id: str):
+    result = []
+    for capture in await provider.lookup_captures(attempt_id, link_id):
+        # Keep the same observation and idempotency identity across manual and scheduled checks.
+        payload = capture.model_dump_json().encode()
+        event_key = sha256(f"{attempt_id}:{capture.payment_id}".encode()).hexdigest()
+        notice = ProviderNotice(
+            event_id=f"reconciled_{event_key}", event_type="CAPTURED", capture=capture
+        )
+        result.append((notice, sha256(payload).hexdigest()))
+    return result
+
+
 async def reconcile_payments(session_factory, provider: HostedPaymentProvider) -> int:
     now = datetime.now(UTC)
     async with session_factory.begin() as db:
@@ -50,13 +63,7 @@ async def _reconcile_attempt(
     accepted = 0
     outcome = "CHECKED"
     try:
-        for capture in await provider.lookup_captures(attempt_id, link_id):
-            payload = capture.model_dump_json().encode()
-            digest = sha256(payload).hexdigest()
-            event_key = sha256(f"{attempt_id}:{capture.payment_id}".encode()).hexdigest()
-            notice = ProviderNotice(
-                event_id=f"reconciled_{event_key}", event_type="CAPTURED", capture=capture
-            )
+        for notice, digest in await provider_notices(provider, attempt_id, link_id):
             async with session_factory.begin() as db:
                 await record_notice(db, provider.name, notice, digest)
             accepted += 1
