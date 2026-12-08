@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/network/customer_api.dart';
+import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/utils/read_scope.dart';
 import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
+import 'package:white_cloud_customer/features/shopping/data/catalogue_cache.dart';
 import 'package:white_cloud_customer/features/shopping/data/http_shop_repository.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_repository.dart';
@@ -22,7 +25,7 @@ final customerIdProvider = Provider<String?>(
 final cartProvider = FutureProvider.autoDispose<Cart?>((ref) async {
   if (ref.watch(customerIdProvider) == null) return null;
   return requireResult(await ref.watch(shopProvider).cart());
-});
+}, retry: (_, _) => null);
 
 final addressesProvider = FutureProvider.autoDispose<List<Address>>((
   ref,
@@ -37,7 +40,7 @@ final addressesProvider = FutureProvider.autoDispose<List<Address>>((
     after = page.next;
   } while (after != null && ref.mounted);
   return addresses;
-});
+}, retry: (_, _) => null);
 
 final deliveryContextProvider =
     NotifierProvider<DeliveryContext, DeliverySelection?>(DeliveryContext.new);
@@ -62,29 +65,84 @@ class DeliveryContext extends Notifier<DeliverySelection?> {
 final resolvedDeliveryProvider = FutureProvider.autoDispose<DeliverySelection?>(
   (ref) async {
     final chosen = ref.watch(deliveryContextProvider);
-    if (chosen != null) return chosen;
-    if (ref.watch(customerIdProvider) == null) return null;
-    final shop = ref.watch(shopProvider);
-    final cartFuture = ref.watch(cartProvider.future);
-    final addressesFuture = ref.watch(addressesProvider.future);
-    final cart = await cartFuture;
-    final addresses = await addressesFuture;
-    if (addresses.isEmpty) return null;
-    final address = addresses.firstWhere(
-      (entry) => cart?.addressId == entry.id,
-      orElse: () => addresses.firstWhere(
-        (entry) => entry.isDefault,
-        orElse: () => addresses.first,
-      ),
-    );
-    final estimate = requireResult(await shop.estimate(address.id));
-    return (
-      address: address,
-      postalCode: address.fields.postalCode,
-      service: estimate,
-    );
+    final customer = ref.watch(customerIdProvider);
+    if (customer == null) return chosen;
+    final apiBaseUrl = ref.watch(dioProvider).options.baseUrl;
+    final storeScope = '$apiBaseUrl/$customer';
+    final cache = CatalogueCache(ref.watch(keyValueStoreProvider));
+    Future<void> rememberStore(String? storeId, String postalCode) async {
+      if (storeId == null || storeId.isEmpty) return;
+      try {
+        await cache.saveStore(
+          storeScope,
+          storeId: storeId,
+          postalCode: postalCode,
+          checked: DateTime.now(),
+        );
+      } on Exception {
+        // Offline store cache writes never block live delivery resolution.
+      }
+    }
+
+    Future<DeliverySelection?> offlineFallback() async {
+      final saved = await cache.readStore(storeScope, DateTime.now());
+      if (saved == null) return null;
+      return (
+        address: null,
+        postalCode: saved.postalCode,
+        service: (
+          storeId: saved.storeId,
+          serviceable: true,
+          isOpen: true,
+          hasCapacity: true,
+          status: 'SERVICEABLE',
+          reason: null,
+          feePaise: null,
+          window: null,
+        ),
+      );
+    }
+
+    if (chosen != null) {
+      await rememberStore(chosen.service.storeId, chosen.postalCode);
+      return chosen;
+    }
+    try {
+      final shop = ref.watch(shopProvider);
+      final cartFuture = ref.watch(cartProvider.future);
+      final addressesFuture = ref.watch(addressesProvider.future);
+      final cart = await cartFuture;
+      final addresses = await addressesFuture;
+      if (addresses.isEmpty) return null;
+      final address = addresses.firstWhere(
+        (entry) => cart?.addressId == entry.id,
+        orElse: () => addresses.firstWhere(
+          (entry) => entry.isDefault,
+          orElse: () => addresses.first,
+        ),
+      );
+      final estimate = requireResult(await shop.estimate(address.id));
+      await rememberStore(estimate.storeId, address.fields.postalCode);
+      return (
+        address: address,
+        postalCode: address.fields.postalCode,
+        service: estimate,
+      );
+    } on Object catch (error) {
+      if (!_isNetworkError(error)) rethrow;
+      final fallback = await offlineFallback();
+      if (fallback != null) return fallback;
+      rethrow;
+    }
   },
+  retry: (_, _) => null,
 );
+
+bool _isNetworkError(Object error) => switch (error) {
+  NetworkFailure() => true,
+  ProviderException(:final exception) => _isNetworkError(exception),
+  _ => false,
+};
 
 final productProvider = FutureProvider.autoDispose
     .family<Product, (String, String)>((ref, key) async {

@@ -79,7 +79,9 @@ final _catalogueFirstProvider = FutureProvider.autoDispose
           );
       final now = DateTime.now();
       if (result.valueOrNull case final page? when !scope.isCancelled) {
-        if (query.search.isEmpty && query.category == null) {
+        if (query.search.isEmpty &&
+            query.category == null &&
+            (customer != null || ref.read(deliveryContextProvider) != null)) {
           try {
             await cache.save(cacheScope, page, now);
           } on Exception {
@@ -182,6 +184,11 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
       _busy = false;
     });
     ref.invalidate(_catalogueFirstProvider(_query));
+    if (widget.selection.address == null) {
+      ref.invalidate(cartProvider);
+      ref.invalidate(addressesProvider);
+      ref.invalidate(resolvedDeliveryProvider);
+    }
     if (widget.categories) ref.invalidate(_categoriesProvider(widget.store));
   }
 

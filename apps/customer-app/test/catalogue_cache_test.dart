@@ -57,6 +57,30 @@ void main() {
         await reader.read(scope, checked.add(const Duration(hours: 25))),
         isNull,
       );
+
+      const storeScope = 'http://test/customer-one';
+      await writer.saveStore(
+        storeScope,
+        storeId: 'store-one',
+        postalCode: '560001',
+        checked: checked,
+      );
+      final savedStore = (await reader.readStore(storeScope, now))!;
+      expect(savedStore.storeId, 'store-one');
+      expect(savedStore.postalCode, '560001');
+      expect(await reader.readStore('http://test/customer-two', now), isNull);
+      expect(await reader.readStore('http://other/customer-one', now), isNull);
+      expect(
+        await reader.readStore(
+          storeScope,
+          checked.add(const Duration(hours: 25)),
+        ),
+        isNull,
+      );
+
+      await writer.clearScope(storeScope);
+      expect(await reader.read(scope, now), isNull);
+      expect(await reader.readStore(storeScope, now), isNull);
     },
   );
 }

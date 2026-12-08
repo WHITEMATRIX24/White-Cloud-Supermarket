@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/network/customer_api.dart';
 import 'package:white_cloud_customer/features/auth/data/customer_session.dart';
+import 'package:white_cloud_customer/features/shopping/data/catalogue_cache.dart';
 import 'package:white_cloud_customer/features/shopping/data/http_shop_repository.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/fiscal_document.dart';
@@ -787,6 +788,343 @@ void main() {
         );
 
         requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
+      if (system && scenario == 'K') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario K address',
+                recipient: 'Offline cache buyer',
+                phone: '+919810000001',
+                building: '70',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final initialCatalogue = requireResult(await repo.catalogue(store));
+        expect(
+          initialCatalogue.items.any(
+            (item) => item.name == 'Cleaner' && item.available == 12,
+          ),
+          isTrue,
+        );
+
+        // Save real API catalogue snapshot + store scope to TestPreferences cache.
+        final prefs = TestPreferences();
+        final cache = CatalogueCache(prefs);
+        final customerId = requireResult(await session.restore())!;
+        final checkedAt = DateTime.now().toUtc();
+        final cacheScope = '${origin.origin}/$customerId/$store';
+        final storeScope = '${origin.origin}/$customerId';
+        await cache.save(cacheScope, initialCatalogue, checkedAt);
+        await cache.saveStore(
+          storeScope,
+          storeId: store,
+          postalCode: '560001',
+          checked: checkedAt,
+        );
+
+        // Verify offline limits: offline repository refuses cart/quote/catalogue over network without fabricating local orders.
+        final offlineDio = Dio(BaseOptions(baseUrl: origin.origin));
+        final offlineApi = CustomerApi(offlineDio);
+        final offlineSession = CustomerSession(
+          offlineApi,
+          TestSecureStore(),
+          origin,
+        );
+        offlineDio.interceptors.addAll([
+          offlineSession,
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.reject(
+              DioException.connectionError(
+                requestOptions: options,
+                reason: 'Offline transport simulation',
+              ),
+            ),
+          ),
+        ]);
+        final offlineRepo = HttpShopRepository(offlineApi);
+        expect(
+          (await offlineRepo.catalogue(store)).failureOrNull,
+          isA<NetworkFailure>(),
+        );
+        expect((await offlineRepo.cart()).failureOrNull, isA<NetworkFailure>());
+
+        // Simulate cold-start offline read using persisted TestPreferences store & scope checks.
+        final restartedCache = CatalogueCache(prefs);
+        final restoredStore = (await restartedCache.readStore(
+          storeScope,
+          checkedAt.add(const Duration(minutes: 5)),
+        ))!;
+        expect(restoredStore.storeId, store);
+        expect(restoredStore.postalCode, '560001');
+        final snapshot = (await restartedCache.read(
+          cacheScope,
+          checkedAt.add(const Duration(minutes: 5)),
+        ))!;
+        expect(snapshot.stale, isTrue);
+        expect(
+          snapshot.page.items
+              .where((item) => item.name.toLowerCase().contains('clean'))
+              .single
+              .available,
+          12,
+        );
+        expect(
+          snapshot.page.items.where(
+            (item) => item.name.toLowerCase().contains('missing'),
+          ),
+          isEmpty,
+        );
+
+        // Mismatching owner, store, origin, and >24h staleness must return null.
+        expect(
+          await restartedCache.read(
+            '${origin.origin}/other-customer/$store',
+            checkedAt,
+          ),
+          isNull,
+        );
+        expect(
+          await restartedCache.read(
+            '${origin.origin}/$customerId/${commandKey()}',
+            checkedAt,
+          ),
+          isNull,
+        );
+        expect(
+          await restartedCache.read(
+            'http://127.0.0.1:9999/$customerId/$store',
+            checkedAt,
+          ),
+          isNull,
+        );
+        expect(
+          await restartedCache.read(
+            cacheScope,
+            checkedAt.add(const Duration(hours: 25)),
+          ),
+          isNull,
+        );
+        expect(
+          await restartedCache.readStore(
+            '${origin.origin}/other-customer',
+            checkedAt,
+          ),
+          isNull,
+        );
+
+        // Sign-out eviction clears both store scope and cached catalogue cleanly.
+        await restartedCache.clearScope(storeScope);
+        expect(await restartedCache.read(cacheScope, checkedAt), isNull);
+        expect(await restartedCache.readStore(storeScope, checkedAt), isNull);
+
+        // Wait until Staff offline count adjustment (-1) is approved by Admin, then verify live refresh reflects 11.
+        for (var retry = 0; retry < 160; retry++) {
+          final st = (await control.get<Json>('/__scenario_k__/state')).data!;
+          if (st['admin_approved'] == true) break;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        final refreshed = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        ).items.single;
+        expect(refreshed.available, 11);
+        expect(addrId, isNotEmpty);
+
+        requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
+      if (system && scenario == 'L') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario L address',
+                recipient: 'Revocation customer',
+                phone: '+919810000001',
+                building: '80',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final cleaner = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        ).items.single;
+        requireResult(await repo.createCart(addrId, commandKey()));
+        var cart = requireResult(await repo.cart())!;
+        requireResult(
+          await repo.updateQuantity(cart, cleaner.id, 1, commandKey()),
+        );
+        cart = requireResult(await repo.cart())!;
+        final quote = requireResult(await repo.quote(cart, commandKey()));
+        final l1 = requireResult(await repo.place(quote, commandKey()));
+        requireResult(await repo.startPayment(l1.id, commandKey()));
+        await control.post<Object?>(
+          '/__scenario_l__/register-order',
+          queryParameters: {'order_id': l1.id},
+        );
+
+        Future<Json> waitL(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = (await control.get<Json>(
+              '/__scenario_l__/state',
+            )).data!;
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario L progress');
+        }
+
+        final readyState = await waitL(
+          (row) => row['invoice_ready'] == true && row['evidence_id'] != null,
+        );
+        final evidenceId = readyState['evidence_id'] as String;
+
+        // Pre-revocation cross-client checks: Customer 1 can read own order + %PDF invoice.
+        expect(requireResult(await repo.order(l1.id)).summary.order.id, l1.id);
+        final inv1 = requireResult(await repo.invoice(l1.id));
+        expect(String.fromCharCodes((await fiscalPdf(inv1)).take(4)), '%PDF');
+
+        // Signed-out caller gets 401 on Customer order, invoice & Staff private evidence.
+        final anon = Dio(BaseOptions(baseUrl: origin.origin));
+        Future<int?> anonStatus(String path) async {
+          try {
+            final r = await anon.get<Object?>(path);
+            return r.statusCode;
+          } on DioException catch (err) {
+            return err.response?.statusCode;
+          }
+        }
+
+        expect(await anonStatus('/v1/orders/${l1.id}'), 401);
+        expect(await anonStatus('/v1/orders/${l1.id}/invoice'), 401);
+        expect(
+          await anonStatus(
+            '/v1/staff/ingestion/evidence/$evidenceId?store_id=$store',
+          ),
+          401,
+        );
+
+        // Customer 1 active token cannot access Staff private evidence or Admin staff endpoints (401).
+        final custForbidden = await CustomerApi(dio).request<Object?>(
+          'GET',
+          '/v1/staff/ingestion/evidence/$evidenceId?store_id=$store',
+          (_) => null,
+        );
+        expect(
+          custForbidden.failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 401),
+        );
+
+        // Customer 2 active session cannot access Customer 1's order, payment, or invoice (404).
+        final dio2 = Dio(BaseOptions(baseUrl: origin.origin));
+        final api2 = CustomerApi(dio2);
+        final store2 = TestSecureStore();
+        final session2 = CustomerSession(api2, store2, origin);
+        dio2.interceptors.add(session2);
+        addTearDown(session2.dispose);
+        final c2 = requireResult(await session2.requestOtp('+919810000002'));
+        final otp2 =
+            ((await control.get<Json>(
+                  '/__customer_test__/otp/${c2.id}',
+                )).data!)['code']
+                as String;
+        requireResult(await session2.confirmOtp(c2.id, otp2));
+        final repo2 = HttpShopRepository(api2);
+        expect(
+          (await repo2.order(l1.id)).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+        );
+        expect(
+          (await repo2.payment(l1.id)).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+        );
+        expect(
+          (await repo2.invoice(l1.id)).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 404),
+        );
+        requireResult(await session2.logout());
+
+        await control.post<Object?>(
+          '/__scenario_l__/stage/customer_cross_done',
+        );
+
+        // Wait for Admin + fixture to revoke Customer 1's open session live WITHOUT calling local logout.
+        await waitL((row) => row['admin_revoked_all'] == true);
+        var expiredSignal = 0;
+        final sub = session.expiration.listen((_) => expiredSignal++);
+        addTearDown(sub.cancel);
+
+        final ordersDenied = await repo.orders();
+        expect(
+          ordersDenied.failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 401),
+        );
+        final invDenied = await repo.invoice(l1.id);
+        expect(
+          invDenied.failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 401),
+        );
+        expect(expiredSignal, greaterThanOrEqualTo(1));
+        expect(requireResult(await session.restore()), isNull);
+
+        // Disabled Customer 1 cannot log back in via OTP confirmation.
+        final deniedChallenge = requireResult(
+          await session.requestOtp('+919810000001'),
+        );
+        final deniedCode =
+            ((await control.get<Json>(
+                  '/__customer_test__/otp/${deniedChallenge.id}',
+                )).data!)['code']
+                as String;
+        expect(
+          (await session.confirmOtp(deniedChallenge.id, deniedCode)).isErr,
+          isTrue,
+        );
+
+        await control.post<Object?>(
+          '/__scenario_l__/stage/customer_revocation_verified',
+        );
         await control.post<Object?>('/__customer_test__/completed');
         return;
       }

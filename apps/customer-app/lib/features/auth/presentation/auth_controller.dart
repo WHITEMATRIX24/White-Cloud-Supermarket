@@ -7,6 +7,7 @@ import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:white_cloud_customer/features/auth/data/customer_session.dart';
 import 'package:white_cloud_customer/features/auth/domain/customer_auth.dart';
+import 'package:white_cloud_customer/features/shopping/data/catalogue_cache.dart';
 
 final customerApiProvider = Provider<CustomerApi>((ref) {
   final api = CustomerApi(ref.watch(dioProvider));
@@ -65,7 +66,16 @@ class AuthController extends AsyncNotifier<String?> {
   }
 
   Future<void> logout() async {
-    await ref.read(customerAuthProvider).logout();
-    if (ref.mounted) state = const AsyncData(null);
+    final customer = state.asData?.value;
+    final baseUrl = ref.read(dioProvider).options.baseUrl;
+    final store = ref.read(keyValueStoreProvider);
+    try {
+      await ref.read(customerAuthProvider).logout();
+    } finally {
+      if (customer != null) {
+        await CatalogueCache(store).clearScope('$baseUrl/$customer');
+      }
+      if (ref.mounted) state = const AsyncData(null);
+    }
   }
 }

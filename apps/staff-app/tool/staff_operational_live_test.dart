@@ -53,10 +53,17 @@ void main() {
   late String newReceiptLot;
   final clients = <(Dio, StaffSession)>[];
 
+  final roleSessions =
+      <
+        String,
+        ({StaffApi api, StaffSession session, MemorySecureStore storage})
+      >{};
+
   Future<StaffApi> login(String role) async {
     final dio = Dio(BaseOptions(baseUrl: origin.toString()));
     final api = StaffApi(dio);
-    final session = StaffSession(api, MemorySecureStore(), origin);
+    final secretStore = MemorySecureStore();
+    final session = StaffSession(api, secretStore, origin);
     dio.interceptors.add(session);
     clients.add((dio, session));
     final staff = accepted(
@@ -69,6 +76,7 @@ void main() {
     expect(staff.grants.single.storeId, store);
     expect(staff.stores[store]?.code, 'STORE');
     expect(staff.mfaVerified, role == 'manager');
+    roleSessions[role] = (api: api, session: session, storage: secretStore);
     return api;
   }
 
@@ -954,6 +962,483 @@ void main() {
         expect(i2Final.collectionState, 'VOIDED');
         expect(i2Final.orderStatus, 'CLOSED_FAILED');
         await control.post<Object?>('/__scenario_i__/stage/staff_verified');
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'K') {
+    test(
+      'offline evidence, draft and count persist across restart and replay idempotently after dropped upload/submit response',
+      () async {
+        final support = await Directory.systemTemp.createTemp(
+          'staff-scenario-k-',
+        );
+        final originalPaths = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _FixturePaths(support.path);
+        addTearDown(() async {
+          PathProviderPlatform.instance = originalPaths;
+          if (support.existsSync()) await support.delete(recursive: true);
+        });
+
+        final offlineStorage = MemorySecureStore();
+        final identity = accepted(
+          await receiverApi.request('GET', '/v1/staff/auth/me', jsonObject),
+        );
+        final receiverId = identity['user_id'] as String;
+        final tokenJson = await roleSessions['receiver']!.storage.read(
+          'white-cloud.staff.session.${origin.origin}',
+        );
+        expect(tokenJson, isNotNull);
+        await offlineStorage.write(
+          'white-cloud.staff.session.${origin.origin}',
+          tokenJson!,
+        );
+
+        final offlineDrafts = LocalDraftStore(
+          offlineStorage,
+          origin: origin.origin,
+          staff: receiverId,
+          store: store,
+        );
+        final offlinePhotos = OfflineEvidence(
+          offlineStorage,
+          origin: origin.origin,
+          staff: receiverId,
+          store: store,
+        );
+        final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
+        final savedDraft = (
+          key: commandKey(),
+          query: (scheme: BarcodeScheme.internal, barcode: 'WC-SCENARIO-K-1'),
+          lookupId: null,
+          state: DraftSyncState.local,
+          server: null as IntakeDraft?,
+          attempts: 0,
+        );
+        accepted(await offlineDrafts.save([savedDraft]));
+        accepted(
+          await offlinePhotos.capture(
+            png,
+            'image/png',
+            savedDraft.key,
+            local: true,
+          ),
+        );
+        expect(accepted(await offlinePhotos.pending()), 1);
+
+        // Restart #1: reconstruct brand-new Dio, StaffSession, HttpReceiving, LocalDraftStore, OfflineEvidence,
+        // and drop the FIRST accepted 201 upload response after server commit.
+        var dropUploadOnce = true;
+        final restart1Dio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final restart1Api = StaffApi(restart1Dio);
+        final restart1Session = StaffSession(
+          restart1Api,
+          offlineStorage,
+          origin,
+        );
+        restart1Dio.interceptors.addAll([
+          restart1Session,
+          InterceptorsWrapper(
+            onResponse: (response, handler) {
+              if (dropUploadOnce &&
+                  response.requestOptions.path.contains(
+                    '/ingestion/evidence',
+                  ) &&
+                  (response.statusCode == 200 || response.statusCode == 201)) {
+                dropUploadOnce = false;
+                handler.reject(
+                  DioException.connectionError(
+                    requestOptions: response.requestOptions,
+                    reason:
+                        'Simulated response drop after server accepted evidence',
+                  ),
+                );
+                return;
+              }
+              handler.next(response);
+            },
+          ),
+        ]);
+        addTearDown(restart1Session.dispose);
+        expect(accepted(await restart1Session.restore()), isNotNull);
+
+        final r1Receiving = HttpReceiving(
+          restart1Api,
+          store,
+          staffId: receiverId,
+        );
+        final r1Drafts = LocalDraftStore(
+          offlineStorage,
+          origin: origin.origin,
+          staff: receiverId,
+          store: store,
+        );
+        final r1Photos = OfflineEvidence(
+          offlineStorage,
+          origin: origin.origin,
+          staff: receiverId,
+          store: store,
+        );
+        final restoredDrafts = accepted(await r1Drafts.read());
+        expect(restoredDrafts, hasLength(1));
+        expect(accepted(await r1Photos.pending()), 1);
+        final createdDraft = accepted(
+          await r1Receiving.sync(restoredDrafts.single),
+        );
+        final failedSync = await r1Photos.synchronize(r1Receiving, {
+          restoredDrafts.single.key: createdDraft,
+        }, () => true);
+        expect(failedSync.isErr, isTrue);
+        expect(accepted(await r1Photos.pending()), 1);
+
+        // Restart #2: clean transport replays exact same durable idempotency key with zero duplicate S3/DB rows.
+        final restart2Dio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final restart2Api = StaffApi(restart2Dio);
+        final restart2Session = StaffSession(
+          restart2Api,
+          offlineStorage,
+          origin,
+        );
+        restart2Dio.interceptors.add(restart2Session);
+        addTearDown(restart2Session.dispose);
+        expect(accepted(await restart2Session.restore()), isNotNull);
+        final r2Receiving = HttpReceiving(
+          restart2Api,
+          store,
+          staffId: receiverId,
+        );
+        final r2Photos = OfflineEvidence(
+          offlineStorage,
+          origin: origin.origin,
+          staff: receiverId,
+          store: store,
+        );
+        expect(
+          accepted(
+            await r2Photos.synchronize(r2Receiving, {
+              restoredDrafts.single.key: createdDraft,
+            }, () => true),
+          ),
+          1,
+        );
+        expect(accepted(await r2Photos.pending()), 0);
+        final comparison = accepted(
+          await r2Receiving.comparison(createdDraft.id),
+        );
+        expect(comparison.evidence, hasLength(1));
+        final singleEvidenceId = comparison.evidence.single;
+
+        // Offline count creation & submission with dropped response replay across Restart #3.
+        final mainLot = fixture['lot'] as String;
+        final mainBin = fixture['bin'] as String;
+        final receiverCounts = HttpStockCount(receiverApi, store);
+        final countSession = accepted(
+          await receiverCounts.create([(lot: mainLot, bin: mainBin)]),
+        );
+        final countLine = countSession.lines.single;
+        final pendingCount = (
+          session: countSession.id,
+          key: commandKey(),
+          state: DraftSyncState.pending,
+          attempts: 1,
+          observations: [
+            (
+              line: countLine.id,
+              revision: countLine.revision,
+              quantity: countLine.expected - 1,
+              at: DateTime.now().toUtc(),
+              remarks: 'Offline shelf recount short by 1',
+              evidence: singleEvidenceId,
+            ),
+          ],
+          review: null as String?,
+        );
+        await LocalCountStore(
+          offlineStorage,
+          origin: origin.origin,
+          staff: receiverId,
+          store: store,
+        ).save(pendingCount);
+
+        var dropSubmitOnce = true;
+        final dropCountDio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final dropCountApi = StaffApi(dropCountDio);
+        final dropCountSession = StaffSession(
+          dropCountApi,
+          offlineStorage,
+          origin,
+        );
+        dropCountDio.interceptors.addAll([
+          dropCountSession,
+          InterceptorsWrapper(
+            onResponse: (response, handler) {
+              if (dropSubmitOnce &&
+                  response.requestOptions.path.contains('/counts/') &&
+                  response.requestOptions.path.contains('/submit')) {
+                dropSubmitOnce = false;
+                handler.reject(
+                  DioException.connectionError(
+                    requestOptions: response.requestOptions,
+                    reason: 'Simulated drop after accepted count submission',
+                  ),
+                );
+                return;
+              }
+              handler.next(response);
+            },
+          ),
+        ]);
+        addTearDown(dropCountSession.dispose);
+        expect(accepted(await dropCountSession.restore()), isNotNull);
+        expect(
+          (await HttpStockCount(
+            dropCountApi,
+            store,
+          ).submit(pendingCount)).isErr,
+          isTrue,
+        );
+
+        // Restart #3: read persisted PendingCount from SecureStore and replay submit idempotently.
+        final restart3Dio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final restart3Api = StaffApi(restart3Dio);
+        final restart3Session = StaffSession(
+          restart3Api,
+          offlineStorage,
+          origin,
+        );
+        restart3Dio.interceptors.add(restart3Session);
+        addTearDown(restart3Session.dispose);
+        expect(accepted(await restart3Session.restore()), isNotNull);
+        final restoredCount = accepted(
+          await LocalCountStore(
+            offlineStorage,
+            origin: origin.origin,
+            staff: receiverId,
+            store: store,
+          ).read(),
+        )!;
+        final submitted = accepted(
+          await HttpStockCount(restart3Api, store).submit(restoredCount),
+        );
+        expect(submitted.lines.single.observed, countLine.expected - 1);
+
+        // Self-review must reject 403 for Receiver (counter != reviewer).
+        expect(
+          (await StaffCommands(restart3Api).send(
+            '/v1/manager/stores/$store/inventory/counts/${submitted.id}/review',
+            jsonObject,
+            body: {'action': 'accept', 'reason': 'Self-review check'},
+          )).isErr,
+          isTrue,
+        );
+
+        await control.post<Object?>(
+          '/__scenario_k__/staff-synced',
+          data: {
+            'draft_id': createdDraft.id,
+            'evidence_id': singleEvidenceId,
+            'count_id': submitted.id,
+            'line_id': countLine.id,
+          },
+        );
+
+        Future<Json> waitK(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_k__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario K progress');
+        }
+
+        await waitK((row) => row['admin_reviewed'] == true);
+        final adjReq = await command(
+          restart3Api,
+          '/v1/staff/stores/$store/inventory/adjustments',
+          {
+            'count_line_id': countLine.id,
+            'expected_revision': submitted.lines.single.revision,
+            'delta': -1,
+            'reason': 'Adjusting physical variance after offline recount',
+            'evidence_id': singleEvidenceId,
+          },
+        );
+        final adjId = adjReq['id'] as String;
+        expect(
+          (await StaffCommands(restart3Api).send(
+            '/v1/manager/stores/$store/inventory/requests/$adjId/decision',
+            jsonObject,
+            body: {
+              'action': 'approve',
+              'expected_revision': adjReq['revision'],
+              'reason': 'Self-approval check',
+            },
+          )).isErr,
+          isTrue,
+        );
+
+        await control.post<Object?>(
+          '/__scenario_k__/adjustment-requested',
+          data: {'adjustment_id': adjId},
+        );
+
+        await waitK((row) => row['admin_approved'] == true);
+        final lotAfter = accepted(
+          await receiver.lots(),
+        ).singleWhere((lot) => lot.id == mainLot);
+        expect(lotAfter.available, 11);
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'L') {
+    test(
+      'live open-session revocation and cross-client authorization enforce denial across every grant class',
+      () async {
+        Future<Json> waitL(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 160; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_l__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario L progress');
+        }
+
+        // Fulfil L1 so Customer has a delivered + invoiced order, and Receiver uploads private evidence.
+        final orderReady = await waitL((row) => row['order_id'] != null);
+        final l1Id = orderReady['order_id'] as String;
+        final work = await pack(orderId: l1Id);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work.task))),
+        );
+        final proof = accepted(await rider.requestProof(work.task));
+        final otp =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/${proof.id}',
+                  )).data,
+                )['code']
+                as String;
+        accepted(await rider.verifyProof(work.task, proof, otp));
+
+        final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
+        final evidenceId = accepted(
+          await receiver.upload(png, 'image/png', 'LABEL'),
+        );
+        await control.post<Object?>(
+          '/__scenario_l__/order-ready',
+          data: {'evidence_id': evidenceId},
+        );
+
+        await waitL((row) => row['invoice_ready'] == true);
+
+        // Pre-revocation cross-store & capability checks across all Staff roles + private evidence.
+        final otherStore = fixture['other'] as String;
+        expect(
+          (await receiverApi.request(
+            'GET',
+            '/v1/staff/ingestion/evidence/$evidenceId?store_id=$store',
+            (_) => null,
+          )).isOk,
+          isTrue,
+        );
+        expect(
+          (await receiverApi.request(
+            'GET',
+            '/v1/staff/ingestion/evidence/$evidenceId?store_id=$otherStore',
+            (_) => null,
+          )).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 403),
+        );
+        expect(
+          (await pickerApi.request(
+            'GET',
+            '/v1/staff/ingestion/evidence/$evidenceId?store_id=$store',
+            (_) => null,
+          )).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 403),
+        );
+        expect(
+          (await HttpReceiving(receiverApi, otherStore).lots()).isErr,
+          isTrue,
+        );
+        expect(
+          (await HttpWork(receiverApi, store).queue(WorkQueue.picks)).isErr,
+          isTrue,
+        );
+        expect((await HttpReceiving(pickerApi, store).lots()).isErr, isTrue);
+        expect(
+          (await HttpWork(deskApi, store).queue(WorkQueue.deliveries)).isErr,
+          isTrue,
+        );
+        expect(
+          (await managerApi.request(
+            'GET',
+            '/v1/admin/staff',
+            (_) => null,
+          )).failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 403),
+        );
+
+        await control.post<Object?>('/__scenario_l__/stage/staff_cross_done');
+
+        // Wait until Admin revokes EVERY grant class via real Admin endpoints WITHOUT calling local logout.
+        await waitL((row) => row['admin_revoked_all'] == true);
+
+        final openCalls = <String, Future<Result<Object?>> Function()>{
+          'manager': () => manager.queue(WorkQueue.picks),
+          'receiver': () => receiver.lots(),
+          'picker_packer': () => picker.queue(WorkQueue.picks),
+          'rider': () => rider.queue(WorkQueue.deliveries),
+          'call_desk_agent': () => desk.policy(),
+        };
+        for (final role in openCalls.keys) {
+          final entry = roleSessions[role]!;
+          var expiredCount = 0;
+          final sub = entry.session.expiration.listen((_) => expiredCount++);
+          addTearDown(sub.cancel);
+          final result = await openCalls[role]!();
+          expect(
+            result.failureOrNull,
+            isA<ServerFailure>().having((f) => f.statusCode, 'status', 401),
+            reason: '$role open session must reject immediately on 401',
+          );
+          expect(expiredCount, greaterThanOrEqualTo(1));
+          expect(accepted(await entry.session.restore()), isNull);
+        }
+
+        // Re-authenticating Receiver after revoking its sole role grant is denied cleanly (401).
+        final reAuthDio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final reAuthApi = StaffApi(reAuthDio);
+        final reAuthSession = StaffSession(
+          reAuthApi,
+          MemorySecureStore(),
+          origin,
+        );
+        reAuthDio.interceptors.add(reAuthSession);
+        addTearDown(reAuthSession.dispose);
+        final reAuthLogin = await reAuthSession.login(
+          'receiver.workflow',
+          'fixture-password-for-white-cloud',
+          null,
+        );
+        expect(
+          reAuthLogin.failureOrNull,
+          isA<ServerFailure>().having((f) => f.statusCode, 'status', 401),
+        );
+        expect(accepted(await reAuthSession.restore()), isNull);
+
+        await control.post<Object?>(
+          '/__scenario_l__/stage/staff_revocation_verified',
+        );
       },
       timeout: const Timeout(Duration(minutes: 4)),
     );

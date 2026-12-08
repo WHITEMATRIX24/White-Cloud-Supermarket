@@ -1117,3 +1117,218 @@ test('Scenario I: Admin authorizes reattempt, dispositions blocked/sellable retu
       browser.close();
     }
   });
+
+interface ScenarioKState {
+  store: string;
+  draft_id: string | null;
+  evidence_id: string | null;
+  count_id: string | null;
+  line_id: string | null;
+  staff_synced: boolean;
+  admin_reviewed: boolean;
+  adjustment_id: string | null;
+  adjustment_requested: boolean;
+  admin_approved: boolean;
+}
+
+test('Scenario K: Admin reviews offline count, approves variance adjustment and reconciles cleanly',
+  {skip: !enabled || scenario !== 'K', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      await signInSystemAdmin(browser, 'manager');
+      const pollK = async (predicate: (s: ScenarioKState) => boolean, label: string): Promise<ScenarioKState> => {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const current = await fetch(fixture + '/__scenario_k__/state').then((r) => r.json()) as ScenarioKState;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario K: ' + label);
+      };
+
+      const s1 = await pollK((s) => s.staff_synced && Boolean(s.count_id), 'Staff offline evidence and count sync');
+      const storeId = s1.store;
+      await browser.navigate('/dashboard/inventory?store=' + storeId);
+      await browser.until("!!document.querySelector('main')", 'Scenario K inventory view');
+
+      const counts = await operation<{ items: { id: string; review_status: string | null }[] }>(
+        browser, manager + '/inventory/counts', storeId, {}
+      );
+      assert.ok(counts.items.some((c) => c.id === s1.count_id));
+      await operation(
+        browser, manager + '/inventory/counts/{session_id}/review', storeId, { session_id: s1.count_id! }, 'POST', 200,
+        { action: 'accept', reason: 'Verified offline count variance in Admin' }
+      );
+      assert.equal((await fetch(fixture + '/__scenario_k__/admin-reviewed', { method: 'POST' })).status, 200);
+
+      const s2 = await pollK((s) => s.adjustment_requested && Boolean(s.adjustment_id), 'Receiver adjustment request');
+      const requests = await operation<{ items: { id: string; state: string; revision: number }[] }>(
+        browser, manager + '/inventory/requests', storeId, {}
+      );
+      const req = requests.items.find((r) => r.id === s2.adjustment_id);
+      assert.ok(req && req.state === 'PENDING');
+      await operation(
+        browser, manager + '/inventory/requests/{request_id}/decision', storeId, { request_id: req.id }, 'POST', 200,
+        { action: 'approve', expected_revision: req.revision, reason: 'Approved verified offline count discrepancy' }
+      );
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_k__/admin-approved', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });
+
+interface ScenarioLRoleEntry {
+  user_id: string;
+  assignment_id: string;
+}
+
+interface ScenarioLContext {
+  store: string;
+  other_store: string;
+  order_id: string | null;
+  evidence_id: string | null;
+  order_ready: boolean;
+  invoice_ready: boolean;
+  customer_cross_done: boolean;
+  staff_cross_done: boolean;
+  admin_revoked_all: boolean;
+  customer_revocation_verified: boolean;
+  staff_revocation_verified: boolean;
+  super1_id: string;
+  super2_id: string;
+  super2_code: string;
+  roles: Record<string, ScenarioLRoleEntry>;
+}
+
+async function openAdminCookieSession(loginName: string, totpCode: string): Promise<string> {
+  const res = await fetch(origin + '/api/admin/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify({
+      login_name: loginName,
+      password: 'fixture-password-for-white-cloud',
+      totp_code: totpCode,
+    }),
+  });
+  assert.equal(res.status, 204, 'Expected 204 Admin HTTP session login for ' + loginName);
+  const rawCookies = res.headers.getSetCookie?.() ?? [res.headers.get('set-cookie') ?? ''];
+  const cookiePair = rawCookies.map((c) => c.split(';', 1)[0]).filter(Boolean).join('; ');
+  assert.ok(cookiePair.includes('wc-admin-session='), 'Missing wc-admin-session cookie for ' + loginName);
+  return cookiePair;
+}
+
+test('Scenario L: Admin revokes open sessions across every grant class and verifies immediate denial and scope protection',
+  {skip: !enabled || scenario !== 'L', timeout: 240000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      const pollL = async (predicate: (s: ScenarioLContext) => boolean, label: string): Promise<ScenarioLContext> => {
+        for (let attempt = 0; attempt < 160; attempt++) {
+          const current = await fetch(fixture + '/__scenario_l__/context').then((r) => r.json()) as ScenarioLContext;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario L: ' + label);
+      };
+
+      const ctxReady = await pollL((s) => s.order_ready && Boolean(s.order_id), 'L1 order ready for invoicing');
+      const storeId = ctxReady.store;
+
+      // Capture live HTTP sessions for both Manager and Second Super Admin before Edge Super Admin revocations.
+      const adminCodes = await fetch(fixture + '/__system__/admin').then((r) => r.json()) as {
+        code: string; super_code: string;
+      };
+      const managerCookie = await openAdminCookieSession('manager.system-web', adminCodes.code);
+      const super2Cookie = await openAdminCookieSession('super2.system-web', ctxReady.super2_code);
+
+      // Verify Manager HTTP session cannot call Super Admin /v1/admin/staff (403) before revocation.
+      const mgrStaffRes = await fetch(
+        origin + '/api/admin/operations?operation=' + encodeURIComponent('/v1/admin/staff') + '&workspace=' + storeId,
+        { headers: { Cookie: managerCookie, Origin: origin } },
+      );
+      assert.equal(mgrStaffRes.status, 403);
+
+      // Sign into Super Admin #1 in Chromium Edge browser and issue invoice for L1.
+      await signInSystemAdmin(browser, 'super');
+      await operation<{ total_paise: number }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: ctxReady.order_id! }, 'POST', 201
+      );
+      assert.equal((await fetch(fixture + '/__scenario_l__/stage/invoice_ready', { method: 'POST' })).status, 200);
+
+      // Verify Second Super Admin open HTTP session works BEFORE revocation.
+      const s2Before = await fetch(
+        origin + '/api/admin/operations?operation=' + encodeURIComponent('/v1/admin/staff') + '&workspace=' + storeId,
+        { headers: { Cookie: super2Cookie, Origin: origin } },
+      );
+      assert.equal(s2Before.status, 200);
+
+      // Wait for Customer and Staff cross-client isolation checks before revoking every grant class.
+      const ctxCross = await pollL((s) => s.customer_cross_done && s.staff_cross_done, 'Cross-client checks finished');
+
+      // Revoke Super Admin #2 via Status DISABLED (allowed while Super Admin #1 remains active & MFA-verified).
+      await operation(
+        browser, '/v1/admin/staff/{user_id}/status', storeId, { user_id: ctxCross.super2_id }, 'POST', 200,
+        { expected_status: 'ACTIVE', status: 'DISABLED', reason: 'Scenario L live Super Admin revocation' }
+      );
+      // Verify Last-Effective-Super-Admin guard prevents disabling Super Admin #1.
+      const lastAdminTry = await operation<{ detail?: { code?: string } }>(
+        browser, '/v1/admin/staff/{user_id}/status', storeId, { user_id: ctxCross.super1_id }, 'POST', 409,
+        { expected_status: 'ACTIVE', status: 'DISABLED', reason: 'Should reject last effective Super Admin' }
+      );
+      assert.equal(lastAdminTry.detail?.code, 'LAST_EFFECTIVE_SUPER_ADMIN');
+
+      // Verify ALREADY-OPEN Super Admin #2 HTTP session is immediately denied (401 -> cleared/revoked).
+      const s2After = await fetch(
+        origin + '/api/admin/operations?operation=' + encodeURIComponent('/v1/admin/staff') + '&workspace=' + storeId,
+        { headers: { Cookie: super2Cookie, Origin: origin } },
+      );
+      assert.equal(s2After.status, 401);
+
+      // Revoke every operational Staff assignment + Manager assignment via real Admin gateway.
+      for (const roleKey of ['RECEIVER', 'PICKER_PACKER', 'RIDER', 'CALL_DESK_AGENT', 'MANAGER', 'ADMIN_MANAGER']) {
+        const entry = ctxCross.roles[roleKey];
+        assert.ok(entry && entry.assignment_id, 'Missing grant for ' + roleKey);
+        await operation(
+          browser,
+          '/v1/admin/staff/{user_id}/roles/{assignment_id}/revoke',
+          storeId,
+          { user_id: entry.user_id, assignment_id: entry.assignment_id },
+          'POST',
+          200,
+          { reason: 'Scenario L live role and session revocation for ' + roleKey }
+        );
+      }
+
+      // Verify ALREADY-OPEN Admin Manager HTTP session is immediately denied (401).
+      const mgrAfter = await fetch(
+        origin + '/api/admin/operations?operation=' + encodeURIComponent(manager + '/orders') + '&workspace=' + storeId,
+        { headers: { Cookie: managerCookie, Origin: origin } },
+      );
+      assert.equal(mgrAfter.status, 401);
+
+      // Revoke Customer 1 open sessions & account status.
+      const custRevoked = await fetch(fixture + '/__scenario_l__/revoke-customer', { method: 'POST' });
+      assert.equal(custRevoked.status, 200);
+      assert.equal((await fetch(fixture + '/__scenario_l__/stage/admin_revoked_all', { method: 'POST' })).status, 200);
+
+      // Also verify live Edge Chromium browser sees Super2 cookie eviction -> redirects to /login.
+      const super2Token = /wc-admin-session=([^;]+)/.exec(super2Cookie)?.[1] ?? '';
+      assert.ok(super2Token);
+      await browser.call('Network.setCookie', {
+        name: 'wc-admin-session',
+        value: super2Token,
+        domain: '127.0.0.1',
+        path: '/',
+        httpOnly: true,
+      });
+      await browser.navigate('/dashboard/overview');
+      await browser.until("location.pathname === '/login'", 'revoked Super2 redirects to Admin login');
+
+      await pollL((s) => s.customer_revocation_verified && s.staff_revocation_verified, 'Client revocation verifications complete');
+      assert.equal((await fetch(fixture + '/__scenario_l__/stage/admin_done', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });

@@ -35,6 +35,7 @@ class CustomerFixture {
   bool rejectQuote = false;
   bool closed = false;
   bool catalogueOffline = false;
+  bool storeResolutionOffline = false;
   int quantity = 0;
   int revision = 1;
   final List<String> messages = [];
@@ -187,6 +188,12 @@ class CustomerFixture {
       case 'POST /v1/customer/auth/logout':
         return response(null, status: 204);
       case 'GET /v1/customer/addresses':
+        if (storeResolutionOffline) {
+          throw DioException.connectionError(
+            requestOptions: request,
+            reason: 'Offline',
+          );
+        }
         return response({
           'items': [address],
           'next_after': null,
@@ -195,6 +202,12 @@ class CustomerFixture {
         return owned ? response(address) : error('ADDRESS_NOT_FOUND', 404);
       case 'GET /v1/serviceability':
       case 'GET /v1/customer/addresses/$addressId/delivery-estimate':
+        if (storeResolutionOffline) {
+          throw DioException.connectionError(
+            requestOptions: request,
+            reason: 'Offline',
+          );
+        }
         return response(service);
       case 'GET /v1/catalogue':
         if (catalogueOffline) {

@@ -16,13 +16,15 @@ Future<ProviderContainer> mount(
   WidgetTester tester,
   CustomerFixture fixture, {
   bool signedIn = false,
+  TestSecureStore? secureStore,
+  TestPreferences? preferencesStore,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(400, 860);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final store = TestSecureStore();
-  final preferences = TestPreferences();
+  final store = secureStore ?? TestSecureStore();
+  final preferences = preferencesStore ?? TestPreferences();
   if (signedIn) {
     store.values['white-cloud.customer.session.$fixtureOrigin'] =
         '{"a":"access","r":"refresh"}';
@@ -203,6 +205,72 @@ void main() {
       await tester.tap(find.byTooltip('Refresh status').first);
       await tester.pumpAndSettle();
       expect(find.text('Order confirmed'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cold-start offline uses scoped store cache for catalogue and search, refreshes online, and clears on logout',
+    (tester) async {
+      final persistentSecure = TestSecureStore();
+      final persistentPrefs = TestPreferences();
+      final first = CustomerFixture();
+      await mount(
+        tester,
+        first,
+        signedIn: true,
+        secureStore: persistentSecure,
+        preferencesStore: persistentPrefs,
+      );
+      expect(find.text('Green tea'), findsOneWidget);
+
+      // Restart with the same persisted stores while delivery estimate and catalogue are offline.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      final restartedFixture = CustomerFixture()
+        ..storeResolutionOffline = true
+        ..catalogueOffline = true;
+      final restarted = await mount(
+        tester,
+        restartedFixture,
+        secureStore: persistentSecure,
+        preferencesStore: persistentPrefs,
+      );
+      expect(find.textContaining('Offline. Showing products'), findsOneWidget);
+      expect(find.text('Green tea'), findsOneWidget);
+      expect(find.text('560001'), findsOneWidget);
+
+      // Offline search filters cached products cleanly without network.
+      await tester.enterText(find.byType(TextField), 'GREEN');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Green tea'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      // Reconnect and verify live refresh clears the offline banner and recovers address resolution.
+      restartedFixture.storeResolutionOffline = false;
+      restartedFixture.catalogueOffline = false;
+      await tester.tap(find.byTooltip('Retry'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Offline. Showing products'), findsNothing);
+      expect(find.text('Green tea'), findsOneWidget);
+      expect(find.text('Home address'), findsOneWidget);
+
+      // Sign out must evict the customer-scoped store and catalogue cache entries.
+      restarted.read(routerProvider).go('/account');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('phone')), findsOneWidget);
+      expect(
+        await persistentPrefs.getString('white-cloud.catalogue.v1'),
+        isNull,
+      );
+      expect(await persistentPrefs.getString('white-cloud.store.v1'), isNull);
       expect(tester.takeException(), isNull);
     },
   );

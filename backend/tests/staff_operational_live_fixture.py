@@ -4,7 +4,7 @@ import asyncio
 import os
 from base64 import b64encode
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from uuid import UUID, uuid4
 
@@ -43,9 +43,12 @@ from app.modules.delivery.proof_models import DeliveryProof, DoorPayment
 from app.modules.delivery.returns_models import CashSettlement, CashSettlementItem, ReturnReceipt
 from app.modules.delivery_capacity import service as capacity_service
 from app.modules.identity.authorization import RoleCode
+from app.modules.identity.customer_models import CustomerProfile
 from app.modules.identity.customer_otp import get_otp_sender
+from app.modules.identity.models import User, UserRole
 from app.modules.identity.provision_staff import provision_staff
 from app.modules.identity.router import get_staff_actor
+from app.modules.identity.staff_models import AuthSession
 from app.modules.ingestion import evidence
 from app.modules.ingestion.evidence_models import EvidenceObject
 from app.modules.inventory.models import Bin, Lot
@@ -123,7 +126,7 @@ async def test_serve_operational_fixture(
     system_scenario = os.getenv("WHITE_CLOUD_SYSTEM_SCENARIO", "").strip().upper()
     assert not assisted or system
     assert not system_scenario or system
-    coordinated_pair = assisted or system_scenario in {"E", "F", "G", "H", "I"}
+    coordinated_pair = assisted or system_scenario in {"E", "F", "G", "H", "I", "K", "L"}
     store = shop.scenario.store
     monkeypatch.setattr(settings, "assisted_checkout_enabled", True)
     monkeypatch.setattr(settings, "assisted_pay_at_door_store_ids", [store])
@@ -162,6 +165,7 @@ async def test_serve_operational_fixture(
     observed = False
     staff_done = False
     customer_done = False
+    admin_done = system_scenario != "L"
     staff_evidence = None
     system_draft = None
     system_lot = None
@@ -276,7 +280,7 @@ async def test_serve_operational_fixture(
     async def completed():
         nonlocal staff_done
         staff_done = True
-        if not system or (coordinated_pair and customer_done):
+        if not system or (coordinated_pair and customer_done and admin_done):
             done.set()
         return {"ok": True}
 
@@ -530,7 +534,7 @@ async def test_serve_operational_fixture(
         async def finish_system():
             nonlocal customer_done
             customer_done = True
-            if not coordinated_pair or staff_done:
+            if (not coordinated_pair or staff_done) and admin_done:
                 done.set()
             return {"ok": True}
 
@@ -1254,6 +1258,215 @@ async def test_serve_operational_fixture(
                             if order:
                                 entry["state"] = order.status
                 return i_state
+
+        if system_scenario == "K":
+            k_state: dict[str, object] = {
+                "store": str(store),
+                "lot": str(shop.scenario.lot),
+                "bin": str(shop.scenario.bin_id),
+                "draft_id": None,
+                "evidence_id": None,
+                "count_id": None,
+                "line_id": None,
+                "staff_synced": False,
+                "admin_reviewed": False,
+                "adjustment_id": None,
+                "adjustment_requested": False,
+                "admin_approved": False,
+            }
+
+            class ScenarioKSync(BaseModel):
+                draft_id: UUID
+                evidence_id: UUID
+                count_id: UUID
+                line_id: UUID
+
+            class ScenarioKAdj(BaseModel):
+                adjustment_id: UUID
+
+            @fixture.post("/__scenario_k__/staff-synced")
+            async def k_staff_synced(body: ScenarioKSync):
+                async with shop.sessions() as db:
+                    uploaded = await db.scalar(
+                        select(func.count())
+                        .select_from(EvidenceObject)
+                        .where(EvidenceObject.uploaded_by == enrollments["RECEIVER"].user_id)
+                    )
+                    assert uploaded == 1, f"Expected single idempotent upload, got {uploaded}"
+                k_state["draft_id"] = str(body.draft_id)
+                k_state["evidence_id"] = str(body.evidence_id)
+                k_state["count_id"] = str(body.count_id)
+                k_state["line_id"] = str(body.line_id)
+                k_state["staff_synced"] = True
+                return {"uploaded": uploaded}
+
+            @fixture.post("/__scenario_k__/admin-reviewed")
+            async def k_admin_reviewed():
+                k_state["admin_reviewed"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_k__/adjustment-requested")
+            async def k_adjustment_requested(body: ScenarioKAdj):
+                k_state["adjustment_id"] = str(body.adjustment_id)
+                k_state["adjustment_requested"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_k__/admin-approved")
+            async def k_admin_approved():
+                k_state["admin_approved"] = True
+                return {"ok": True}
+
+            @fixture.get("/__scenario_k__/state")
+            async def k_read_state():
+                return k_state
+
+        if system_scenario == "L":
+            async with shop.sessions() as db:
+                super2 = await provision_staff(
+                    db,
+                    login_name="super2.system-web",
+                    employee_code="SYSTEM-SUPER-2",
+                    display_name="Second Super Admin",
+                    role=RoleCode.SUPER_ADMIN,
+                    password=PASSWORD,
+                    request_id=uuid4(),
+                )
+                await db.commit()
+            assert browser_super is not None
+            assert browser_manager is not None
+            l_state: dict[str, object] = {
+                "store": str(store),
+                "other_store": str(shop.scenario.other_store),
+                "order_id": None,
+                "order_ref": None,
+                "evidence_id": None,
+                "order_ready": False,
+                "invoice_ready": False,
+                "customer_cross_done": False,
+                "staff_cross_done": False,
+                "admin_revoked_all": False,
+                "customer_revocation_verified": False,
+                "staff_revocation_verified": False,
+            }
+
+            class ScenarioLOrderReady(BaseModel):
+                evidence_id: UUID
+
+            @fixture.post("/__scenario_l__/register-order")
+            async def l_register_order(order_id: UUID):
+                async with shop.sessions() as db:
+                    order = await db.get(Order, order_id)
+                    attempt = await db.scalar(
+                        select(PaymentAttempt)
+                        .where(PaymentAttempt.order_id == order_id)
+                        .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
+                        .limit(1)
+                    )
+                    assert order and attempt
+                    notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
+                good(await payment_webhook(shop, notice, payment_secret), 202)
+                async with shop.sessions() as db:
+                    updated = await db.get(Order, order_id)
+                    assert updated and updated.status == "CONFIRMED"
+                    l_state["order_id"] = str(updated.id)
+                    l_state["order_ref"] = updated.public_ref
+                return {"id": l_state["order_id"]}
+
+            @fixture.post("/__scenario_l__/order-ready")
+            async def l_order_ready(body: ScenarioLOrderReady):
+                l_state["evidence_id"] = str(body.evidence_id)
+                l_state["order_ready"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_l__/stage/{name}")
+            async def l_stage(name: str):
+                nonlocal admin_done
+                valid = {
+                    "invoice_ready",
+                    "customer_cross_done",
+                    "staff_cross_done",
+                    "admin_revoked_all",
+                    "customer_revocation_verified",
+                    "staff_revocation_verified",
+                    "admin_done",
+                }
+                if name not in valid:
+                    raise HTTPException(404)
+                if name == "admin_done":
+                    admin_done = True
+                    if staff_done and customer_done:
+                        done.set()
+                else:
+                    l_state[name] = True
+                return {"ok": True}
+
+            @fixture.get("/__scenario_l__/context")
+            async def l_context():
+                roles: dict[str, dict[str, str]] = {}
+                async with shop.sessions() as db:
+                    for code, member in enrollments.items():
+                        assignment_id = await db.scalar(
+                            select(UserRole.id)
+                            .where(
+                                UserRole.user_id == member.user_id,
+                                UserRole.role_code == RoleCode(code),
+                                UserRole.revoked_at.is_(None),
+                            )
+                            .limit(1)
+                        )
+                        roles[code] = {
+                            "user_id": str(member.user_id),
+                            "assignment_id": str(assignment_id) if assignment_id else "",
+                        }
+                    mgr_assignment = await db.scalar(
+                        select(UserRole.id)
+                        .where(
+                            UserRole.user_id == browser_manager.user_id,
+                            UserRole.role_code == RoleCode.MANAGER,
+                            UserRole.revoked_at.is_(None),
+                        )
+                        .limit(1)
+                    )
+                    roles["ADMIN_MANAGER"] = {
+                        "user_id": str(browser_manager.user_id),
+                        "assignment_id": str(mgr_assignment) if mgr_assignment else "",
+                    }
+                return {
+                    **l_state,
+                    "super1_id": str(browser_super.user_id),
+                    "super2_id": str(super2.user_id),
+                    "super2_code": parse_uri(super2.authenticator_uri).now(),
+                    "roles": roles,
+                }
+
+            @fixture.post("/__scenario_l__/revoke-customer")
+            async def l_revoke_customer():
+                async with shop.sessions() as db:
+                    user_id = await db.scalar(
+                        select(CustomerProfile.user_id).where(
+                            CustomerProfile.phone_e164 == "+919810000001"
+                        )
+                    )
+                    assert user_id
+                    user = await db.get(User, user_id, with_for_update=True)
+                    assert user
+                    user.status = "DISABLED"
+                    sessions = list(
+                        await db.scalars(
+                            select(AuthSession).where(
+                                AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None)
+                            )
+                        )
+                    )
+                    now = datetime.now(UTC)
+                    for row in sessions:
+                        row.revoked_at = now
+                    await db.commit()
+                    return {"user_id": str(user_id), "revoked": len(sessions)}
+
+            @fixture.get("/__scenario_l__/state")
+            async def l_read_state():
+                return l_state
 
     fixture.mount("/", app)
     server = uvicorn.Server(

@@ -7,7 +7,7 @@ This document records the verified repository, database, contract, infrastructur
 | Item | Verified state | Evidence |
 | --- | --- | --- |
 | Repository root | `white-cloud-monorepo` on branch `develop` | Local Git repository (`main` at `9b18777`; no remote configured, no stashes) |
-| Last verified commit | `e2eef2c` — `Complete Phase 3.4 Batch 1 scenarios D, E and F` (plus Batch 2 Scenarios G, H and I completed on `develop`) | Follows `ea7f14c`, `9873242` and `c354216` |
+| Last verified commit | `244f321` — `Complete Phase 3.4 Batch 2 scenarios G, H and I` (with Batch 3 Scenarios K and L plus Customer cold-start cache fix verified on `develop`) | Follows `e2eef2c`, `ea7f14c`, `9873242` and `c354216` |
 | Alembic migration head | `0023_customer_profile_details` | Verified on disk and via `alembic current` in both `white-cloud-api-1` and `white-cloud-system-api-test-1` |
 | Physical PostgreSQL tables | 131 application tables (excluding `alembic_version`) | Verified in `white-cloud-db-1` and documented in [Master data dictionary](../database/master-data-dictionary.md) |
 | OpenAPI contract | OpenAPI `3.1.0`, `0.1.0`: 232 operations across 211 paths, 324 schemas | Verified in [v1.json](../../contracts/openapi/v1.json) and [API integration guide](../clients/api-integration-guide.md) |
@@ -63,25 +63,25 @@ Do **not** discard the working-tree edits left on `develop`:
 
 ## Phase 3.4 integration coverage and remaining scenarios
 
-- **Verified continuously across clients**: **A, B, C, D, E, F, G, H, I, J** (Batches 1 and 2 complete).
-- **Remaining scenarios**: **K, L** (Batch 3), **M, N** (Batch 4), followed by Batch 5 Android emulator, Admin debt & cross-domain reconciliations.
+- **Verified continuously across clients**: **A, B, C, D, E, F, G, H, I, J, K, L** (Batches 1, 2 and 3 complete).
+- **Remaining scenarios**: **M, N** (Batch 4), followed by Batch 5 Android emulator, Admin debt & cross-domain reconciliations.
 
 | ID | Scenario | Verified baseline | Remaining cross-client acceptance work |
 | --- | --- | --- | --- |
-| D | Assisted checkout | Staff wire covers pay-at-door cash; backend covers hosted SMS and Dynamic UPI; `staff_operational_live_fixture.py` has unstaged `WHITE_CLOUD_ASSISTED_E2E` scaffold | Wire Staff Call-desk/Rider, Customer and Admin checks across hosted SMS, cash and Dynamic UPI orders including cash settlement and variance review |
-| E | Concurrent checkout | 4 PostgreSQL contention tests pass at API level | Observe shared stock/capacity/expiry/closure contention outcomes across Customer, Staff and Admin |
-| F | Late capture | Backend regression covers reacquisition and refund | Verify same-order Customer, Staff and Admin observations under late capture |
+| D | Assisted checkout | Verified continuously across Staff, Customer and Admin (Hosted SMS, Cash `-100` variance, Dynamic UPI) | Complete in Batch 1 |
+| E | Concurrent checkout | Verified continuously across Customer, Staff and Admin (stock/capacity contention, quote expiry, store closure) | Complete in Batch 1 |
+| F | Late capture | Verified continuously across Customer, Staff and Admin (Gen 2 recovery + unrecoverable refund outcomes) | Complete in Batch 1 |
 | G | Shortage and partial refund | Verified continuously across Customer, Staff and Admin (G1 partial adjustment/delivery/partial refund + G2 full cancellation/capacity release/refund) | Complete in Batch 2 |
 | H | Recall and safety hold | Verified continuously across Customer, Staff and Admin (`RECALL`, dispatch/scan denials, `SAFETY_HOLD` unpick, cancellations & refunds) | Complete in Batch 2 |
 | I | Failed delivery and return | Verified continuously across Customer, Staff and Admin (I1 reattempt/refusal/`KEEP_BLOCKED`/support refund + I2 unpaid `SELLABLE` restock/`VOIDED` collection) | Complete in Batch 2 |
-| K | Offline synchronization | Staff encrypted evidence/draft queue and Customer bounded cache tested | Verify physical/app restart, interrupted upload and signed-out isolation in continuous flow |
-| L | Revocation and authorization | Customer ownership, Receiver scope and Admin MFA tested | Demonstrate live open-session denial across all three apps and every grant class in one scenario |
+| K | Offline synchronization | Verified continuously across Customer (cold-start store cache, offline bounds, sign-out eviction, `11` refresh), Staff (AES-GCM photo + draft + count replay across 3 restarts & dropped `200`/`201` responses, self-review/decision `403`) and Admin (count review, `-1` adjustment approval, `issue_count=0`) | Complete in Batch 3 |
+| L | Revocation and authorization | Verified continuously across Customer, Staff (`manager`, `receiver`, `picker_packer`, `rider`, `call_desk_agent`) and Admin (`manager`, `super1`, `super2`, `409 LAST_EFFECTIVE_SUPER_ADMIN`) with immediate open-session `401` eviction + Edge `/login` redirect | Complete in Batch 3 |
 | M | Background work | All 6 Beat tasks and worker restart smoke-tested on empty/smoke schema | Exercise full jobs, dead-letter queue and audited replay on a populated dataset |
 | N | Controlled interruptions | Authenticated Admin read (`200` -> `503` on Redis stop) and worker/storage recovery verified | Execute coordinated matrix for client response loss, S3 interruption and payment adapter failures |
 
 ## Exact next implementation task
 
-Continue Phase 3.4 with **Batch 3: Scenarios K (Offline synchronization) and L (Live open-session revocation and cross-client authorization)** across all three clients and the disposable `white-cloud-system` stack.
+Continue Phase 3.4 with **Batch 4: Scenarios M (Celery Worker + Beat background processing, dead-letter & audited replay on a populated schema/Redis) and N (Controlled fault-injection matrix N1–N11)** across the disposable `white-cloud-system` stack.
 
 ## Mandatory operational constraints
 
