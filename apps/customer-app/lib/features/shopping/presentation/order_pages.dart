@@ -17,6 +17,25 @@ import 'package:white_cloud_customer/features/shopping/presentation/shop_provide
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
+String _trackingStatus(BuildContext context, String status) {
+  final strings = context.l10n;
+  return switch (status) {
+    'PENDING_PAYMENT' => strings.trackingAwaitingPayment,
+    'PAYMENT_EXPIRED' => strings.trackingPaymentExpired,
+    'CANCELLED' => strings.trackingCancelled,
+    'CONFIRMED' => strings.orderConfirmed,
+    'PICKING' => strings.trackingPicking,
+    'PACKED' => strings.trackingPacked,
+    'CANCEL_REQUESTED' => strings.trackingCancelRequested,
+    'OUT_FOR_DELIVERY' => strings.trackingOutForDelivery,
+    'DELIVERED' => strings.trackingDelivered,
+    'DELIVERY_FAILED' => strings.trackingDeliveryFailed,
+    'RETURN_RECEIVED' => strings.trackingReturnReceived,
+    'CLOSED_FAILED' => strings.trackingClosedFailed,
+    _ => statusLabel(status),
+  };
+}
+
 final _ordersProvider = FutureProvider.autoDispose<List<OrderSummary>>((
   ref,
 ) async {
@@ -60,12 +79,28 @@ class OrdersPage extends ConsumerWidget {
                 final summary = orders[index];
                 return Card(
                   child: ListTile(
-                    leading: const Icon(Icons.receipt_long_outlined),
-                    title: Text(summary.order.reference),
-                    subtitle: Text(
-                      '${statusLabel(summary.order.status)} · ${dateLabel(summary.createdAt)}',
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.receipt_long_outlined),
                     ),
-                    trailing: Text(money(summary.payable)),
+                    title: Text(summary.order.reference),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(dateLabel(summary.createdAt)),
+                        const SizedBox(height: BrandMetrics.spacingXs),
+                        Wrap(
+                          spacing: BrandMetrics.spacingSm,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            StatusPill(
+                              _trackingStatus(context, summary.order.status),
+                            ),
+                            Text(money(summary.payable)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/orders/${summary.order.id}'),
                   ),
                 );
@@ -273,19 +308,25 @@ class _OrderPageState extends ConsumerState<OrderPage>
                         order.reference,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
+                      const SizedBox(height: BrandMetrics.spacingSm),
                       StatusPill(
-                        order.status == 'CONFIRMED'
-                            ? strings.orderConfirmed
-                            : statusLabel(order.status),
+                        _trackingStatus(context, order.status),
                         warning:
                             detail.safetyBlocked ||
                             order.status == 'PAYMENT_EXPIRED',
                       ),
-                      Text(
-                        '${strings.deliveryWindow} · ${windowLabel(detail.summary.window)}',
+                      const SizedBox(height: BrandMetrics.spacingMd),
+                      _OrderFact(
+                        icon: Icons.schedule,
+                        label: strings.deliveryWindow,
+                        value: windowLabel(detail.summary.window),
                       ),
-                      Text(
-                        '${strings.shopDeliverTo} · ${detail.address.fields.building}, ${detail.address.fields.street}',
+                      const SizedBox(height: BrandMetrics.spacingSm),
+                      _OrderFact(
+                        icon: Icons.location_on_outlined,
+                        label: strings.shopDeliverTo,
+                        value:
+                            '${detail.address.fields.building}, ${detail.address.fields.street}',
                       ),
                     ],
                   ),
@@ -390,12 +431,23 @@ class _OrderPageState extends ConsumerState<OrderPage>
                 strings.orderTimeline,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              for (final event in detail.history.reversed)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.circle_outlined, size: 16),
-                  title: Text(statusLabel(event.status)),
-                  subtitle: Text(dateLabel(event.at)),
+              if (detail.history.isNotEmpty)
+                Card(
+                  child: Column(
+                    children: [
+                      for (final (index, event)
+                          in detail.history.reversed.indexed)
+                        ListTile(
+                          leading: Icon(
+                            index == 0
+                                ? Icons.radio_button_checked
+                                : Icons.check_circle_outline,
+                          ),
+                          title: Text(_trackingStatus(context, event.status)),
+                          subtitle: Text(dateLabel(event.at)),
+                        ),
+                    ],
+                  ),
                 ),
               if (canCancel)
                 OutlinedButton(
@@ -417,6 +469,36 @@ class _OrderPageState extends ConsumerState<OrderPage>
       ),
     );
   }
+}
+
+class _OrderFact extends StatelessWidget {
+  const _OrderFact({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 20),
+      const SizedBox(width: BrandMetrics.spacingSm),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+            Text(value),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 final _invoiceProvider = FutureProvider.autoDispose.family<Invoice, String>((

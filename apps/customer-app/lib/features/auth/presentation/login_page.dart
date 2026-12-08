@@ -49,14 +49,16 @@ class OnboardingPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => _AuthFrame(
+    artwork: const _WelcomeArtwork(),
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           context.l10n.onboardHeading,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: BrandMetrics.spacingSm),
-        Text(context.l10n.onboardBody, textAlign: TextAlign.center),
+        Text(context.l10n.onboardBody),
         const SizedBox(height: BrandMetrics.spacingLg),
         FilledButton(
           onPressed: () async {
@@ -287,9 +289,27 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 }
 
+class _WelcomeArtwork extends StatelessWidget {
+  const _WelcomeArtwork();
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 4 / 3,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(BrandMetrics.radiusCard),
+      child: Image.asset(
+        'assets/editorial/grocery-welcome.webp',
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+      ),
+    ),
+  );
+}
+
 class _AuthFrame extends StatelessWidget {
-  const _AuthFrame({required this.child});
+  const _AuthFrame({required this.child, this.artwork});
   final Widget child;
+  final Widget? artwork;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -301,10 +321,14 @@ class _AuthFrame extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(BrandMetrics.radiusCard),
-                  child: const BrandMark(width: 300),
+                const BrandMark(
+                  width: 176,
+                  variant: BrandMarkVariant.horizontal,
                 ),
+                if (artwork case final image?) ...[
+                  const SizedBox(height: BrandMetrics.spacingMd),
+                  image,
+                ],
                 const SizedBox(height: BrandMetrics.spacingXl),
                 child,
               ],

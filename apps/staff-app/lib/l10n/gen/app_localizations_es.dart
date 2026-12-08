@@ -568,6 +568,22 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffQuantity => 'Cantidad';
 
   @override
+  String get staffPickRemaining => 'Pendiente de recoger';
+
+  @override
+  String get staffPaymentCollection => 'Cobro del pago';
+
+  @override
+  String get staffDeliveryProof => 'Confirmación de entrega';
+
+  @override
+  String get staffAssistedCart => 'Carrito del cliente';
+
+  @override
+  String get staffAssistedReadBack =>
+      'Cotización y confirmación con el cliente';
+
+  @override
   String get staffShortPick => 'Notificar faltante';
 
   @override

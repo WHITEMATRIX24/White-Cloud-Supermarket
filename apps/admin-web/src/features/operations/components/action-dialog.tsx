@@ -242,7 +242,10 @@ export function ActionDialog({
             : 'Complete the fields for this operation and review before submitting.'}
         </DialogDescription>
         {problem && (
-          <p role='alert' className='text-destructive'>
+          <p
+            role='alert'
+            className='text-destructive border-destructive/20 bg-destructive/5 rounded-lg border p-3'
+          >
             {problem}
           </p>
         )}
@@ -289,15 +292,19 @@ export function ActionDialog({
           </div>
         ) : command ? (
           <div className='grid gap-4'>
-            <dl className='grid gap-2 break-words'>
+            <dl className='bg-muted/30 grid gap-3 rounded-lg border p-4 break-words sm:grid-cols-2'>
               {Object.entries(command.values).map(([key, value]) => (
                 <div key={key}>
-                  <dt className='text-muted-foreground'>{key.replaceAll('_', ' ')}</dt>
+                  <dt className='text-muted-foreground text-sm'>{key.replaceAll('_', ' ')}</dt>
                   <dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd>
                 </div>
               ))}
             </dl>
-            <Button onClick={confirm} disabled={pending}>
+            <Button
+              onClick={confirm}
+              disabled={pending}
+              className='w-full sm:w-auto sm:justify-self-end'
+            >
               {pending ? 'Submitting…' : problem ? 'Retry same request' : 'Confirm operation'}
             </Button>
           </div>
@@ -410,7 +417,9 @@ export function ActionDialog({
                 Times on this form use your device time zone.
               </p>
             )}
-            <Button type='submit'>Review operation</Button>
+            <Button type='submit' className='w-full sm:w-auto sm:justify-self-end'>
+              Review operation
+            </Button>
           </form>
         )}
       </DialogContent>

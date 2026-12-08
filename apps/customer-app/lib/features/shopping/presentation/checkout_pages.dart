@@ -68,9 +68,8 @@ class _CartPageState extends ConsumerState<CartPage> {
                 sum + (line.currentPrice ?? line.advisoryPrice) * line.quantity,
           );
           final selected = ref.watch(resolvedDeliveryProvider).value?.address;
-          return ListView(
-            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-            children: [
+          return _PurchaseLayout(
+            body: [
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.location_on_outlined),
@@ -92,10 +91,10 @@ class _CartPageState extends ConsumerState<CartPage> {
                   busy: _busy,
                   onQuantity: (count) => _quantity(cart, line, count),
                 ),
-              const SizedBox(height: BrandMetrics.spacingMd),
-              Text(strings.cartAvailability),
+            ],
+            footer: [
               AmountRow(strings.cartEstSubtotal, subtotal, strong: true),
-              const SizedBox(height: BrandMetrics.spacingSm),
+              Text(strings.cartAvailability),
               FilledButton(
                 onPressed:
                     _busy ||
@@ -327,9 +326,8 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
             (sum, line) => sum + line.quantity,
           );
           final workload = (cart.addressId, units);
-          return ListView(
-            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-            children: [
+          return _PurchaseLayout(
+            body: [
               Card(
                 child: ListTile(
                   title: Text(strings.shopAddress),
@@ -359,7 +357,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                 if (quote.addedTax > 0)
                   AmountRow(strings.checkoutTaxAdded, quote.addedTax),
                 _Taxes(quote),
-                AmountRow(strings.checkoutPayable, quote.payable, strong: true),
                 const SizedBox(height: BrandMetrics.spacingMd),
                 Text(
                   '${strings.deliveryWindow} · ${windowLabel(quote.window)}',
@@ -370,7 +367,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                       : '${strings.checkoutExpires} · ${dateLabel(quote.expiresAt)}',
                 ),
               ],
-              const SizedBox(height: BrandMetrics.spacingMd),
+            ],
+            footer: [
+              if (quote != null)
+                AmountRow(strings.checkoutPayable, quote.payable, strong: true),
               if (quote != null && !expired)
                 FilledButton(
                   onPressed: _busy ? null : () => _place(quote),
@@ -386,6 +386,51 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
           );
         },
       ),
+    );
+  }
+}
+
+class _PurchaseLayout extends StatelessWidget {
+  const _PurchaseLayout({required this.body, required this.footer});
+
+  final List<Widget> body;
+  final List<Widget> footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final summary = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: BrandMetrics.spacingSm,
+          children: footer,
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useInlineFooter =
+            constraints.maxHeight < 460 ||
+            MediaQuery.textScalerOf(context).scale(16) > 23;
+        final list = ListView(
+          padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+          children: [...body, if (useInlineFooter) summary],
+        );
+        if (useInlineFooter) return list;
+        return Column(
+          children: [
+            Expanded(child: list),
+            summary,
+          ],
+        );
+      },
     );
   }
 }

@@ -377,6 +377,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
             ),
           ),
         if (session == null) ...[
+          SectionHeader(title: s.staffLookupCustomer),
           AppTextField(
             label: s.staffPhone,
             controller: _phone,
@@ -388,6 +389,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
             onPressed: _busy ? null : _lookup,
           ),
         ] else if (!session.consented) ...[
+          SectionHeader(title: s.staffConsent),
           CheckboxListTile(
             value: _identity,
             title: Text(s.staffConfirmIdentity),
@@ -430,6 +432,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
             ),
         ] else ...[
           if (uncertain == null) ...[
+            SectionHeader(title: s.staffCatalogueSearch),
             TextButton(
               onPressed: _busy ? null : () => _catalogue(null),
               child: Text(s.staffGetCatalogue),
@@ -458,6 +461,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
                 onPressed: _busy ? null : () => _catalogue(after),
                 child: Text(s.staffMore),
               ),
+            if (_cart.isNotEmpty) SectionHeader(title: s.staffAssistedCart),
             for (final (product, quantity) in _cart.values)
               ListTile(
                 title: Text('${product.name} × $quantity'),
@@ -475,6 +479,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
             Text(s.staffRetryUncertain),
           if (quote != null) ...[
             const Gap(AppSpacing.md),
+            SectionHeader(title: s.staffAssistedReadBack),
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

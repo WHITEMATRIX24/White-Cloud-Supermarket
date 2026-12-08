@@ -204,7 +204,10 @@ void main() {
       fixture.confirmed = true;
       await tester.tap(find.byTooltip('Refresh status').first);
       await tester.pumpAndSettle();
-      expect(find.text('Order confirmed'), findsOneWidget);
+      expect(find.text('Order confirmed'), findsWidgets);
+      final confirmedEvent = find.widgetWithText(ListTile, 'Order confirmed');
+      await tester.scrollUntilVisible(confirmedEvent, 160);
+      expect(confirmedEvent, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

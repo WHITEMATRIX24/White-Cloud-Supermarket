@@ -82,7 +82,7 @@ test('production Admin desktop and mobile with real MFA, scope switching, refres
     await browser.navigate('/dashboard/overview?store=' + fixture.store);
     await browser.until("document.body.innerText.includes('Serviceable')", 'authorized store data');
     assert.equal(await browser.eval("document.querySelector('img[src*=horizontal]')?.naturalWidth > 0"), true);
-    assert.equal(await browser.eval("document.body.innerText.includes('Platform administration')"), false);
+    assert.equal(await browser.eval("!!document.querySelector('a[href^=\"/dashboard/platform\"]')"), false);
     assert.equal(await browser.eval("document.cookie.includes('wc-admin-session')"), false);
     const headerCookie = await browserCookie(browser);
     const peerSession = () => fetch(peer + '/api/admin/session', {headers:{Cookie:headerCookie}});
@@ -338,7 +338,7 @@ test('production Admin Super Admin creates audited records with exact idempotent
       for (const [name, value] of Object.entries(fields)) document.querySelector('[name=' + name + ']').value = value;
       document.querySelector('button[type=submit]').click();
     })()`);
-    await browser.until("document.body.innerText.includes('Platform administration')", 'Super Admin navigation');
+    await browser.until("!!document.querySelector('summary[aria-label=Administration]') && !!document.querySelector('a[href^=\"/dashboard/platform\"]')", 'Super Admin navigation');
     const created = await browser.eval<{statuses: number[]; identical: boolean; audit: boolean; configuration: number[]; storeId: string}>(`(async()=>{
       const code = 'ADMIN-' + Date.now();
       const scope = ${JSON.stringify(fixture.store)};

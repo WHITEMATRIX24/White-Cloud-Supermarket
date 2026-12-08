@@ -727,10 +727,13 @@ class _ProductPageState extends ConsumerState<ProductPage> {
           return ListView(
             padding: const EdgeInsets.all(BrandMetrics.spacingMd),
             children: [
-              ProductPicture(
-                store: widget.store,
-                product: product,
-                height: 225,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(BrandMetrics.radiusCard),
+                child: ProductPicture(
+                  store: widget.store,
+                  product: product,
+                  height: 260,
+                ),
               ),
               const SizedBox(height: BrandMetrics.spacingMd),
               Text(
@@ -747,16 +750,21 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                 '${strings.productNetQuantity} · ${product.netQuantity} ${product.unit}',
               ),
               const SizedBox(height: BrandMetrics.spacingSm),
-              Row(
+              Wrap(
+                spacing: BrandMetrics.spacingMd,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: Text(
-                      money(product.price),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                  Text(
+                    money(product.price),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   if (product.price < product.mrp)
-                    Text('${strings.productMrp} ${money(product.mrp)}'),
+                    Text(
+                      '${strings.productMrp} ${money(product.mrp)}',
+                      style: const TextStyle(
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
                 ],
               ),
               Align(
@@ -768,7 +776,8 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   warning: product.available <= 0,
                 ),
               ),
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(strings.productQuantity),
                   IconButton(
@@ -800,6 +809,13 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                 child: Text(strings.productAdd),
               ),
               const SizedBox(height: BrandMetrics.spacingLg),
+              Semantics(
+                header: true,
+                child: Text(
+                  strings.productDeclarations,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
               for (final entry in declarations.entries)
                 if (product.declarations[entry.key] case (
                   state: 'CAPTURED',

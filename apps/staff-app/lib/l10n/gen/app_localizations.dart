@@ -1148,6 +1148,36 @@ abstract class AppLocalizations {
   /// **'Quantity'**
   String get staffQuantity;
 
+  /// No description provided for @staffPickRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining to pick'**
+  String get staffPickRemaining;
+
+  /// No description provided for @staffPaymentCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment collection'**
+  String get staffPaymentCollection;
+
+  /// No description provided for @staffDeliveryProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery confirmation'**
+  String get staffDeliveryProof;
+
+  /// No description provided for @staffAssistedCart.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer cart'**
+  String get staffAssistedCart;
+
+  /// No description provided for @staffAssistedReadBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote and customer read-back'**
+  String get staffAssistedReadBack;
+
   /// No description provided for @staffShortPick.
   ///
   /// In en, this message translates to:

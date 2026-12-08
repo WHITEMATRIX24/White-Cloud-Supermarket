@@ -402,7 +402,19 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
         const {'ASSIGNED', 'PICKING'}.contains(work.task.state);
     return [
       SectionHeader(title: s.staffAssignedStock),
-      if (work.safetyBlocked) Text(s.staffPickingSafetyHold),
+      if (work.safetyBlocked)
+        Semantics(
+          liveRegion: true,
+          child: Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              leading: const Icon(Icons.gpp_bad_outlined),
+              title: Text(s.staffPickingSafetyHold),
+              textColor: Theme.of(context).colorScheme.onErrorContainer,
+              iconColor: Theme.of(context).colorScheme.onErrorContainer,
+            ),
+          ),
+        ),
       for (final allocation in work.allocations)
         Card(
           child: Padding(
@@ -423,7 +435,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
                   '${s.staffSku} · ${allocation.skuCode ?? allocation.sku}\n'
                   '${s.staffLot} · ${allocation.batch ?? allocation.lot}\n'
                   '${s.staffBin} · ${allocation.binCode ?? allocation.bin}\n'
-                  '${s.staffQuantity} · ${allocation.remaining}',
+                  '${s.staffPickRemaining} · ${allocation.remaining}',
                 ),
                 if (allocation.expiry case final expiry?)
                   Text('${s.staffExpires} · $expiry'),
@@ -431,11 +443,12 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
                   Wrap(
                     spacing: AppSpacing.sm,
                     children: [
-                      TextButton(
+                      FilledButton.icon(
                         onPressed: _blocked
                             ? null
                             : () => _scan(work, allocation),
-                        child: Text(s.staffPickScan),
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: Text(s.staffPickScan),
                       ),
                       TextButton(
                         onPressed: _blocked
@@ -551,7 +564,19 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
         Text(status.replaceAll('_', ' ')),
       if (work.attemptNumber case final number?)
         Text('${s.staffAttempt} $number · ${work.attemptState ?? ''}'),
-      if (work.address case final address?) Text(address),
+      if (work.address case final address?)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.location_on_outlined),
+            title: Text(address),
+            subtitle: switch (work.instructions) {
+              final instructions? when instructions.isNotEmpty => Text(
+                instructions,
+              ),
+              _ => null,
+            },
+          ),
+        ),
       if (work.contactPhone case final phone?
           when owned && RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone))
         TextButton.icon(
@@ -571,7 +596,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
           },
         ),
       if (work.instructions case final instructions?
-          when instructions.isNotEmpty)
+          when work.address == null && instructions.isNotEmpty)
         Text(instructions),
       Text('${s.staffBagCode} · ${work.outstandingBags}'),
       if (work.bagsReturned > 0)
@@ -693,6 +718,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
       ],
       if (owned && task.state == 'OUT_FOR_DELIVERY') ...[
         if (due != null && due > 0) ...[
+          SectionHeader(title: s.staffPaymentCollection),
           AppButton(
             label: s.staffCollectCash,
             onPressed: _blocked ? null : () => _cash(work),
@@ -728,6 +754,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             ),
           ],
         ] else ...[
+          SectionHeader(title: s.staffDeliveryProof),
           TextButton(
             onPressed: _blocked
                 ? null
@@ -764,14 +791,18 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
           spacing: AppSpacing.sm,
           children: [
             if (_role != StaffRole.rider)
-              TextButton(
-                onPressed: _blocked ? null : () => _list(WorkQueue.picks),
-                child: Text(s.staffTasks),
+              ChoiceChip(
+                selected: _queue == WorkQueue.picks,
+                onSelected: _blocked ? null : (_) => _list(WorkQueue.picks),
+                label: Text(s.staffTasks),
               ),
             if (_role != StaffRole.picker)
-              TextButton(
-                onPressed: _blocked ? null : () => _list(WorkQueue.deliveries),
-                child: Text(s.staffDeliveries),
+              ChoiceChip(
+                selected: _queue == WorkQueue.deliveries,
+                onSelected: _blocked
+                    ? null
+                    : (_) => _list(WorkQueue.deliveries),
+                label: Text(s.staffDeliveries),
               ),
             if (_role == StaffRole.rider)
               TextButton(
@@ -823,7 +854,10 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             Card(
               child: ListTile(
                 title: Text(task.id),
-                subtitle: Text(task.state),
+                subtitle: Align(
+                  alignment: Alignment.centerLeft,
+                  child: BrandStatus(task.state),
+                ),
                 trailing:
                     _queue == WorkQueue.picks &&
                         _role == StaffRole.picker &&
@@ -843,6 +877,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
               ),
             ),
         if (_task case final task?) ...[
+          SectionHeader(title: s.staffTaskReference),
           Row(
             children: [
               Expanded(child: SelectableText(task)),

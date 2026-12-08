@@ -205,11 +205,19 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
                         for (final address in addresses)
                           Card(
                             child: ListTile(
-                              title: Text(address.fields.label),
+                              leading: const Icon(Icons.location_on_outlined),
+                              title: Wrap(
+                                spacing: BrandMetrics.spacingSm,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(address.fields.label),
+                                  if (address.isDefault)
+                                    StatusPill(strings.defaultAddress),
+                                ],
+                              ),
                               subtitle: Text(
                                 '${address.fields.building}, ${address.fields.locality}, '
-                                '${address.fields.postalCode}'
-                                '${address.isDefault ? '\n${strings.defaultAddress}' : ''}',
+                                '${address.fields.postalCode}',
                               ),
                               onTap: _busy ? null : () => _check(address),
                               trailing: PopupMenuButton<String>(
@@ -284,7 +292,10 @@ class DeliverySummary extends StatelessWidget {
           children: [
             StatusPill(
               status,
-              warning: !service.isOpen || !service.hasCapacity,
+              warning:
+                  !service.serviceable ||
+                  !service.isOpen ||
+                  !service.hasCapacity,
             ),
             if (fee != null) AmountRow(strings.feeEstimate, fee),
             if (window != null)

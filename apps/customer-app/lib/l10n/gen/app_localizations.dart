@@ -908,6 +908,72 @@ abstract class AppLocalizations {
   /// **'Order confirmed'**
   String get orderConfirmed;
 
+  /// No description provided for @trackingAwaitingPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting payment'**
+  String get trackingAwaitingPayment;
+
+  /// No description provided for @trackingPaymentExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment window expired'**
+  String get trackingPaymentExpired;
+
+  /// No description provided for @trackingCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Order cancelled'**
+  String get trackingCancelled;
+
+  /// No description provided for @trackingPicking.
+  ///
+  /// In en, this message translates to:
+  /// **'Picking your items'**
+  String get trackingPicking;
+
+  /// No description provided for @trackingPacked.
+  ///
+  /// In en, this message translates to:
+  /// **'Packed for delivery'**
+  String get trackingPacked;
+
+  /// No description provided for @trackingCancelRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancellation requested'**
+  String get trackingCancelRequested;
+
+  /// No description provided for @trackingOutForDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Out for delivery'**
+  String get trackingOutForDelivery;
+
+  /// No description provided for @trackingDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get trackingDelivered;
+
+  /// No description provided for @trackingDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery attempt unsuccessful'**
+  String get trackingDeliveryFailed;
+
+  /// No description provided for @trackingReturnReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Return received'**
+  String get trackingReturnReceived;
+
+  /// No description provided for @trackingClosedFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Order closed after unsuccessful delivery'**
+  String get trackingClosedFailed;
+
   /// No description provided for @orderRefresh.
   ///
   /// In en, this message translates to:

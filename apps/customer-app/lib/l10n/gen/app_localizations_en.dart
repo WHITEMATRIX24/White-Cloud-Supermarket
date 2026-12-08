@@ -431,6 +431,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderConfirmed => 'Order confirmed';
 
   @override
+  String get trackingAwaitingPayment => 'Awaiting payment';
+
+  @override
+  String get trackingPaymentExpired => 'Payment window expired';
+
+  @override
+  String get trackingCancelled => 'Order cancelled';
+
+  @override
+  String get trackingPicking => 'Picking your items';
+
+  @override
+  String get trackingPacked => 'Packed for delivery';
+
+  @override
+  String get trackingCancelRequested => 'Cancellation requested';
+
+  @override
+  String get trackingOutForDelivery => 'Out for delivery';
+
+  @override
+  String get trackingDelivered => 'Delivered';
+
+  @override
+  String get trackingDeliveryFailed => 'Delivery attempt unsuccessful';
+
+  @override
+  String get trackingReturnReceived => 'Return received';
+
+  @override
+  String get trackingClosedFailed => 'Order closed after unsuccessful delivery';
+
+  @override
   String get orderRefresh => 'Refresh status';
 
   @override

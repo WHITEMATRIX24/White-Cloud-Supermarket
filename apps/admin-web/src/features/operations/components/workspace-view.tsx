@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -57,13 +58,14 @@ export function WorkspaceView({
   const view = views[index];
   if (!view) return <p>There are no available records for this workspace.</p>;
   return (
-    <div className='grid gap-5'>
+    <div className='grid min-w-0 gap-4'>
       {views.length > 1 && (
-        <nav aria-label='Related records' className='flex flex-wrap gap-2'>
+        <nav aria-label='Related records' className='flex min-w-0 flex-wrap gap-1 border-b pb-2'>
           {views.map((item, position) => (
             <Button
               key={item.title}
-              variant={position === index ? 'default' : 'outline'}
+              variant={position === index ? 'secondary' : 'ghost'}
+              className='min-h-10 max-w-full text-wrap'
               aria-pressed={position === index}
               onClick={() => setIndex(position)}
             >
@@ -149,14 +151,14 @@ function RecordList({
     void result.refetch();
   };
   return (
-    <section className='bg-card rounded-xl border'>
+    <section className='bg-card min-w-0 rounded-xl border'>
       <div className='flex flex-wrap items-center justify-between gap-3 border-b p-4'>
         <h2 className='text-base font-semibold'>{view.title}</h2>
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='flex min-w-0 flex-wrap items-center gap-2'>
           {view.searchOrders || view.searchLabel ? (
             <>
               <form
-                className='flex gap-2'
+                className='flex min-w-0 flex-wrap gap-2'
                 onSubmit={(event) => {
                   event.preventDefault();
                   const value = String(
@@ -172,7 +174,7 @@ function RecordList({
                   placeholder={view.searchLabel ?? 'Order reference'}
                   aria-label={view.searchLabel ?? 'Order reference'}
                   maxLength={view.searchOrders ? 48 : 64}
-                  className='w-56'
+                  className='w-56 max-w-full'
                 />
                 <Button type='submit' variant='outline'>
                   Search
@@ -295,14 +297,19 @@ function RecordList({
           ))}
         </div>
       ) : result.isError ? (
-        <p className='text-destructive p-5' role='alert'>
-          {result.error.message}
-        </p>
+        <div className='grid justify-items-start gap-3 p-5'>
+          <p className='text-destructive' role='alert'>
+            {result.error.message}
+          </p>
+          <Button variant='outline' onClick={() => result.refetch()} disabled={result.isFetching}>
+            Retry
+          </Button>
+        </div>
       ) : records.length === 0 ? (
         <p className='text-muted-foreground p-5'>No records found.</p>
       ) : (
         <Table aria-label={view.title}>
-          <TableHeader>
+          <TableHeader className='bg-muted/40'>
             <TableRow>
               {table.getAllLeafColumns().map((column) => (
                 <TableHead key={column.id} scope='col'>
@@ -316,14 +323,12 @@ function RecordList({
             {table.getRowModel().rows.map(({ id, original: row }) => (
               <TableRow key={id}>
                 {table.getAllLeafColumns().map(({ id: key }) => (
-                  <TableCell
-                    key={key}
-                    className={cn(
-                      'max-w-xs truncate',
-                      key === 'status' || key === 'state' ? 'font-medium' : ''
+                  <TableCell key={key} className='max-w-xs truncate'>
+                    {(key === 'status' || key === 'state') && typeof row[key] === 'string' ? (
+                      <Badge variant='secondary'>{formatValue(key, row[key])}</Badge>
+                    ) : (
+                      formatValue(key, row[key])
                     )}
-                  >
-                    {formatValue(key, row[key])}
                   </TableCell>
                 ))}
                 <TableCell>
@@ -369,7 +374,9 @@ function RecordList({
                   </Button>
                 ))}
             </div>
-            <RecordDetail data={record} store={store} />
+            <div className='bg-muted/20 rounded-lg border p-4'>
+              <RecordDetail data={record} store={store} />
+            </div>
             {(view.detail ?? []).map(
               (detail) =>
                 typeof record[detail.key] === 'string' && (

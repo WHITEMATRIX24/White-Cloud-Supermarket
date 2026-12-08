@@ -74,7 +74,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     const Center(
                       child: ClipRRect(
                         borderRadius: AppRadius.lgAll,
-                        child: BrandMark(width: 240),
+                        child: BrandMark(
+                          width: 176,
+                          variant: BrandMarkVariant.horizontal,
+                        ),
                       ),
                     ),
                     const Gap(AppSpacing.md),

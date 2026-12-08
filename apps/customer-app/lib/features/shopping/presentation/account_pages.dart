@@ -24,7 +24,7 @@ class AccountPage extends ConsumerWidget {
         children: [
           const Align(
             alignment: Alignment.centerLeft,
-            child: BrandMark(width: 210),
+            child: BrandMark(width: 160, variant: BrandMarkVariant.horizontal),
           ),
           const SizedBox(height: BrandMetrics.spacingMd),
           ShopAsync(
@@ -45,32 +45,44 @@ class AccountPage extends ConsumerWidget {
               ),
             ),
           ),
+          const SizedBox(height: BrandMetrics.spacingMd),
           Card(
             child: Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.location_on_outlined),
                   title: Text(strings.savedAddresses),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/delivery'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.notifications_none),
                   title: Text(strings.accountNotifications),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/account/notifications'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.inbox_outlined),
                   title: Text(strings.notificationInbox),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/account/inbox'),
                 ),
+              ],
+            ),
+          ),
+          Card(
+            child: Column(
+              children: [
                 ListTile(
                   leading: const Icon(Icons.support_agent_outlined),
                   title: Text(strings.supportTitle),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/account/support'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: Text(strings.accountAbout),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/account/about'),
                 ),
               ],
@@ -350,19 +362,23 @@ class InboxPage extends ConsumerWidget {
             }
           },
           child: ListView(
+            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               if (items.isEmpty) EmptyView(message: strings.notificationEmpty),
               for (final item in items)
-                ListTile(
-                  title: Text(title(item.event)),
-                  subtitle: Text('${item.reference} · ${dateLabel(item.at)}'),
-                  trailing: item.orderId == null
-                      ? null
-                      : const Icon(Icons.chevron_right),
-                  onTap: item.orderId == null
-                      ? null
-                      : () => context.push('/orders/${item.orderId}'),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.notifications_none),
+                    title: Text(title(item.event)),
+                    subtitle: Text('${item.reference} · ${dateLabel(item.at)}'),
+                    trailing: item.orderId == null
+                        ? null
+                        : const Icon(Icons.chevron_right),
+                    onTap: item.orderId == null
+                        ? null
+                        : () => context.push('/orders/${item.orderId}'),
+                  ),
                 ),
             ],
           ),
@@ -416,8 +432,12 @@ class SupportCasesPage extends ConsumerWidget {
                 final record = cases[index];
                 return Card(
                   child: ListTile(
+                    leading: const Icon(Icons.support_agent_outlined),
                     title: Text(statusLabel(record.category)),
-                    subtitle: Text(statusLabel(record.state)),
+                    subtitle: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: StatusPill(statusLabel(record.state)),
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/account/support/${record.id}'),
                   ),

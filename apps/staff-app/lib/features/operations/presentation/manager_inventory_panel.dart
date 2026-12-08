@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart';
 import 'package:white_cloud_staff/core/network/staff_api.dart';
 import 'package:white_cloud_staff/core/network/staff_commands.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
@@ -129,9 +130,10 @@ class _ManagerInventoryPanelState extends ConsumerState<ManagerInventoryPanel> {
           spacing: AppSpacing.sm,
           children: [
             for (final option in queues.entries)
-              TextButton(
-                onPressed: _busy ? null : () => _run(() => _load(option.key)),
-                child: Text(option.value),
+              ChoiceChip(
+                selected: queue == option.key,
+                onSelected: _busy ? null : (_) => _run(() => _load(option.key)),
+                label: Text(option.value),
               ),
           ],
         ),
@@ -140,12 +142,17 @@ class _ManagerInventoryPanelState extends ConsumerState<ManagerInventoryPanel> {
           Semantics(liveRegion: true, child: Text(message)),
         if (queue != null) ...[
           SectionHeader(title: queues[queue]!),
-          if (_items.isEmpty) EmptyView(message: s.staffNoWork),
+          if (_items.isEmpty && !_busy) EmptyView(message: s.staffNoWork),
           for (final row in _items)
             Card(
               child: Column(
                 children: [
                   ListTile(
+                    leading: Icon(switch (queue) {
+                      _Queue.exceptions => Icons.inventory_2_outlined,
+                      _Queue.counts => Icons.fact_check_outlined,
+                      _Queue.requests => Icons.rule_outlined,
+                    }),
                     title: Text(
                       '${row['code'] ?? row['review_status'] ?? row['kind'] ?? row['id']}',
                     ),
@@ -160,6 +167,22 @@ class _ManagerInventoryPanelState extends ConsumerState<ManagerInventoryPanel> {
                       ].whereType<Object>().join('\n'),
                     ),
                   ),
+                  if ((row['review_status'] ?? row['state'])
+                      case final String status)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: BrandStatus(
+                          status.replaceAll('_', ' '),
+                          tone: const {'PENDING', 'STALE'}.contains(status)
+                              ? BrandStatusTone.warning
+                              : BrandStatusTone.neutral,
+                        ),
+                      ),
+                    ),
                   Wrap(
                     spacing: AppSpacing.sm,
                     children: [
