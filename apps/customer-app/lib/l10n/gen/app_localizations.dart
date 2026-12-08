@@ -254,6 +254,66 @@ abstract class AppLocalizations {
   /// **'for your everyday'**
   String get homeHeroLine;
 
+  /// No description provided for @homeHeroBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily essentials, fresh produce and more.'**
+  String get homeHeroBody;
+
+  /// No description provided for @homeShopNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop now'**
+  String get homeShopNow;
+
+  /// No description provided for @homeBestOffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s best offers'**
+  String get homeBestOffers;
+
+  /// No description provided for @homeDeals.
+  ///
+  /// In en, this message translates to:
+  /// **'Great deals'**
+  String get homeDeals;
+
+  /// No description provided for @homeSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide selection'**
+  String get homeSelection;
+
+  /// No description provided for @homeCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop by category'**
+  String get homeCategories;
+
+  /// No description provided for @homeViewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get homeViewAll;
+
+  /// No description provided for @homeAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get homeAdd;
+
+  /// No description provided for @homeViewCart.
+  ///
+  /// In en, this message translates to:
+  /// **'View cart'**
+  String get homeViewCart;
+
+  /// No description provided for @homeDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% OFF'**
+  String homeDiscount(int percent);
+
   /// No description provided for @loginBody.
   ///
   /// In en, this message translates to:

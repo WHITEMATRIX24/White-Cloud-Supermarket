@@ -28,6 +28,9 @@ String _packSize(Product product) {
   return '$quantity ${product.unit}';
 }
 
+int _discountPercent(Product product) =>
+    ((product.mrp - product.price) * 100 / product.mrp).round();
+
 class CataloguePage extends ConsumerWidget {
   const CataloguePage({this.categories = false, super.key});
   final bool categories;
@@ -211,6 +214,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
       (store: widget.store, search: _search, category: _category);
   String? _next;
   bool _advanced = false;
+  bool _offersOnly = false;
   CatalogueSnapshot? _lastFetched;
   final _additional = <Product>[];
   Object? _loadError;
@@ -231,6 +235,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
     setState(() {
       _search = search;
       _category = category;
+      _offersOnly = false;
       _lastFetched = null;
       _additional.clear();
       _next = null;
@@ -321,23 +326,63 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                   BrandMetrics.spacingMd,
                   0,
                 ),
-                child: Card(
-                  color: const Color(0xff494080),
-                  child: ListTile(
-                    iconColor: Colors.white,
-                    textColor: Colors.white,
-                    leading: const Icon(Icons.location_on_outlined),
-                    title: Text(strings.shopDeliverTo),
-                    subtitle: Text(
-                      selection.address?.fields.label ?? selection.postalCode,
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
+                child: Material(
+                  color: const Color(0xff574d93),
+                  borderRadius: BorderRadius.circular(28),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(28),
                     onTap: () => context.push('/delivery'),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 42),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                strings.shopDeliverTo,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                selection.address?.fields.label ??
+                                    selection.postalCode,
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.expand_more,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+                padding: const EdgeInsets.fromLTRB(
+                  BrandMetrics.spacingMd,
+                  9,
+                  BrandMetrics.spacingMd,
+                  10,
+                ),
                 child: TextField(
                   decoration: InputDecoration(
                     labelText: strings.catalogueSearch,
@@ -381,7 +426,42 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                 for (final product in [...first.items, ..._additional])
                   product.id: product,
               }.values;
-              final filtered = all.toList();
+              final offers =
+                  all
+                      .where(
+                        (product) =>
+                            product.available > 0 &&
+                            product.price < product.mrp,
+                      )
+                      .toList()
+                    ..sort((first, second) {
+                      final rank = _discountPercent(
+                        second,
+                      ).compareTo(_discountPercent(first));
+                      return rank == 0
+                          ? first.name.compareTo(second.name)
+                          : rank;
+                    });
+              final showCollections =
+                  !widget.showHierarchy &&
+                  _search.isEmpty &&
+                  _category == null &&
+                  !stale &&
+                  !refreshing &&
+                  offers.length >= 2;
+              final featured = showCollections && !_offersOnly
+                  ? offers.take(4).toList()
+                  : const <Product>[];
+              final featuredIds = featured.map((product) => product.id).toSet();
+              final filtered = _offersOnly
+                  ? offers
+                  : all
+                        .where((product) => !featuredIds.contains(product.id))
+                        .toList();
+              final rootCategories =
+                  (categoryReading.value ?? const <ProductCategory>[])
+                      .where((category) => category.parentId == null)
+                      .toList();
               final cursor = _advanced ? _next : first.next;
               return LayoutBuilder(
                 builder: (context, constraints) {
@@ -400,11 +480,13 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(
+                          padding: EdgeInsets.fromLTRB(
                             BrandMetrics.spacingMd,
                             0,
                             BrandMetrics.spacingMd,
-                            BrandMetrics.spacingMd,
+                            featured.isEmpty
+                                ? BrandMetrics.spacingMd
+                                : BrandMetrics.spacingXs,
                           ),
                           sliver: SliverList.list(
                             children: [
@@ -429,7 +511,8 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                               if (!selection.service.isOpen ||
                                   !selection.service.hasCapacity)
                                 DeliverySummary(selection.service),
-                              if (!widget.showHierarchy &&
+                              if (!_offersOnly &&
+                                  !widget.showHierarchy &&
                                   _search.isEmpty &&
                                   _category == null &&
                                   !stale &&
@@ -437,10 +520,41 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                                   !largeText &&
                                   constraints.maxHeight > 290)
                                 _GroceryBanner(
-                                  onPressed: () => context.go('/categories'),
+                                  onPressed: () {
+                                    if (offers.isEmpty) {
+                                      context.go('/categories');
+                                    } else {
+                                      setState(() => _offersOnly = true);
+                                    }
+                                  },
                                 ),
-                              const SizedBox(height: BrandMetrics.spacingMd),
-                              if (!widget.showHierarchy && _search.isEmpty)
+                              if (featured.isNotEmpty) ...[
+                                const SizedBox(height: BrandMetrics.spacingSm),
+                                _HomeHighlights(
+                                  delivery: () => context.push('/delivery'),
+                                  deals: () =>
+                                      setState(() => _offersOnly = true),
+                                  categories: () => context.go('/categories'),
+                                ),
+                                _CollectionTitle(
+                                  title: strings.homeBestOffers,
+                                  action: strings.homeViewAll,
+                                  onTap: () =>
+                                      setState(() => _offersOnly = true),
+                                ),
+                              ],
+                              if (featured.isEmpty)
+                                const SizedBox(height: BrandMetrics.spacingMd),
+                              if (_offersOnly)
+                                _CollectionTitle(
+                                  title: strings.homeBestOffers,
+                                  action: strings.catalogueAll,
+                                  onTap: () =>
+                                      setState(() => _offersOnly = false),
+                                )
+                              else if (featured.isEmpty &&
+                                  !widget.showHierarchy &&
+                                  _search.isEmpty)
                                 Text(
                                   strings.catalogueHeading,
                                   style: Theme.of(context).textTheme.titleLarge
@@ -449,14 +563,60 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                             ],
                           ),
                         ),
-                        if (filtered.isEmpty)
+                        if (featured.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: largeText ? 355 : 276,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: BrandMetrics.spacingMd,
+                                ),
+                                itemCount: featured.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 5),
+                                itemBuilder: (_, index) => SizedBox(
+                                  width:
+                                      ((constraints.maxWidth - 47) /
+                                              (largeText ? 2 : 4))
+                                          .clamp(111, 218),
+                                  child: _ProductCard(
+                                    featured[index],
+                                    widget.store,
+                                    compact: !largeText,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (featured.isNotEmpty && rootCategories.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: _HomeCategories(
+                              categories: rootCategories,
+                              onSelect: (id) => _change(_search, id),
+                              onAll: () => context.go('/categories'),
+                            ),
+                          ),
+                        if (featured.isNotEmpty && filtered.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: BrandMetrics.spacingMd,
+                              ),
+                              child: _CollectionTitle(
+                                title: strings.catalogueHeading,
+                              ),
+                            ),
+                          ),
+                        if (filtered.isEmpty && featured.isEmpty)
                           SliverToBoxAdapter(
                             child: Semantics(
                               liveRegion: true,
                               child: EmptyView(message: strings.catalogueEmpty),
                             ),
                           )
-                        else if (largeText || constraints.maxWidth < 350)
+                        else if (filtered.isNotEmpty &&
+                            (largeText || constraints.maxWidth < 350))
                           SliverPadding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: BrandMetrics.spacingMd,
@@ -467,7 +627,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                                   _ProductCard(filtered[index], widget.store),
                             ),
                           )
-                        else
+                        else if (filtered.isNotEmpty)
                           SliverPadding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: BrandMetrics.spacingMd,
@@ -476,7 +636,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                               gridDelegate:
                                   const SliverGridDelegateWithMaxCrossAxisExtent(
                                     maxCrossAxisExtent: 271,
-                                    mainAxisExtent: 290,
+                                    mainAxisExtent: 337,
                                     crossAxisSpacing: BrandMetrics.spacingSm,
                                     mainAxisSpacing: BrandMetrics.spacingSm,
                                   ),
@@ -532,7 +692,7 @@ class _GroceryBanner extends StatelessWidget {
     borderRadius: BorderRadius.circular(24),
     child: BrandShowcase(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
         child: Row(
           children: [
             Expanded(
@@ -557,6 +717,11 @@ class _GroceryBanner extends StatelessWidget {
                       fontSize: 17,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.l10n.homeHeroBody,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
                   const SizedBox(height: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(
@@ -564,14 +729,14 @@ class _GroceryBanner extends StatelessWidget {
                       foregroundColor: BrandShowcase.ink,
                     ),
                     onPressed: onPressed,
-                    child: Text(context.l10n.shopBrowse),
+                    child: Text(context.l10n.homeShopNow),
                   ),
                 ],
               ),
             ),
             Flexible(
               child: Image.asset(
-                'assets/editorial/grocery-cart.webp',
+                'assets/editorial/grocery-bag.webp',
                 excludeFromSemantics: true,
                 height: 135,
                 fit: BoxFit.contain,
@@ -582,6 +747,187 @@ class _GroceryBanner extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _CollectionTitle extends StatelessWidget {
+  const _CollectionTitle({required this.title, this.action, this.onTap});
+  final String title;
+  final String? action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+          ),
+        ),
+      ),
+      if (action case final label?)
+        TextButton.icon(
+          onPressed: onTap,
+          icon: const Icon(Icons.chevron_right),
+          iconAlignment: IconAlignment.end,
+          label: Text(label),
+        ),
+    ],
+  );
+}
+
+class _HomeHighlights extends StatelessWidget {
+  const _HomeHighlights({
+    required this.delivery,
+    required this.deals,
+    required this.categories,
+  });
+  final VoidCallback delivery;
+  final VoidCallback deals;
+  final VoidCallback categories;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.primaryContainer,
+      borderRadius: BorderRadius.circular(16),
+      child: Row(
+        children: [
+          for (final (icon, label, action) in [
+            (Icons.local_shipping_outlined, strings.deliveryWindow, delivery),
+            (Icons.sell_outlined, strings.homeDeals, deals),
+            (Icons.grid_view_rounded, strings.homeSelection, categories),
+          ])
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: action,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(icon, size: 21, color: colors.onPrimaryContainer),
+                      const SizedBox(height: 3),
+                      Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+IconData _categoryIcon(String name) {
+  final category = name.toLowerCase();
+  if (category.contains('fruit') || category.contains('veget')) {
+    return Icons.eco_outlined;
+  }
+  if (category.contains('dairy')) return Icons.egg_alt_outlined;
+  if (category.contains('snack')) return Icons.fastfood_outlined;
+  if (category.contains('cook')) return Icons.rice_bowl_outlined;
+  if (category.contains('clean')) return Icons.cleaning_services_outlined;
+  if (category.contains('care')) return Icons.soap_outlined;
+  return Icons.shopping_basket_outlined;
+}
+
+class _HomeCategories extends StatelessWidget {
+  const _HomeCategories({
+    required this.categories,
+    required this.onSelect,
+    required this.onAll,
+  });
+  final List<ProductCategory> categories;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BrandMetrics.spacingMd),
+      child: Column(
+        children: [
+          _CollectionTitle(
+            title: context.l10n.homeCategories,
+            action: context.l10n.homeViewAll,
+            onTap: onAll,
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                for (final (index, category) in categories.indexed)
+                  Material(
+                    color: index.isEven
+                        ? colors.tertiaryContainer
+                        : colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => onSelect(category.id),
+                      child: SizedBox(
+                        width: 87,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 10,
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                _categoryIcon(category.name),
+                                size: 27,
+                                color: index.isEven
+                                    ? colors.onTertiaryContainer
+                                    : colors.onPrimaryContainer,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                category.name,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: index.isEven
+                                      ? colors.onTertiaryContainer
+                                      : colors.onPrimaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CategorySelector extends StatelessWidget {
@@ -637,6 +983,10 @@ class _CategorySelector extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: BrandMetrics.spacingSm),
                 child: ChoiceChip(
+                  avatar: Icon(
+                    id == null ? Icons.grid_view_rounded : _categoryIcon(name),
+                    size: 17,
+                  ),
                   label: Text(name),
                   selected: id == value,
                   onSelected: (_) => onChange(id),
@@ -666,9 +1016,10 @@ class _CategorySelector extends StatelessWidget {
 }
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard(this.product, this.store);
+  const _ProductCard(this.product, this.store, {this.compact = false});
   final Product product;
   final String store;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -680,8 +1031,13 @@ class _ProductCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Stack(
+            fit: StackFit.passthrough,
             children: [
-              ProductPicture(store: store, product: product, height: 138),
+              ProductPicture(
+                store: store,
+                product: product,
+                height: compact ? 96 : 138,
+              ),
               if (product.price < product.mrp && product.mrp > 0)
                 PositionedDirectional(
                   start: 8,
@@ -697,7 +1053,7 @@ class _ProductCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       child: Text(
-                        '${(product.mrp - product.price) * 100 ~/ product.mrp}% −',
+                        context.l10n.homeDiscount(_discountPercent(product)),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -710,7 +1066,7 @@ class _ProductCard extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+            padding: EdgeInsets.all(compact ? 8 : BrandMetrics.spacingMd),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -726,19 +1082,40 @@ class _ProductCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: BrandMetrics.spacingXs),
-                Text(
-                  money(product.price),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (product.price < product.mrp)
-                  Text(
-                    '${context.l10n.productMrp} ${money(product.mrp)}',
-                    style: const TextStyle(
-                      decoration: TextDecoration.lineThrough,
+                Wrap(
+                  spacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      money(product.price),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
-                  ),
+                    if (product.price < product.mrp)
+                      Text(
+                        money(product.mrp),
+                        semanticsLabel:
+                            '${context.l10n.productMrp} ${money(product.mrp)}',
+                        style: TextStyle(
+                          decoration: TextDecoration.lineThrough,
+                          fontSize: compact ? 10 : 12,
+                        ),
+                      ),
+                  ],
+                ),
                 if (product.available <= 0)
                   Text(context.l10n.productUnavailable),
+                if (product.available > 0)
+                  SizedBox(
+                    width: double.infinity,
+                    child: _AddProductButton(
+                      product: product,
+                      store: store,
+                      quantity: 1,
+                      shortLabel: true,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -800,65 +1177,10 @@ class ProductPage extends ConsumerStatefulWidget {
 
 class _ProductPageState extends ConsumerState<ProductPage> {
   int _quantity = 1;
-  (String, int)? _pendingQuantity;
-  bool _busy = false;
-  Object? _error;
-
-  Future<void> _add() async {
-    if (_busy) return;
-    if (ref.read(customerIdProvider) == null) {
-      final source = '/products/${widget.store}/${widget.sku}';
-      await context.push(
-        Uri(path: '/login', queryParameters: {'from': source}).toString(),
-      );
-      return;
-    }
-    final selection = ref.read(resolvedDeliveryProvider).value;
-    final address = selection?.address;
-    if (address == null || selection?.service.storeId != widget.store) {
-      await context.push('/delivery');
-      return;
-    }
-    final cart = ref.read(cartProvider).value;
-    final existing = cart?.lines
-        .where((line) => line.sku == widget.sku)
-        .firstOrNull;
-    final pending = _pendingQuantity;
-    final count = pending?.$1 == address.id
-        ? pending!.$2
-        : (existing?.quantity ?? 0) + _quantity;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final result = await ref
-        .read(cartCommandsProvider)
-        .quantity(address, widget.sku, count);
-    if (!mounted) return;
-    final failure = result.failureOrNull;
-    setState(() {
-      _busy = false;
-      _error = failure;
-      _pendingQuantity =
-          failure is NetworkFailure ||
-              failure is DataFailure ||
-              failure is ServerFailure && (failure.statusCode ?? 0) >= 500
-          ? (address.id, count)
-          : null;
-    });
-    if (result.isOk) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.productAdded)));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final key = (widget.store, widget.sku);
-    final delivery = ref.watch(resolvedDeliveryProvider);
-    final cart = ref.watch(cartProvider);
     return ShopPage(
       title: strings.productDeclarations,
       child: ShopAsync(
@@ -951,16 +1273,10 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   ),
                 ],
               ),
-              if (_error != null) Text(failureText(context, _error)),
-              FilledButton(
-                onPressed:
-                    _busy ||
-                        delivery.isLoading ||
-                        cart.isLoading ||
-                        product.available < _quantity
-                    ? null
-                    : _add,
-                child: Text(strings.productAdd),
+              _AddProductButton(
+                product: product,
+                store: widget.store,
+                quantity: _quantity,
               ),
               const SizedBox(height: BrandMetrics.spacingLg),
               Semantics(
@@ -990,6 +1306,117 @@ class _ProductPageState extends ConsumerState<ProductPage> {
           );
         },
       ),
+    );
+  }
+}
+
+class _AddProductButton extends ConsumerStatefulWidget {
+  const _AddProductButton({
+    required this.product,
+    required this.store,
+    required this.quantity,
+    this.shortLabel = false,
+  });
+
+  final Product product;
+  final String store;
+  final int quantity;
+  final bool shortLabel;
+
+  @override
+  ConsumerState<_AddProductButton> createState() => _AddProductButtonState();
+}
+
+class _AddProductButtonState extends ConsumerState<_AddProductButton>
+    with AutomaticKeepAliveClientMixin<_AddProductButton> {
+  (String, int)? _pendingQuantity;
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _add() async {
+    if (_busy) return;
+    if (ref.read(customerIdProvider) == null) {
+      final source = '/products/${widget.store}/${widget.product.id}';
+      await context.push(
+        Uri(path: '/login', queryParameters: {'from': source}).toString(),
+      );
+      return;
+    }
+    final selection = ref.read(resolvedDeliveryProvider).value;
+    final address = selection?.address;
+    if (address == null || selection?.service.storeId != widget.store) {
+      await context.push('/delivery');
+      return;
+    }
+    final cart = ref.read(cartProvider).value;
+    final existing = cart?.lines
+        .where((line) => line.sku == widget.product.id)
+        .firstOrNull;
+    final pending = _pendingQuantity;
+    final count = pending?.$1 == address.id
+        ? pending!.$2
+        : (existing?.quantity ?? 0) + widget.quantity;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    updateKeepAlive();
+    final result = await ref
+        .read(cartCommandsProvider)
+        .quantity(address, widget.product.id, count);
+    if (!mounted) return;
+    final failure = result.failureOrNull;
+    setState(() {
+      _busy = false;
+      _error = failure;
+      _pendingQuantity =
+          failure is NetworkFailure ||
+              failure is DataFailure ||
+              failure is ServerFailure && (failure.statusCode ?? 0) >= 500
+          ? (address.id, count)
+          : null;
+    });
+    updateKeepAlive();
+    if (widget.shortLabel && failure != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(failureText(context, failure))));
+    } else if (result.isOk) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.productAdded)));
+    }
+  }
+
+  @override
+  bool get wantKeepAlive => _pendingQuantity != null || _busy;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final catalogue = context.l10n;
+    final delivery = ref.watch(resolvedDeliveryProvider);
+    final cart = ref.watch(cartProvider);
+    final button = FilledButton.icon(
+      style: widget.shortLabel
+          ? FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            )
+          : null,
+      onPressed:
+          _busy ||
+              delivery.isLoading ||
+              cart.isLoading ||
+              widget.product.available < widget.quantity
+          ? null
+          : _add,
+      icon: const Icon(Icons.shopping_cart_outlined, size: 16),
+      label: Text(widget.shortLabel ? catalogue.homeAdd : catalogue.productAdd),
+    );
+    if (widget.shortLabel || _error == null) return button;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Text(failureText(context, _error)), button],
     );
   }
 }

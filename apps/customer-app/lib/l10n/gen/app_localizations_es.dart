@@ -92,6 +92,38 @@ class AppLocalizationsEs extends AppLocalizations {
   String get homeHeroLine => 'para todos los días';
 
   @override
+  String get homeHeroBody => 'Productos de diario, frutas frescas y más.';
+
+  @override
+  String get homeShopNow => 'Comprar ahora';
+
+  @override
+  String get homeBestOffers => 'Las mejores ofertas de hoy';
+
+  @override
+  String get homeDeals => 'Grandes ofertas';
+
+  @override
+  String get homeSelection => 'Amplia variedad';
+
+  @override
+  String get homeCategories => 'Compra por categoría';
+
+  @override
+  String get homeViewAll => 'Ver todo';
+
+  @override
+  String get homeAdd => 'Añadir';
+
+  @override
+  String get homeViewCart => 'Ver carrito';
+
+  @override
+  String homeDiscount(int percent) {
+    return '$percent% DTO.';
+  }
+
+  @override
   String get loginBody =>
       'Enviaremos un código de un solo uso para verificar tu número.';
 

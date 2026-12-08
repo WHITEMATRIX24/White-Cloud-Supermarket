@@ -261,8 +261,14 @@ class _Navigation extends ConsumerWidget {
                       style: const TextStyle(fontWeight: FontWeight.w900),
                     ),
                     subtitle: Text(strings.cartEstSubtotal),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => shell.goBranch(2),
+                    trailing: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xff382d87),
+                      ),
+                      onPressed: () => shell.goBranch(2),
+                      child: Text(strings.homeViewCart),
+                    ),
                   ),
                 ),
               ),

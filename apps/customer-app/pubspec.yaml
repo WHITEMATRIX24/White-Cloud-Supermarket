@@ -83,6 +83,7 @@ flutter:
   assets:
     - assets/editorial/grocery-welcome.webp
     - assets/editorial/grocery-cart.webp
+    - assets/editorial/grocery-bag.webp
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

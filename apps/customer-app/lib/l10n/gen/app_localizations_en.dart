@@ -92,6 +92,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeHeroLine => 'for your everyday';
 
   @override
+  String get homeHeroBody => 'Daily essentials, fresh produce and more.';
+
+  @override
+  String get homeShopNow => 'Shop now';
+
+  @override
+  String get homeBestOffers => 'Today’s best offers';
+
+  @override
+  String get homeDeals => 'Great deals';
+
+  @override
+  String get homeSelection => 'Wide selection';
+
+  @override
+  String get homeCategories => 'Shop by category';
+
+  @override
+  String get homeViewAll => 'View all';
+
+  @override
+  String get homeAdd => 'Add';
+
+  @override
+  String get homeViewCart => 'View cart';
+
+  @override
+  String homeDiscount(int percent) {
+    return '$percent% OFF';
+  }
+
+  @override
   String get loginBody => 'We’ll send a one-time code to verify your number.';
 
   @override
