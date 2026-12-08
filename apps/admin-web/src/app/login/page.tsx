@@ -10,10 +10,15 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <main className='bg-muted flex min-h-dvh items-center justify-center p-6'>
-      <section className='bg-card border-border w-full max-w-md rounded-2xl border p-7 shadow-sm sm:p-10'>
-        <BrandMark variant='horizontal' className='mb-9 w-56' />
-        <h1 className='text-foreground mb-2 text-2xl font-semibold'>Admin sign in</h1>
+    <main className='bg-background grid min-h-dvh lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'>
+      <aside className='hidden items-center justify-center bg-[var(--wc-primary)] p-12 lg:flex'>
+        <BrandMark className='w-full max-w-[350px] rounded-none' />
+      </aside>
+      <section className='mx-auto flex w-full max-w-md flex-col justify-center px-6 py-10 sm:px-10'>
+        <BrandMark variant='horizontal' className='mb-8 w-48 lg:hidden' />
+        <h1 className='text-foreground mb-2 text-3xl font-semibold tracking-tight'>
+          Admin sign in
+        </h1>
         <p className='text-muted-foreground mb-7 text-sm'>
           Use your staff account and authenticator code.
         </p>

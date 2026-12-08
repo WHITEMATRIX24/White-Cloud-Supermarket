@@ -757,6 +757,25 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
               _ => error.localizedMessage(context),
             }),
           ),
+        if (barcodeCameraSupported) ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(64),
+            ),
+            onPressed: _busy
+                ? null
+                : () async {
+                    final barcode = await scanBarcode(context);
+                    if (barcode != null && _authorized) {
+                      _barcode.text = barcode;
+                      await _lookupBarcode();
+                    }
+                  },
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            label: Text(strings.staffUseCamera),
+          ),
+          const Gap(AppSpacing.md),
+        ],
         AppCard(
           child: Form(
             key: _barcodeForm,
@@ -787,19 +806,6 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel> {
                 Wrap(
                   spacing: AppSpacing.sm,
                   children: [
-                    if (barcodeCameraSupported)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                final barcode = await scanBarcode(context);
-                                if (barcode != null && _authorized) {
-                                  _barcode.text = barcode;
-                                  await _lookupBarcode();
-                                }
-                              },
-                        child: Text(strings.staffUseCamera),
-                      ),
                     TextButton(
                       onPressed: _busy ? null : _lookupBarcode,
                       child: Text(strings.staffLookup),

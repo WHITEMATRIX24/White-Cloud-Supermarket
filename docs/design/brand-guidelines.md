@@ -17,6 +17,8 @@ Use the color artwork with its original indigo background. Preserve aspect ratio
 
 The original has an opaque, slightly uneven matte. The color exports preserve those pixels. Android adaptive layers use transparency around the inset artwork for platform masking. The print export uses transparent grayscale. Use original artwork for any future derivation, with operator review for a different crop or source. Avoid tracing, recoloring, stretching, or AI reconstruction. Large iOS and web icons upscale the available raster. Use a higher-resolution or vector master if the operator supplies one.
 
+Android 12 and later cap the splash symbol at 240 asset pixels inside the platform canvas to limit softening at higher densities. The shared Flutter image component applies high-quality filtering for fractional sizes. Use solid indigo from the token source behind the original color artwork on larger branded surfaces.
+
 ## Palette and typography
 
 The [token source](../../packages/brand/tokens.json) defines both light and dark roles. The operator supplied the base palette. The tinted-surface foregrounds, dark palette, type scale, spacing, and sizes are supporting implementation decisions. Light is the default for Customer and Admin. Staff follows the device’s existing light or dark preference. In Admin and Staff dark mode, keep the same official color artwork and use the dark surface and foreground roles for surrounding controls.

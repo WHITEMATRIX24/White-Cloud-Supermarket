@@ -26,11 +26,17 @@ class CataloguePage extends ConsumerWidget {
     return ShopPage(
       title: categories ? strings.tabCategories : strings.catalogueHeading,
       actions: [
+        if (!categories)
+          IconButton(
+            tooltip: strings.tabCart,
+            onPressed: () => context.go('/cart'),
+            icon: const Icon(Icons.shopping_bag_outlined),
+          ),
         Padding(
           padding: const EdgeInsets.only(right: BrandMetrics.spacingMd),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: const BrandMark(variant: BrandMarkVariant.symbol, width: 32),
+            child: const BrandMark(variant: BrandMarkVariant.symbol, width: 40),
           ),
         ),
       ],
@@ -40,18 +46,43 @@ class CataloguePage extends ConsumerWidget {
         builder: (selection) {
           final store = selection?.service.storeId;
           if (store == null || selection == null) {
-            return EmptyView(
-              message: strings.chooseDelivery,
-              icon: Icons.location_on_outlined,
-              actionLabel: strings.chooseAddress,
-              onAction: () => context.push('/delivery'),
+            return ListView(
+              padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+              children: [
+                Card(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: Padding(
+                    padding: const EdgeInsets.all(BrandMetrics.spacingLg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const BrandMark(
+                          variant: BrandMarkVariant.horizontal,
+                          width: 192,
+                        ),
+                        const SizedBox(height: BrandMetrics.spacingLg),
+                        Text(
+                          strings.chooseDelivery,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: BrandMetrics.spacingMd),
+                        FilledButton.icon(
+                          onPressed: () => context.push('/delivery'),
+                          icon: const Icon(Icons.location_on_outlined),
+                          label: Text(strings.chooseAddress),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             );
           }
           return _CatalogueList(
             key: ValueKey(store),
             store: store,
             selection: selection,
-            categories: categories,
+            showHierarchy: categories,
           );
         },
       ),
@@ -126,12 +157,12 @@ class _CatalogueList extends ConsumerStatefulWidget {
   const _CatalogueList({
     required this.store,
     required this.selection,
-    required this.categories,
+    required this.showHierarchy,
     super.key,
   });
   final String store;
   final DeliverySelection selection;
-  final bool categories;
+  final bool showHierarchy;
 
   @override
   ConsumerState<_CatalogueList> createState() => _CatalogueListState();
@@ -189,7 +220,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
       ref.invalidate(addressesProvider);
       ref.invalidate(resolvedDeliveryProvider);
     }
-    if (widget.categories) ref.invalidate(_categoriesProvider(widget.store));
+    ref.invalidate(_categoriesProvider(widget.store));
   }
 
   Future<void> _loadMore(String cursor) async {
@@ -225,9 +256,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
     final strings = context.l10n;
     final selection = widget.selection;
     final provider = _catalogueFirstProvider(_query);
-    final categoryReading = widget.categories
-        ? ref.watch(_categoriesProvider(widget.store))
-        : null;
+    final categoryReading = ref.watch(_categoriesProvider(widget.store));
     ref.listen(provider, (_, next) {
       final data = next.asData;
       if (data == null) return;
@@ -248,11 +277,32 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
     return Column(
       children: [
         Padding(
+          padding: const EdgeInsets.fromLTRB(
+            BrandMetrics.spacingMd,
+            BrandMetrics.spacingSm,
+            BrandMetrics.spacingMd,
+            0,
+          ),
+          child: Card(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: Text(strings.shopDeliverTo),
+              subtitle: Text(
+                selection.address?.fields.label ?? selection.postalCode,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/delivery'),
+            ),
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.all(BrandMetrics.spacingMd),
           child: TextField(
             decoration: InputDecoration(
               labelText: strings.catalogueSearch,
               prefixIcon: const Icon(Icons.search),
+              counterText: '',
             ),
             maxLength: 100,
             onChanged: (value) {
@@ -264,13 +314,13 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
             },
           ),
         ),
-        if (categoryReading != null)
-          _CategorySelector(
-            value: _category,
-            reading: categoryReading,
-            onChange: (id) => _change(_search, id),
-            retry: () => ref.invalidate(_categoriesProvider(widget.store)),
-          ),
+        _CategorySelector(
+          showHierarchy: widget.showHierarchy,
+          value: _category,
+          reading: categoryReading,
+          onChange: (id) => _change(_search, id),
+          retry: () => ref.invalidate(_categoriesProvider(widget.store)),
+        ),
         Expanded(
           child: ShopAsync<CatalogueSnapshot>(
             previous != null && (reading.hasError && stale || refreshing)
@@ -328,21 +378,6 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                                     ),
                                   ),
                                 ),
-                              Card(
-                                color: BrandColors.lavender,
-                                child: ListTile(
-                                  leading: const Icon(
-                                    Icons.location_on_outlined,
-                                  ),
-                                  title: Text(strings.shopDeliverTo),
-                                  subtitle: Text(
-                                    selection.address?.fields.label ??
-                                        selection.postalCode,
-                                  ),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () => context.push('/delivery'),
-                                ),
-                              ),
                               if (!selection.service.isOpen ||
                                   !selection.service.hasCapacity)
                                 DeliverySummary(selection.service),
@@ -377,7 +412,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                               gridDelegate:
                                   const SliverGridDelegateWithMaxCrossAxisExtent(
                                     maxCrossAxisExtent: 271,
-                                    mainAxisExtent: 265,
+                                    mainAxisExtent: 290,
                                     crossAxisSpacing: BrandMetrics.spacingSm,
                                     mainAxisSpacing: BrandMetrics.spacingSm,
                                   ),
@@ -425,11 +460,13 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
 
 class _CategorySelector extends StatelessWidget {
   const _CategorySelector({
+    required this.showHierarchy,
     required this.value,
     required this.reading,
     required this.onChange,
     required this.retry,
   });
+  final bool showHierarchy;
   final String? value;
   final AsyncValue<List<ProductCategory>> reading;
   final ValueChanged<String?> onChange;
@@ -455,6 +492,32 @@ class _CategorySelector extends StatelessWidget {
       return TextButton(
         onPressed: retry,
         child: Text('${context.l10n.tabCategories} · ${context.l10n.retry}'),
+      );
+    }
+    if (!showHierarchy) {
+      if (categories.isEmpty) return const SizedBox.shrink();
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: BrandMetrics.spacingMd),
+        child: Row(
+          children: [
+            for (final (id, name) in [
+              (null, context.l10n.catalogueAll),
+              for (final category in categories.where(
+                (item) => item.parentId == null,
+              ))
+                (category.id, category.name),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(right: BrandMetrics.spacingSm),
+                child: ChoiceChip(
+                  label: Text(name),
+                  selected: id == value,
+                  onSelected: (_) => onChange(id),
+                ),
+              ),
+          ],
+        ),
       );
     }
     return Padding(
@@ -489,9 +552,9 @@ class _ProductCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ProductPicture(store: store, product: product, height: 107),
+          ProductPicture(store: store, product: product, height: 138),
           Padding(
-            padding: const EdgeInsets.all(BrandMetrics.spacingSm),
+            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

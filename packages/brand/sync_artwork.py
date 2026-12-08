@@ -75,7 +75,7 @@ def flutter_artwork(app, symbol):
         # Android 12 masks this image to the central region of its system icon.
         modern = round(288 * scale)
         yield res / f'drawable-{dpi}/brand_splash_system.png', fitted(
-            symbol, (modern, modern), 0.50, transparent=True
+            symbol, (modern, modern), min(0.50, 240 / modern), transparent=True
         )
 
     ios = app / 'ios/Runner/Assets.xcassets'

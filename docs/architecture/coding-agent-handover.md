@@ -2,6 +2,8 @@
 
 ## Current sign-off checkpoint
 
+Phase 3.4.1 is the current implementation priority. Preserve the existing security checkpoint and unstaged Phase 3.5 work while completing the redesign and owner review. [UI/UX redesign tracker](../design/ui-ux-redesign-tracker.md)
+
 Phase 3.4 passed local integration acceptance on `develop`. Batch 4 is `18498b4`. Batch 5 checkpoint `95171515df5fe3a8c53c4fe57485338b4d069a1d` records the final regression, Android and reconciliation results. Phase 3.5 follows the [security, performance and recovery tracker](phase-3-5-security-performance-tracker.md). Scenario M used the populated database shared with Celery worker and Beat. Scenario N maps its original eleven requirements explicitly. The checked OpenAPI snapshot has 232 operations, 211 paths and 325 schemas. [Acceptance traceability](../clients/phase-3-4-acceptance-traceability.md) · [Current integration report](../clients/phase-3-4-integration-report.md)
 
 ## Historical handover

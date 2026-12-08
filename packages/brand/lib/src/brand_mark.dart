@@ -25,6 +25,7 @@ class BrandMark extends StatelessWidget {
     width: width,
     height: height,
     fit: BoxFit.contain,
+    filterQuality: FilterQuality.high,
     semanticLabel: decorative ? null : label,
     excludeFromSemantics: decorative,
   );

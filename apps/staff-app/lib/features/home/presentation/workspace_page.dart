@@ -197,7 +197,7 @@ class StaffWorkspacePage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const Center(
-          child: BrandMark(variant: BrandMarkVariant.symbol, width: 32),
+          child: BrandMark(variant: BrandMarkVariant.symbol, width: 40),
         ),
         title: Text(role),
         actions: [
@@ -213,22 +213,34 @@ class StaffWorkspacePage extends ConsumerWidget {
           key: ValueKey((identity.id, grant)),
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            Text(
-              identity.name,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const Gap(AppSpacing.sm),
-            if (grant.storeId case final store?)
-              Text(identity.stores[store]?.name ?? store),
-            Align(alignment: Alignment.centerLeft, child: BrandStatus(role)),
-            const Gap(AppSpacing.md),
-            AppButton(
-              label: context.l10n.staffChangeWorkspace,
-              onPressed: () {
-                ref.read(selectedGrantProvider.notifier).clear();
-                context.go(AppRoute.selection.path);
-              },
-              variant: AppButtonVariant.outline,
+            Card(
+              margin: EdgeInsets.zero,
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      grant.storeId == null
+                          ? role
+                          : identity.stores[grant.storeId]?.name ??
+                                grant.storeId!,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const Gap(AppSpacing.xs),
+                    Text(identity.name),
+                    TextButton.icon(
+                      onPressed: () {
+                        ref.read(selectedGrantProvider.notifier).clear();
+                        context.go(AppRoute.selection.path);
+                      },
+                      icon: const Icon(Icons.swap_horiz),
+                      label: Text(context.l10n.staffChangeWorkspace),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const Gap(AppSpacing.md),
             if (grant.storeId case final store?)

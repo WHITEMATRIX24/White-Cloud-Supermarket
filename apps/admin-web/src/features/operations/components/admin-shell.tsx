@@ -25,6 +25,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { IconChevronDown } from '@tabler/icons-react';
 
 export function AdminShell({
   children,
@@ -60,18 +61,19 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const path = usePathname();
   const store = useSearchParams().get('store');
-  const links = Object.entries(workspaces);
   const groups = [
-    {
-      label: 'Operations',
-      links: [
-        ['overview', { title: 'Overview' }],
-        ['reports', { title: 'Operational reports' }],
-        ...links.filter(([, view]) => !view.global)
-      ] as const
-    },
-    { label: 'Platform administration', links: links.filter(([, view]) => view.global) }
+    { label: 'Overview', links: ['overview'] },
+    { label: 'Commerce', links: ['orders', 'support'] },
+    { label: 'Catalogue and inventory', links: ['catalogue', 'inventory'] },
+    { label: 'Fulfilment and delivery', links: ['fulfilment', 'delivery'] },
+    { label: 'Finance', links: ['finance', 'reconciliation', 'tax'] },
+    { label: 'Reports and audit', links: ['reports', 'history', 'audit'] },
+    { label: 'Administration', links: ['planning', 'notifications', 'platform', 'staff'] }
   ];
+  const specialTitles: Record<string, string> = {
+    overview: 'Overview',
+    reports: 'Operational reports'
+  };
   const icons: Record<string, keyof typeof Icons> = {
     overview: 'dashboard',
     reports: 'post',
@@ -103,39 +105,55 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
           />
         </Link>
       </SidebarHeader>
-      <SidebarContent>
-        {groups
-          .filter((_, index) => index === 0 || role === 'Super Admin')
-          .map((group) => (
+      <SidebarContent aria-label='Workspaces'>
+        {groups.map((group) => {
+          const visible = group.links.filter(
+            (id) => !workspaces[id]?.global || role === 'Super Admin'
+          );
+          if (!visible.length) return null;
+          return (
             <SidebarGroup key={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarMenu>
-                {group.links.map(([id, view]) => {
-                  const Icon = Icons[icons[id] ?? 'page'];
-                  const current = path === '/dashboard/' + id;
-                  return (
-                    <SidebarMenuItem key={id}>
-                      <SidebarMenuButton
-                        render={
-                          <Link
-                            href={scoped(id)}
-                            aria-label={view.title}
-                            aria-current={current ? 'page' : undefined}
-                            onClick={() => setOpenMobile(false)}
-                          />
-                        }
-                        isActive={current}
-                        tooltip={view.title}
-                      >
-                        <Icon />
-                        <span>{view.title}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
+              <details key={state} open className='group/workspace min-w-0'>
+                <SidebarGroupLabel
+                  render={<summary aria-label={group.label} />}
+                  className='cursor-pointer list-none justify-between group-data-[collapsible=icon]:hidden [&::-webkit-details-marker]:hidden'
+                >
+                  {group.label}
+                  <IconChevronDown
+                    className='size-3 -rotate-90 group-open/workspace:rotate-0'
+                    aria-hidden='true'
+                  />
+                </SidebarGroupLabel>
+                <SidebarMenu>
+                  {visible.map((id) => {
+                    const title = workspaces[id]?.title ?? specialTitles[id];
+                    const Icon = Icons[icons[id] ?? 'page'];
+                    const current = path === '/dashboard/' + id;
+                    return (
+                      <SidebarMenuItem key={id}>
+                        <SidebarMenuButton
+                          render={
+                            <Link
+                              href={scoped(id)}
+                              aria-label={title}
+                              aria-current={current ? 'page' : undefined}
+                              onClick={() => setOpenMobile(false)}
+                            />
+                          }
+                          isActive={current}
+                          tooltip={title}
+                        >
+                          <Icon />
+                          <span>{title}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </details>
             </SidebarGroup>
-          ))}
+          );
+        })}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
