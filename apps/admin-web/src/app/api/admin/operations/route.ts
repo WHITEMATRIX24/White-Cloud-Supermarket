@@ -7,35 +7,11 @@ import {
   validMutationOrigin
 } from '@/features/operations/api/session';
 import { printableDocuments, reportsOperation } from '@/features/operations/api/workspaces';
+import { boundedBody, RequestTooLarge } from '@/features/operations/api/request-body';
 import { z } from 'zod';
 
 const uuid = z.uuid();
 const noCache = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
-
-class RequestTooLarge extends Error {}
-
-async function boundedBody(request: Request, limit: number): Promise<ArrayBuffer> {
-  const reader = request.body?.getReader();
-  const bytes = new Uint8Array(limit);
-  let size = 0;
-  if (reader) {
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (size + value.length > limit) {
-          await reader.cancel();
-          throw new RequestTooLarge();
-        }
-        bytes.set(value, size);
-        size += value.length;
-      }
-    } finally {
-      reader.releaseLock();
-    }
-  }
-  return bytes.buffer.slice(0, size);
-}
 
 async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATCH') {
   try {

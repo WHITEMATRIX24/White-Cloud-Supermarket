@@ -4,6 +4,7 @@ import { DEFAULT_THEME } from '@/components/themes/theme.config';
 import ThemeProvider from '@/components/themes/theme-provider';
 import { brandThemeColor } from '@/lib/brand-metadata';
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import NextTopLoader from 'nextjs-toploader';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import '../styles/globals.css';
@@ -31,7 +32,8 @@ export const viewport: Viewport = {
   themeColor: brandThemeColor
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang='en' suppressHydrationWarning data-theme={DEFAULT_THEME}>
       <body className='bg-background overflow-x-hidden overscroll-none font-sans antialiased'>
@@ -43,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             enableSystem
             disableTransitionOnChange
             enableColorScheme
+            nonce={nonce}
           >
             <Providers activeThemeValue={DEFAULT_THEME}>
               <Toaster />

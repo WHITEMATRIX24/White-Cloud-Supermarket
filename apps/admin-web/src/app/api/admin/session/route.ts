@@ -5,6 +5,7 @@ import {
   validMutationOrigin
 } from '@/features/operations/api/session';
 import { z } from 'zod';
+import { boundedBody, RequestTooLarge } from '@/features/operations/api/request-body';
 
 const credentials = z
   .object({
@@ -18,14 +19,13 @@ const noCache = { 'Cache-Control': 'private, no-store' };
 export async function POST(request: Request) {
   try {
     if (!validMutationOrigin(request)) return new Response(null, { status: 403, headers: noCache });
-    const input = await request.text();
-    if (input.length > 4096) return new Response(null, { status: 413, headers: noCache });
+    const input = new TextDecoder().decode(await boundedBody(request, 4096));
     const parsed = credentials.safeParse(JSON.parse(input));
     if (!parsed.success) return new Response(null, { status: 422, headers: noCache });
     return new Response(null, { status: await login(parsed.data), headers: noCache });
   } catch (error) {
     return new Response(null, {
-      status: error instanceof SyntaxError ? 422 : 503,
+      status: error instanceof RequestTooLarge ? 413 : error instanceof SyntaxError ? 422 : 503,
       headers: noCache
     });
   }

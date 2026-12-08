@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionForms, targetFor } from './contract';
+import { boundedBody, RequestTooLarge } from './request-body';
 import { formatValue, rows } from './service';
 import { openSession, sealSession } from './session-store';
 import { workspaces } from './workspaces';
@@ -14,6 +15,12 @@ import {
 
 const first = '103cc5cd-ffb9-4f2a-a7d9-5ff7ab58b8d1';
 const second = 'c092ebe1-03c6-4dda-ae08-7788518fb113';
+
+test('request limits count bytes and preserve an exactly sized body', async () => {
+  const request = new Request('http://localhost', { method: 'POST', body: 'é' });
+  assert.equal(new TextDecoder().decode(await boundedBody(request.clone(), 2)), 'é');
+  await assert.rejects(boundedBody(request, 1), RequestTooLarge);
+});
 const identity: Identity = {
   user_id: 'd5a43ea9-49ec-472d-94cf-c0b64cfb044b',
   display_name: 'Fixture',
