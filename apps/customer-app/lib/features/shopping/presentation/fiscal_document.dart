@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show Bidi;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -7,6 +10,55 @@ import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
 String _amount(int paise) => (paise / 100).toStringAsFixed(2);
+
+Future<pw.Widget> _fiscalText(
+  String value, {
+  required double size,
+  required double width,
+}) async {
+  if (value.runes.every((rune) => rune <= 0x7f)) {
+    return pw.Text(value, style: pw.TextStyle(fontSize: size));
+  }
+
+  // Flutter's shaping and font fallback preserve scripts outside the PDF
+  // standard font. ASCII fiscal amounts remain searchable vector text.
+  const density = 3.0;
+  final painter = TextPainter(
+    text: TextSpan(
+      text: value,
+      style: TextStyle(fontSize: size, color: Colors.black),
+    ),
+    textDirection: Bidi.detectRtlDirectionality(value)
+        ? ui.TextDirection.rtl
+        : ui.TextDirection.ltr,
+  )..layout(maxWidth: width);
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder)..scale(density);
+  painter.paint(canvas, Offset.zero);
+  final picture = recorder.endRecording();
+  try {
+    final raster = await picture.toImage(
+      (painter.width * density).ceil(),
+      (painter.height * density).ceil(),
+    );
+    try {
+      final bytes = await raster.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) {
+        throw const FormatException('Could not encode fiscal document text');
+      }
+      return pw.Image(
+        pw.MemoryImage(bytes.buffer.asUint8List()),
+        width: painter.width,
+        height: painter.height,
+      );
+    } finally {
+      raster.dispose();
+    }
+  } finally {
+    picture.dispose();
+    painter.dispose();
+  }
+}
 
 Future<Uint8List> fiscalPdf(Invoice invoice, {CreditDocument? credit}) async {
   final brand = await rootBundle.load(
@@ -50,6 +102,23 @@ Future<Uint8List> fiscalPdf(Invoice invoice, {CreditDocument? credit}) async {
   final date = (credit?.note.issuedAt ?? invoice.issuedAt)
       .toLocal()
       .toIso8601String();
+  final seller = await _fiscalText(
+    '${invoice.seller}\n${invoice.billingAddress}\nGSTIN ${invoice.gstin}',
+    size: 12,
+    width: 470,
+  );
+  final delivery = await _fiscalText(
+    'Ship to ${invoice.recipient}\n${invoice.deliveryAddress}\nPlace of supply ${invoice.placeOfSupply}',
+    size: 12,
+    width: 470,
+  );
+  final creditReason = credit == null
+      ? null
+      : await _fiscalText(credit.note.reason, size: 12, width: 470);
+  final table = [
+    for (final row in rows)
+      [await _fiscalText(row.first, size: 9, width: 140), ...row.skip(1)],
+  ];
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -66,15 +135,11 @@ Future<Uint8List> fiscalPdf(Invoice invoice, {CreditDocument? credit}) async {
         ),
         pw.Text('Issued $date'),
         pw.SizedBox(height: 12),
-        pw.Text(
-          '${invoice.seller}\n${invoice.billingAddress}\nGSTIN ${invoice.gstin}',
-        ),
-        pw.Text(
-          'Ship to ${invoice.recipient}\n${invoice.deliveryAddress}\nPlace of supply ${invoice.placeOfSupply}',
-        ),
+        seller,
+        delivery,
         if (credit != null) ...[
           pw.Text('Original invoice ${credit.invoiceNumber}'),
-          pw.Text(credit.note.reason),
+          creditReason!,
         ],
         pw.SizedBox(height: 12),
         pw.TableHelper.fromTextArray(
@@ -88,7 +153,11 @@ Future<Uint8List> fiscalPdf(Invoice invoice, {CreditDocument? credit}) async {
             'Cess',
             'Gross',
           ],
-          data: rows,
+          data: table,
+          columnWidths:
+              rows.any((row) => row.first.runes.any((rune) => rune > 0x7f))
+              ? const {0: pw.FixedColumnWidth(150)}
+              : null,
           headerStyle: const pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
             fontSize: 9,

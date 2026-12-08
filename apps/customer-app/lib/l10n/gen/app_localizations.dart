@@ -944,6 +944,18 @@ abstract class AppLocalizations {
   /// **'Credit notes'**
   String get orderCredits;
 
+  /// No description provided for @creditOriginalInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Original invoice'**
+  String get creditOriginalInvoice;
+
+  /// No description provided for @creditTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Total credit'**
+  String get creditTotal;
+
   /// No description provided for @orderCreditsEmpty.
   ///
   /// In en, this message translates to:

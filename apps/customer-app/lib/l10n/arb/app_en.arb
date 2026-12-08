@@ -159,6 +159,8 @@
   "orderInvoice": "Invoice and credit notes",
   "orderInvoicePending": "The invoice is not available yet.",
   "orderCredits": "Credit notes",
+  "creditOriginalInvoice": "Original invoice",
+  "creditTotal": "Total credit",
   "orderCreditsEmpty": "No credit notes have been issued.",
   "paymentTitle": "Payment",
   "paymentOpen": "Open secure checkout",

@@ -155,6 +155,8 @@
   "orderInvoice": "Factura y notas de crédito",
   "orderInvoicePending": "La factura aún no está disponible.",
   "orderCredits": "Notas de crédito",
+  "creditOriginalInvoice": "Factura original",
+  "creditTotal": "Total del abono",
   "orderCreditsEmpty": "No se han emitido notas de crédito.",
   "paymentTitle": "Pago",
   "paymentOpen": "Abrir pago seguro",

@@ -450,6 +450,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderCredits => 'Credit notes';
 
   @override
+  String get creditOriginalInvoice => 'Original invoice';
+
+  @override
+  String get creditTotal => 'Total credit';
+
+  @override
   String get orderCreditsEmpty => 'No credit notes have been issued.';
 
   @override

@@ -247,6 +247,11 @@ async def test_serve_operational_fixture(
             codes[str(message_id)] = code
 
     await shop.address()
+    native = os.getenv("WHITE_CLOUD_NATIVE_E2E") == "true"
+    if native and not system:
+        from test_fulfilment import order_to_pick
+
+        await order_to_pick(shop, payment_secret)
     enrollments = {}
     customer_codes = TestSender()
     browser_manager = None
@@ -2218,7 +2223,7 @@ async def test_serve_operational_fixture(
     )
     task = asyncio.create_task(server.serve())
     try:
-        await asyncio.wait_for(done.wait(), timeout=360 if system else 240)
+        await asyncio.wait_for(done.wait(), timeout=600 if native else 360 if system else 240)
     finally:
         server.should_exit = True
         await task

@@ -1,6 +1,6 @@
 # Phase 3.4 acceptance traceability
 
-**Sign-off remains open.** The prior checkpoints record coordinated execution. The results below distinguish checkpoint evidence, backend verification and device gaps. The coordinated environment uses Flutter repositories, a production Next.js Admin browser, FastAPI, PostgreSQL and Redis. Private evidence adds S3-compatible storage. Scenario M adds actual Celery and Beat on the shared test schema.
+**Local integration acceptance passed.** The results below distinguish coordinated execution, backend verification and native device checks. The coordinated environment uses Flutter repositories, a production Next.js Admin browser, FastAPI, PostgreSQL and Redis. Private evidence adds S3-compatible storage. Scenario M adds actual Celery and Beat on the shared test schema.
 
 ## Requirements and assertions
 
@@ -46,9 +46,9 @@ The scenario-named suites intentionally select one mode per invocation. Admin ou
 
 | Gate | Evidence source | Remaining sign-off checks |
 | --- | --- | --- |
-| Inventory and capacity | Admin order and reconciliation reads in C, E, F, G, H and I, plus `test_reconciliation_detects_allocation_and_capacity_drift`, `test_database_rejects_invalid_capacity_counters` and `test_dispatch_requires_bag_and_only_deducts_stock_once`. | Record final reruns and any discrepancies. |
-| Finance and fiscal documents | D verifies independent cash variance and UPI exclusion, F/G/I/J verify settled adjustments, and `test_issued_invoice_and_credit_note_are_stable` checks immutability. | Native print, external export, opening and non-Latin glyph evidence remain separate. |
-| Audit and notifications | `test_audit_records_cannot_be_changed`, Admin audit views and M dead-letter/replay. | Match final M/N evidence to executed suite output. |
-| Fixture isolation | `test_acceptance_isolation.py::test_normal_api_excludes_every_acceptance_control` checks GET and POST controls with E2E flags present. `backend/tests/conftest.py` checks exact disposable PostgreSQL, Redis and Celery targets. | Record final test result. |
+| Inventory and capacity | Admin order and reconciliation reads in C, E, F, G, H and I, plus `test_reconciliation_detects_allocation_and_capacity_drift`, `test_database_rejects_invalid_capacity_counters` and `test_dispatch_requires_bag_and_only_deducts_stock_once`. | Final coordinated modes and full backend regression passed. The applicable inventory reconciliation checks returned zero issues. |
+| Finance and fiscal documents | D verifies independent cash variance and UPI exclusion, F/G/I/J verify settled adjustments, and `test_issued_invoice_and_credit_note_are_stable` checks immutability. | Android print previews rendered the linked ₹47.11 invoice and ₹5.00 credit note with Kannada. The exported invoice opened in a separate PDF viewer. |
+| Audit and notifications | `test_audit_records_cannot_be_changed`, Admin audit views and M dead-letter/replay. | M and N passed final coordinated runs and the backend suite passed. |
+| Fixture isolation | `test_acceptance_isolation.py::test_normal_api_excludes_every_acceptance_control` checks GET and POST controls with E2E flags present. `backend/tests/conftest.py` checks exact disposable PostgreSQL, Redis and Celery targets. | Passed in the full regression and the focused rerun. |
 | Environment, contracts and brand | Clean and predecessor upgrade, Alembic comparison, OpenAPI and Admin projection checks, brand sync and contrast. | [Verification report](phase-3-4-integration-report.md) |
-| Native Android and browser sign-off | Fresh disposable Android device, official branding, real authentication and restart. Admin unit/type/contract/build, production browser and multi-instance session suites. | Record exact device steps and suite outcomes. Physical accessories and iOS are outside available local hardware. |
+| Native Android and browser sign-off | Fresh disposable Android device, official branding, real authentication and restart. Admin unit/type/contract/build, production browser and multi-instance session suites. | Staff camera denial, manual entry, capture, encrypted restart persistence, sync and cleanup verified. Picker QR appeared in exported print preview. Physical accessories and iOS are hardware-dependent. |

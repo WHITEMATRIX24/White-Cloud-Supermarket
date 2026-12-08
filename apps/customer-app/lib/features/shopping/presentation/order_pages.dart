@@ -547,20 +547,37 @@ class _CreditPreview extends ConsumerWidget {
       content: ShopAsync(
         ref.watch(provider),
         retry: () => ref.invalidate(provider),
-        builder: (credit) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(note.reason),
-            Text('${context.l10n.orderInvoice} ${credit.invoiceNumber}'),
-            for (final line in credit.lines)
-              AmountRow(
-                line.description,
-                line.taxable + line.cgst + line.sgst + line.igst + line.cess,
+        builder: (credit) {
+          final delivery = credit.delivery;
+          final deliveryTotal =
+              delivery.taxable +
+              delivery.cgst +
+              delivery.sgst +
+              delivery.igst +
+              delivery.cess;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(credit.note.reason),
+              Text(
+                '${context.l10n.creditOriginalInvoice} ${credit.invoiceNumber}',
               ),
-            AmountRow(context.l10n.checkoutPayable, note.amount, strong: true),
-            FiscalActions(invoice: invoice, credit: credit),
-          ],
-        ),
+              for (final line in credit.lines)
+                AmountRow(
+                  line.description,
+                  line.taxable + line.cgst + line.sgst + line.igst + line.cess,
+                ),
+              if (deliveryTotal > 0)
+                AmountRow(context.l10n.checkoutDelivery, deliveryTotal),
+              AmountRow(
+                context.l10n.creditTotal,
+                credit.note.amount,
+                strong: true,
+              ),
+              FiscalActions(invoice: invoice, credit: credit),
+            ],
+          );
+        },
       ),
     );
   }

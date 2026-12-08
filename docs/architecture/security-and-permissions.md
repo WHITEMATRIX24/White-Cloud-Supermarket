@@ -50,6 +50,8 @@ Audit records include actor, store, action, target and request reference. Ordina
 
 ## Review boundaries
 
+Phase 3.4 acceptance controls are mounted by opt-in test entry points on disposable loopback fixtures. Test startup verifies the isolated PostgreSQL and Redis settings. The normal FastAPI application returns 404 for the fixture controls even when acceptance flags are set. The Android inspection flag extends the disposable fixture lifetime and can seed a synthetic order through the normal checkout and capture services. [Integration runbook](../runbooks/system-integration.md)
+
 The OpenAPI security schemes describe authentication. Store, owner, assignee, MFA and maker-checker rules are additionally enforced in the application. Some reporting and coordinated financial reads use cross-domain SQL joins within the monolith. These reads should remain scoped to the documented services. The physical dictionary identifies the relationships enforced by composite database keys. Additional application-level associations still require the stated service checks.
 
 Live provider credentials, authenticated callback ingress, approved templates, retention schedules, and independent security review are release dependencies. Automated tests cover representative authorization, replay and isolation cases.

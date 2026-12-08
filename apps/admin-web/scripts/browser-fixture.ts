@@ -1,4 +1,7 @@
-const cdp = 'http://127.0.0.1:9333';
+const cdp = process.env.WHITE_CLOUD_TEST_CDP_ORIGIN ?? 'http://127.0.0.1:9333';
+if (!/^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(cdp)) {
+  throw new Error('Browser checks require a loopback CDP origin');
+}
 
 interface Message { id?: number; error?: {message: string}; result?: unknown }
 interface Evaluation { result?: {value?: unknown}; exceptionDetails?: {text: string; exception?: {description?: string}} }

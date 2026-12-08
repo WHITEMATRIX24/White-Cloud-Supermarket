@@ -1,6 +1,6 @@
 # Phase 3.4 integration tracker
 
-**Status: in progress.** The coordinated fixture uses real Customer and Staff client repositories, production Admin in a browser, and one FastAPI dataset. The traceability matrix maps the original requirements, including the original N interruption numbering, to the observed assertions and remaining device checks. [Acceptance traceability](phase-3-4-acceptance-traceability.md)
+**Status: complete locally.** The coordinated fixture uses real Customer and Staff client repositories, production Admin in a browser, and one FastAPI dataset. The traceability matrix maps the original requirements, including the original N interruption numbering, to the corresponding assertions and device evidence. [Acceptance traceability](phase-3-4-acceptance-traceability.md)
 
 | ID | Scenario | Verified evidence and remaining checks |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 | --- | --- |
 | All three clients share a versioned backend | Verified in A–C at browser and Flutter repository level |
 | Remaining Customer implementation | Server search, category hierarchy, profile, preferences, inbox, credit-note details, PDF actions, bounded store+catalogue cache and cold-start offline browsing verified cleanly. |
-| A–N and reconciliation | Coordinated evidence is recorded for A–N. Final regression, renewed browser verification and native Android sign-off are tracked separately. |
+| A–N and reconciliation | All eleven coordinated modes passed on the final acceptance runs. The report records the complementary PostgreSQL, native Android and two-instance browser checks. |
 | Reproducible startup | [Windows CMD runbook](../runbooks/system-integration.md) |
 | External dependencies | Live SMS, payment and provider settlement remain environment dependencies. iOS runtime needs macOS and Xcode. |
 

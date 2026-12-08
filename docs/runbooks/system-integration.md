@@ -94,4 +94,24 @@ Launch all three client checks against this fixture. Append `--dart-define=SYSTE
 
 Check that the expected fixture owns port `18046` before executing either mode. The ordinary API has no coordination routes. Run `docker compose %SYSTEM_COMPOSE% run --rm --no-deps test pytest -q tests/test_acceptance_isolation.py` to verify this boundary with all fixture flags enabled.
 
+### Native Android checks
+
+Use an isolated emulator profile and JDK 17. Select the debug APK for the emulator's ABI. The sign-off emulator used API 36.1 and a separate 8 GB data partition. An already initialized profile with limited disk space may need a separate test profile.
+
+```cmd
+adb devices
+adb -s emulator-5566 reverse tcp:18046 tcp:18048
+adb -s emulator-5566 install -r apps\customer-app\build\app\outputs\apk\debug\app-x86_64-debug.apk
+adb -s emulator-5566 shell am start -W -n com.whitecloudsupermarket.customer/.MainActivity
+```
+
+Replace the emulator serial with the one from `adb devices`. Build using the loopback API origin `http://127.0.0.1:18046`. The reverse rule above connects it to a Customer fixture published on laptop port `18048`. For Staff, reverse the same emulator port to the published Staff fixture port and launch `com.whitecloudsupermarket.staff/.MainActivity`. The opt-in `WHITE_CLOUD_NATIVE_E2E=true` grants the two test fixtures a longer verification window. The Staff operational fixture seeds one confirmed order for the Picker when native mode runs without `WHITE_CLOUD_SYSTEM_E2E`. Close fixtures with their respective `/__customer_test__/completed` and `/__staff_test__/completed` endpoints after the checks. Run standalone fixture startup against separate test databases or initialize the shared PostgreSQL extension before starting fixtures concurrently.
+
+```cmd
+docker compose -p white-cloud-signoff-native -f docker-compose.test.yml run --rm --publish 127.0.0.1:18049:8000 -e WHITE_CLOUD_STAFF_E2E=true -e WHITE_CLOUD_NATIVE_E2E=true test python -m pytest -qs tests/staff_operational_live_fixture.py
+adb -s emulator-5566 reverse tcp:18046 tcp:18049
+```
+
+Use the actual app to open an issued, synthetic invoice and linked credit note. Use Android's Print preview to compare the totals with the backend and check glyph rendering. Choose **Save as PDF**, save into the disposable Downloads, and open the exported file with a PDF viewer. Open the share chooser without selecting an external destination. Capture only synthetic evidence.
+
 For the separate full Admin browser regression with a second process on `3034`, follow the two-instance procedure. When finished, stop only the named disposable project with `docker compose %SYSTEM_COMPOSE% down`. [Admin browser verification](admin-web.md) · [Integration tracker](../clients/phase-3-4-integration-tracker.md)

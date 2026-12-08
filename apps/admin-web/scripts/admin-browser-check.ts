@@ -5,8 +5,11 @@ import { createClient } from 'redis';
 import { Browser } from './browser-fixture';
 
 const exists = process.env.WHITE_CLOUD_ADMIN_E2E === 'true';
-const origin = 'http://127.0.0.1:3033';
-const peer = 'http://127.0.0.1:3034';
+const origin = process.env.WHITE_CLOUD_TEST_ADMIN_ORIGIN ?? 'http://127.0.0.1:3033';
+const peer = process.env.WHITE_CLOUD_TEST_ADMIN_PEER ?? 'http://127.0.0.1:3034';
+const redisUrl = process.env.WHITE_CLOUD_TEST_ADMIN_REDIS ?? 'redis://127.0.0.1:16391/3';
+for (const value of [origin, peer]) assert.match(value, /^http:\/\/127\.0\.0\.1:\d{2,5}$/);
+assert.match(redisUrl, /^redis:\/\/127\.0\.0\.1:\d{2,5}\/\d+$/);
 const backend = 'http://127.0.0.1:18043';
 const password = 'fixture-password-for-white-cloud';
 interface Context {
@@ -63,7 +66,7 @@ async function browserCookie(browser: Browser) {
 }
 
 test('production Admin desktop and mobile with real MFA, scope switching, refresh, CSRF and logout', {skip: !exists, timeout: 60000}, async () => {
-  const browser = await Browser.open();
+  const browser = await Browser.open(origin);
   try {
     await browser.call('Emulation.setDeviceMetricsOverride', {width: 1320, height: 900, deviceScaleFactor: 1, mobile: false});
     await browser.navigate('/dashboard/overview');
@@ -324,7 +327,7 @@ test('production Admin desktop and mobile with real MFA, scope switching, refres
 });
 
 test('production Admin Super Admin creates audited records with exact idempotent replay', {skip: !exists, timeout: 60000}, async () => {
-  const browser = await Browser.open();
+  const browser = await Browser.open(origin);
   try {
     await browser.call('Emulation.setDeviceMetricsOverride', {width: 1320, height: 900, deviceScaleFactor: 1, mobile: false});
     await browser.navigate('/login');
@@ -565,7 +568,7 @@ test('production Admin Super Admin creates audited records with exact idempotent
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...asStaff,enrollment_code:account.enrollment_code})
     })).status,401);
 
-    const redis = createClient({url:'redis://127.0.0.1:16391/3'});
+    const redis = createClient({url:redisUrl});
     await redis.connect();
     try {
       const cookie = await browserCookie(browser);

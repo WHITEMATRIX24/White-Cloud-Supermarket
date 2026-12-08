@@ -127,7 +127,8 @@ async def test_serve_customer_fixture(
     )
     task = asyncio.create_task(server.serve())
     try:
-        await asyncio.wait_for(checked.wait(), timeout=180)
+        native = os.getenv("WHITE_CLOUD_NATIVE_E2E") == "true"
+        await asyncio.wait_for(checked.wait(), timeout=600 if native else 180)
     finally:
         server.should_exit = True
         await task

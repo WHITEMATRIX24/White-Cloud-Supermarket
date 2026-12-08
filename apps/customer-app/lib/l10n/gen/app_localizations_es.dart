@@ -457,6 +457,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get orderCredits => 'Notas de crédito';
 
   @override
+  String get creditOriginalInvoice => 'Factura original';
+
+  @override
+  String get creditTotal => 'Total del abono';
+
+  @override
   String get orderCreditsEmpty => 'No se han emitido notas de crédito.';
 
   @override

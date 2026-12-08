@@ -6,4 +6,4 @@
 | 3.1 Customer application MVP | Complete locally | [Customer report](customer-app-implementation-report.md) and local checkpoint `5f7808a`. |
 | 3.2 Staff application | Complete locally | [Staff implementation report](staff-app-implementation-report.md) records scenarios A–G, platform checks and release dependencies. |
 | 3.3 Admin application | Complete locally | [Admin implementation report](admin-web-implementation-report.md) records scenarios A–Q, two-instance Redis sessions and final regression results. |
-| 3.4 System integration | In progress | [Scenario tracker](phase-3-4-integration-tracker.md) and [integration report](phase-3-4-integration-report.md) record the shared-client suite and remaining acceptance gates. |
+| 3.4 System integration | Complete locally | [Integration report](phase-3-4-integration-report.md), [scenario tracker](phase-3-4-integration-tracker.md) and [acceptance traceability](phase-3-4-acceptance-traceability.md) record the final local acceptance. |
