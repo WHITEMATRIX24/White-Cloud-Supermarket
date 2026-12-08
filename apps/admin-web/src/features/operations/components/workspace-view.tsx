@@ -47,12 +47,14 @@ export function WorkspaceView({
   views,
   store,
   stores,
-  identity
+  identity,
+  orderReference = ''
 }: {
   views: OperationalView[];
   store?: string;
   stores: Store[];
   identity: string;
+  orderReference?: string;
 }) {
   const [index, setIndex] = useState(0);
   const view = views[index];
@@ -74,7 +76,11 @@ export function WorkspaceView({
           ))}
         </nav>
       )}
-      <RecordList key={view.title} {...{ view, store, stores, identity }} />
+      <RecordList
+        key={view.title}
+        {...{ view, store, stores, identity }}
+        initialSearch={view.searchOrders ? orderReference : ''}
+      />
     </div>
   );
 }
@@ -83,16 +89,18 @@ function RecordList({
   view,
   store,
   stores,
-  identity
+  identity,
+  initialSearch
 }: {
   view: OperationalView;
   store?: string;
   stores: Store[];
   identity: string;
+  initialSearch: string;
 }) {
   const [pages, setPages] = useState<string[]>([]);
   const [filter, setFilter] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [status, setStatus] = useState('');
   const [serverFilters, setServerFilters] = useState<Record<string, string>>({});
   const [record, setRecord] = useState<RecordRow | null>(null);
@@ -171,6 +179,7 @@ function RecordList({
               >
                 <Input
                   name='search'
+                  defaultValue={initialSearch}
                   placeholder={view.searchLabel ?? 'Order reference'}
                   aria-label={view.searchLabel ?? 'Order reference'}
                   maxLength={view.searchOrders ? 48 : 64}
@@ -308,7 +317,7 @@ function RecordList({
       ) : records.length === 0 ? (
         <p className='text-muted-foreground p-5'>No records found.</p>
       ) : (
-        <Table aria-label={view.title}>
+        <Table aria-label={view.title} scrollLabel={view.title + ' records'}>
           <TableHeader className='bg-muted/40'>
             <TableRow>
               {table.getAllLeafColumns().map((column) => (
@@ -323,7 +332,7 @@ function RecordList({
             {table.getRowModel().rows.map(({ id, original: row }) => (
               <TableRow key={id}>
                 {table.getAllLeafColumns().map(({ id: key }) => (
-                  <TableCell key={key} className='max-w-xs truncate'>
+                  <TableCell key={key} className='max-w-40 truncate sm:max-w-xs'>
                     {(key === 'status' || key === 'state') && typeof row[key] === 'string' ? (
                       <Badge variant='secondary'>{formatValue(key, row[key])}</Badge>
                     ) : (

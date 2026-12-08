@@ -212,6 +212,48 @@ abstract class AppLocalizations {
   /// **'Sign in with your mobile'**
   String get loginHeading;
 
+  /// No description provided for @welcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to'**
+  String get welcomeTitle;
+
+  /// No description provided for @newToWhiteCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'New to White Cloud?'**
+  String get newToWhiteCloud;
+
+  /// No description provided for @createCustomerAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get createCustomerAccount;
+
+  /// No description provided for @continueAsGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue as guest'**
+  String get continueAsGuest;
+
+  /// No description provided for @welcomeTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your everyday supermarket in the cloud.'**
+  String get welcomeTagline;
+
+  /// No description provided for @homeHeroTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fresh groceries'**
+  String get homeHeroTitle;
+
+  /// No description provided for @homeHeroLine.
+  ///
+  /// In en, this message translates to:
+  /// **'for your everyday'**
+  String get homeHeroLine;
+
   /// No description provided for @loginBody.
   ///
   /// In en, this message translates to:

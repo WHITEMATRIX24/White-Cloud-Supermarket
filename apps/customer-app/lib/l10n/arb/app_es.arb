@@ -1,4 +1,11 @@
 {
+  "welcomeTitle": "Bienvenido a",
+  "newToWhiteCloud": "¿Eres nuevo en White Cloud?",
+  "createCustomerAccount": "Crear una cuenta",
+  "continueAsGuest": "Continuar como invitado",
+  "welcomeTagline": "Tu supermercado de todos los días en la nube.",
+  "homeHeroTitle": "Productos frescos",
+  "homeHeroLine": "para todos los días",
   "@@locale": "es",
   "appTitle": "White Cloud Supermarket",
   "retry": "Reintentar",

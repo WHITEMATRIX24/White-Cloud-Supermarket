@@ -41,7 +41,10 @@ export function AdminShell({
   open: boolean;
 }) {
   return (
-    <SidebarProvider defaultOpen={open} className='h-dvh'>
+    <SidebarProvider
+      defaultOpen={open}
+      className='h-dvh [--sidebar:#252865] [--sidebar-accent:#4e4a9f] [--sidebar-accent-foreground:#fff] [--sidebar-foreground:#f5f3ff] [--sidebar-ring:#89e9e3]'
+    >
       <a
         href='#main-content'
         className='bg-background sr-only rounded p-2 focus:not-sr-only focus:absolute focus:z-50'
@@ -51,7 +54,9 @@ export function AdminShell({
       <Navigation role={role} />
       <SidebarInset id='main-content' className='min-w-0 overflow-hidden'>
         <WorkspaceHeader name={name} role={role} stores={stores} />
-        <div className='bg-muted/25 flex min-h-0 flex-1 flex-col overflow-y-auto'>{children}</div>
+        <div className='flex min-h-0 flex-1 flex-col overflow-y-auto bg-[linear-gradient(145deg,#f9f8ff,#efedfa)] text-[#191742] dark:bg-none dark:bg-background dark:text-foreground'>
+          {children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );
@@ -96,13 +101,16 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
     '/dashboard/' + id + (store ? '?store=' + encodeURIComponent(store) : '');
   return (
     <Sidebar collapsible='icon' variant='inset'>
-      <SidebarHeader className='px-3 py-4 group-data-[collapsible=icon]:px-1'>
+      <SidebarHeader className='px-4 py-5 group-data-[collapsible=icon]:px-1'>
         <Link href={scoped('overview')} aria-label='White Cloud Admin overview'>
           <BrandMark
             decorative
             variant={state === 'collapsed' && !isMobile ? 'symbol' : 'horizontal'}
             className='w-44'
           />
+          <span className='mt-2 block pl-1 text-[10px] font-semibold tracking-[0.18em] group-data-[collapsible=icon]:hidden'>
+            CLOUD SUPERMARKET
+          </span>
         </Link>
       </SidebarHeader>
       <SidebarContent aria-label='Workspaces'>
@@ -116,7 +124,7 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
               <details key={state} open className='group/workspace min-w-0'>
                 <SidebarGroupLabel
                   render={<summary aria-label={group.label} />}
-                  className='cursor-pointer list-none justify-between group-data-[collapsible=icon]:hidden [&::-webkit-details-marker]:hidden'
+                  className='cursor-pointer list-none justify-between text-[10px] font-semibold tracking-wide text-[#e4e0ff] uppercase group-data-[collapsible=icon]:hidden [&::-webkit-details-marker]:hidden'
                 >
                   {group.label}
                   <IconChevronDown
@@ -142,6 +150,7 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
                           }
                           isActive={current}
                           tooltip={title}
+                          className='h-9 data-active:bg-[linear-gradient(110deg,#524cb7,#7771ce)]'
                         >
                           <Icon />
                           <span>{title}</span>
@@ -205,6 +214,31 @@ function WorkspaceHeader({ stores, role, name }: { stores: Store[]; role: string
           ))}
         </select>
       </label>
+      {store && (
+        <form
+          role='search'
+          className='relative ml-auto hidden min-w-0 max-w-sm flex-1 lg:block'
+          onSubmit={(event) => {
+            event.preventDefault();
+            const query = String(new FormData(event.currentTarget).get('reference') ?? '').trim();
+            const params = new URLSearchParams({ store });
+            if (query.length >= 2) params.set('q', query);
+            router.push('/dashboard/orders?' + params);
+          }}
+        >
+          <Icons.search
+            className='text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4'
+            aria-hidden='true'
+          />
+          <input
+            aria-label='Search orders by reference'
+            name='reference'
+            placeholder='Search by order reference'
+            maxLength={48}
+            className='bg-background text-foreground focus-visible:ring-ring h-9 w-full rounded-xl border py-1 pr-2 pl-9 text-sm focus-visible:ring-2'
+          />
+        </form>
+      )}
       <div className='ml-auto flex flex-wrap items-center gap-2'>
         <span className='text-muted-foreground hidden text-sm sm:inline'>{name}</span>
         <span className='bg-secondary text-secondary-foreground rounded-md px-2 py-1 text-xs font-medium'>

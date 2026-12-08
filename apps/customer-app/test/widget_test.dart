@@ -119,11 +119,15 @@ void main() {
     expect(find.text('Groceries delivered to you'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
+    final otp = find.byKey(const ValueKey('otp'));
+    expect(tester.widget<TextFormField>(otp).enabled, isFalse);
+    expect(find.text('Create account'), findsOneWidget);
+    expect(find.text('Continue as guest'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('phone')), '9812345678');
     await tester.tap(find.text('Send code'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('otp')), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('otp')), '123456');
+    expect(tester.widget<TextFormField>(otp).enabled, isTrue);
+    await tester.enterText(otp, '123456');
     await tester.tap(find.text('Verify and sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Shop groceries'), findsOneWidget);
@@ -144,6 +148,7 @@ void main() {
   ) async {
     await mount(tester, CustomerFixture(), signedIn: true);
     expect(find.text('Green tea'), findsOneWidget);
+    expect(find.text('125.5 g'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'missing');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
@@ -153,6 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Green tea'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('125.5 g'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Allergen information unavailable.'),
       220,

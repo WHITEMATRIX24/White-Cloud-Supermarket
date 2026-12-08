@@ -228,37 +228,79 @@ class _Navigation extends ConsumerWidget {
     final strings = context.l10n;
     final lines = ref.watch(cartProvider).value?.lines ?? const [];
     final count = lines.fold<int>(0, (sum, item) => sum + item.quantity);
+    final estimated = lines.fold<int>(
+      0,
+      (sum, item) =>
+          sum + (item.currentPrice ?? item.advisoryPrice) * item.quantity,
+    );
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (index) =>
-            shell.goBranch(index, initialLocation: index == shell.currentIndex),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.storefront_outlined),
-            label: strings.tabHome,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.grid_view_outlined),
-            label: strings.tabCategories,
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: count > 0,
-              label: Text('$count'),
-              child: const Icon(Icons.shopping_cart_outlined),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (count > 0 && GoRouterState.of(context).uri.path == '/')
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 3, 12, 4),
+                child: Material(
+                  color: const Color(0xff382d87),
+                  borderRadius: BorderRadius.circular(19),
+                  elevation: 4,
+                  child: ListTile(
+                    iconColor: Colors.white,
+                    textColor: Colors.white,
+                    leading: Badge(
+                      label: Text('$count'),
+                      backgroundColor: const Color(0xff40e5d8),
+                      textColor: const Color(0xff23194e),
+                      child: const Icon(Icons.shopping_cart_outlined),
+                    ),
+                    title: Text(
+                      money(estimated),
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    subtitle: Text(strings.cartEstSubtotal),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => shell.goBranch(2),
+                  ),
+                ),
+              ),
             ),
-            label: strings.tabCart,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.receipt_long_outlined),
-            label: strings.tabOrders,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline_rounded),
-            label: strings.tabAccount,
+          NavigationBar(
+            selectedIndex: shell.currentIndex,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            onDestinationSelected: (index) => shell.goBranch(
+              index,
+              initialLocation: index == shell.currentIndex,
+            ),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home_rounded),
+                label: strings.tabHome,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.grid_view_outlined),
+                label: strings.tabCategories,
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: count > 0,
+                  label: Text('$count'),
+                  child: const Icon(Icons.shopping_cart_outlined),
+                ),
+                label: strings.tabCart,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: strings.tabOrders,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline_rounded),
+                label: strings.tabAccount,
+              ),
+            ],
           ),
         ],
       ),

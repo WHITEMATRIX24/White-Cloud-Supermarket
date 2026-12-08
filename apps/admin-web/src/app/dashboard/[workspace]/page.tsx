@@ -14,7 +14,7 @@ export default async function OperationsPage({
   searchParams
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ store?: string }>;
+  searchParams: Promise<{ store?: string; q?: string }>;
 }) {
   const [{ workspace }, search, { identity }, stores] = await Promise.all([
     params,
@@ -23,6 +23,9 @@ export default async function OperationsPage({
     workspaceStores()
   ]);
   const superAdmin = isSuperAdmin(identity);
+  const requestedReference =
+    workspace === 'orders' && typeof search.q === 'string' ? search.q.trim().slice(0, 48) : '';
+  const orderReference = requestedReference.length >= 2 ? requestedReference : '';
   if (search.store && !stores.some((item) => item.id === search.store)) {
     return (
       <PageContainer pageTitle='Access denied'>
@@ -49,7 +52,7 @@ export default async function OperationsPage({
     );
   if (workspace === 'overview')
     return (
-      <PageContainer pageTitle='Operations overview' pageDescription={store?.name}>
+      <PageContainer pageTitle='Admin Dashboard' pageDescription={store?.name}>
         {store ? (
           <Overview key={store.id} store={store.id} />
         ) : (
@@ -96,11 +99,12 @@ export default async function OperationsPage({
   return (
     <PageContainer pageTitle={page.title} pageDescription={page.description}>
       <WorkspaceView
-        key={workspace + ':' + (store?.id ?? 'global')}
+        key={workspace + ':' + (store?.id ?? 'global') + ':' + orderReference}
         views={views}
         store={store?.id}
         stores={stores}
         identity={identity.user_id}
+        orderReference={orderReference}
       />
     </PageContainer>
   );

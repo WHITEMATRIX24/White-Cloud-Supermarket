@@ -62,15 +62,17 @@ class ShopPage extends StatelessWidget {
     required this.title,
     required this.child,
     this.actions,
+    this.appBar,
     super.key,
   });
   final String title;
   final Widget child;
   final List<Widget>? actions;
+  final PreferredSizeWidget? appBar;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: actions),
+    appBar: appBar ?? AppBar(title: Text(title), actions: actions),
     body: SafeArea(
       child: Align(
         alignment: Alignment.topCenter,

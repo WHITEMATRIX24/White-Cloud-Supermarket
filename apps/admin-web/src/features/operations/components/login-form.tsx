@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Icons } from '@/components/icons';
 import { useState, useSyncExternalStore } from 'react';
 import type { SubmitEvent } from 'react';
 
@@ -16,6 +17,7 @@ export function LoginForm() {
   );
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -49,40 +51,92 @@ export function LoginForm() {
   }
 
   return (
-    <form className='flex flex-col gap-5' method='post' onSubmit={submit}>
+    <form
+      className='flex flex-col gap-4 text-[#17153b] [&_input]:h-11 [&_input]:rounded-xl [&_input]:border-[#c8c4e1] [&_input]:bg-[#fcfbff]'
+      method='post'
+      onSubmit={submit}
+    >
       <div className='grid gap-2'>
         <Label htmlFor='staff-name'>Username</Label>
-        <Input id='staff-name' name='login_name' autoComplete='username' maxLength={64} required />
+        <div className='relative'>
+          <Icons.account
+            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381]'
+            aria-hidden='true'
+          />
+          <Input
+            id='staff-name'
+            name='login_name'
+            autoComplete='username'
+            maxLength={64}
+            placeholder='Staff username'
+            className='pl-10'
+            required
+          />
+        </div>
       </div>
       <div className='grid gap-2'>
         <Label htmlFor='staff-password'>Password</Label>
-        <Input
-          id='staff-password'
-          name='password'
-          type='password'
-          autoComplete='current-password'
-          maxLength={256}
-          required
-        />
+        <div className='relative'>
+          <Icons.lock
+            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381]'
+            aria-hidden='true'
+          />
+          <Input
+            id='staff-password'
+            name='password'
+            type={showPassword ? 'text' : 'password'}
+            autoComplete='current-password'
+            maxLength={256}
+            className='px-10'
+            required
+          />
+          <Button
+            type='button'
+            variant='ghost'
+            size='icon'
+            className='absolute top-1 right-1 text-[#535381]'
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword((visible) => !visible)}
+          >
+            <Icons.eyeOff aria-hidden='true' />
+          </Button>
+        </div>
       </div>
       <div className='grid gap-2'>
-        <Label htmlFor='staff-code'>Authenticator code</Label>
-        <Input
-          id='staff-code'
-          name='totp_code'
-          inputMode='numeric'
-          autoComplete='one-time-code'
-          pattern='[0-9]{6}'
-          maxLength={6}
-          required
-        />
+        <Label htmlFor='staff-code'>Multi-factor authentication</Label>
+        <p id='staff-code-help' className='text-sm text-[#535381]'>
+          Enter the six-digit code from your authenticator app.
+        </p>
+        <div className='relative'>
+          <Icons.phone
+            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381]'
+            aria-hidden='true'
+          />
+          <Input
+            id='staff-code'
+            name='totp_code'
+            inputMode='numeric'
+            autoComplete='one-time-code'
+            pattern='[0-9]{6}'
+            maxLength={6}
+            aria-describedby='staff-code-help'
+            placeholder='Enter six-digit code'
+            className='pl-10'
+            required
+          />
+        </div>
       </div>
       {problem && (
         <p role='alert' className='text-destructive text-sm'>
           {problem}
         </p>
       )}
-      <Button type='submit' disabled={!ready || pending}>
+      <Button
+        type='submit'
+        disabled={!ready || pending}
+        className='h-12 rounded-xl bg-[linear-gradient(110deg,#5246af,#2c276f)] text-base font-bold text-white shadow-lg'
+      >
+        <Icons.login aria-hidden='true' />
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
     </form>

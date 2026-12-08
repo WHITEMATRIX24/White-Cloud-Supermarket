@@ -92,7 +92,7 @@ class CustomerFixture {
     'name': 'Green tea',
     'brand': 'Verified Brand',
     'variant': null,
-    'net_quantity': '125',
+    'net_quantity': '125.5000',
     'quantity_unit': 'g',
     'price_paise': 9990,
     'mrp_paise': 11500,

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart'
+    show BrandShowcase, BrandShowcaseMark, WhiteCloudTheme;
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
@@ -169,7 +171,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final masked = _phone.text.length >= 4
         ? _phone.text.substring(_phone.text.length - 4)
         : '';
-    return _AuthFrame(
+    return _CustomerSignInFrame(
       child: AutofillGroup(
         child: Form(
           key: _form,
@@ -178,46 +180,59 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             children: [
               Text(
                 verifying ? strings.verifyHeading : strings.loginHeading,
-                style: Theme.of(context).textTheme.headlineSmall,
+                style: const TextStyle(
+                  color: BrandShowcase.ink,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: BrandMetrics.spacingSm),
               Text(verifying ? strings.verifyBody(masked) : strings.loginBody),
               const SizedBox(height: BrandMetrics.spacingLg),
-              if (verifying)
-                TextFormField(
-                  key: const ValueKey('otp'),
-                  controller: _code,
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(labelText: strings.otpField),
-                  validator: (value) =>
-                      value?.length == 6 ? null : strings.otpValidation,
-                  onFieldSubmitted: (_) {
-                    if (!expired) unawaited(_verify());
-                  },
-                )
-              else
-                TextFormField(
-                  key: const ValueKey('phone'),
-                  controller: _phone,
-                  autofillHints: const [AutofillHints.telephoneNumberNational],
-                  keyboardType: TextInputType.phone,
-                  maxLength: 10,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(
-                    labelText: strings.mobileField,
-                    prefixText: '+91  ',
-                  ),
-                  validator: (value) =>
-                      RegExp(r'^[6-9][0-9]{9}$').hasMatch(value ?? '')
-                      ? null
-                      : strings.mobileValidation,
-                  onFieldSubmitted: (_) {
-                    if (wait <= 0) unawaited(_send());
-                  },
+              TextFormField(
+                key: const ValueKey('phone'),
+                controller: _phone,
+                readOnly: verifying || _busy,
+                autofillHints: const [AutofillHints.telephoneNumberNational],
+                keyboardType: TextInputType.phone,
+                maxLength: 10,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: strings.mobileField,
+                  prefixText: '+91  ',
+                  prefixIcon: const Icon(Icons.phone_android_outlined),
+                  counterText: '',
                 ),
+                validator: (value) =>
+                    RegExp(r'^[6-9][0-9]{9}$').hasMatch(value ?? '')
+                    ? null
+                    : strings.mobileValidation,
+                onFieldSubmitted: (_) {
+                  if (!verifying && wait <= 0) unawaited(_send());
+                },
+              ),
+              const SizedBox(height: BrandMetrics.spacingMd),
+              TextFormField(
+                key: const ValueKey('otp'),
+                controller: _code,
+                enabled: verifying && !_busy && !expired,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: strings.otpField,
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  counterText: '',
+                ),
+                validator: (value) => !verifying || value?.length == 6
+                    ? null
+                    : strings.otpValidation,
+                onFieldSubmitted: (_) {
+                  if (!expired) unawaited(_verify());
+                },
+              ),
+              const SizedBox(height: BrandMetrics.spacingMd),
               if (_error != null || expired)
                 Padding(
                   padding: const EdgeInsets.only(
@@ -242,13 +257,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                   ),
                 ),
-              FilledButton(
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xff33dfd4),
+                  foregroundColor: BrandShowcase.ink,
+                  minimumSize: const Size.fromHeight(52),
+                ),
                 onPressed: _busy || expired || (!verifying && wait > 0)
                     ? null
                     : verifying
                     ? _verify
                     : _send,
-                child: Text(
+                icon: const Icon(Icons.arrow_forward_rounded),
+                iconAlignment: IconAlignment.end,
+                label: Text(
                   _busy
                       ? strings.shopWorking
                       : verifying
@@ -272,16 +294,119 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           _challenge = null;
                           _error = null;
                           _resendAt = null;
+                          _code.clear();
                         }),
                   child: Text(strings.editMobile),
                 ),
               ],
-              if (!verifying)
-                TextButton(
-                  onPressed: _busy ? null : () => context.go('/'),
-                  child: Text(strings.shopBrowse),
+              if (!verifying) ...[
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(strings.newToWhiteCloud),
+                    TextButton(
+                      onPressed: _busy || wait > 0 ? null : _send,
+                      child: Text(strings.createCustomerAccount),
+                    ),
+                  ],
                 ),
+                const Divider(),
+                TextButton.icon(
+                  onPressed: _busy ? null : () => context.go('/'),
+                  icon: const Icon(Icons.storefront_outlined),
+                  label: Text(strings.continueAsGuest),
+                ),
+              ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomerSignInFrame extends StatelessWidget {
+  const _CustomerSignInFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: const Color(0xff282564),
+      body: BrandShowcase(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 26, 20, 26),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: BrandShowcaseMark(width: 202)),
+                    const SizedBox(height: 22),
+                    LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.welcomeTitle,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                                const Text(
+                                  'White Cloud',
+                                  style: TextStyle(
+                                    color: BrandShowcase.teal,
+                                    fontSize: 27,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  strings.welcomeTagline,
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (constraints.maxWidth >= 290)
+                            Image.asset(
+                              'assets/editorial/grocery-cart.webp',
+                              width: constraints.maxWidth * .42,
+                              excludeFromSemantics: true,
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Theme(
+                      data: WhiteCloudTheme.light(),
+                      child: Material(
+                        color: BrandShowcase.paper,
+                        elevation: 12,
+                        shadowColor: const Color(0x604f47b6),
+                        borderRadius: BorderRadius.circular(28),
+                        child: Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),

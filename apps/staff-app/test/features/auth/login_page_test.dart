@@ -21,15 +21,15 @@ void main() {
       await tester.pumpAndSettle();
       final user = find.widgetWithText(TextFormField, 'Staff username');
       final password = find.widgetWithText(TextFormField, 'Password');
+      final code = find.widgetWithText(TextFormField, 'Authenticator code');
+      expect(code, findsOneWidget);
       await tester.enterText(user, 'operator');
       await tester.enterText(password, 'fixture-only-password');
+      await tester.ensureVisible(find.text('Sign in'));
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Sign-in failed'), findsOneWidget);
-      await tester.tap(find.text('Use an authenticator code'));
-      await tester.pumpAndSettle();
       await tester.enterText(password, 'fixture-only-password');
-      final code = find.widgetWithText(TextFormField, 'Authenticator code');
       await tester.ensureVisible(code);
       await tester.enterText(code, '123456');
       await tester.ensureVisible(find.text('Sign in'));

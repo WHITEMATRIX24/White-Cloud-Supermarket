@@ -21,7 +21,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _passwordController = TextEditingController();
   final _codeController = TextEditingController();
   bool _submitting = false;
-  bool _showCode = false;
   Failure? _failure;
 
   @override
@@ -57,116 +56,168 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
+    final theme = WhiteCloudTheme.light();
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
+      backgroundColor: const Color(0xff282564),
+      body: BrandShowcase(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 465),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(
-                      child: ClipRRect(
-                        borderRadius: AppRadius.lgAll,
-                        child: BrandMark(
-                          width: 176,
-                          variant: BrandMarkVariant.horizontal,
+                    const BrandShowcaseMark(width: 214),
+                    const Gap(AppSpacing.md),
+                    Text(
+                      l10n.staffOperations,
+                      style: const TextStyle(
+                        color: BrandShowcase.teal,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const Gap(AppSpacing.md),
+                    if (MediaQuery.sizeOf(context).height >= 690)
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: AppSpacing.md,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          _OperationsTile(
+                            Icons.inventory_2_outlined,
+                            l10n.staffReceiver,
+                          ),
+                          _OperationsTile(
+                            Icons.fact_check_outlined,
+                            l10n.staffTasks,
+                          ),
+                          _OperationsTile(
+                            Icons.local_shipping_outlined,
+                            l10n.staffRider,
+                          ),
+                        ],
+                      ),
+                    const Gap(AppSpacing.lg),
+                    Theme(
+                      data: theme,
+                      child: Material(
+                        color: BrandShowcase.paper,
+                        elevation: 10,
+                        borderRadius: BorderRadius.circular(27),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: CircleAvatar(
+                                    backgroundColor: Color(0xffd6f3f4),
+                                    foregroundColor: BrandShowcase.ink,
+                                    child: Icon(Icons.verified_user_outlined),
+                                  ),
+                                ),
+                                const Gap(AppSpacing.sm),
+                                Text(
+                                  l10n.loginTitle,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(fontWeight: FontWeight.w900),
+                                ),
+                                const Gap(AppSpacing.xs),
+                                Text(
+                                  l10n.loginSubtitle,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const Gap(AppSpacing.xl),
+                                AppTextField(
+                                  label: l10n.staffLoginName,
+                                  controller: _nameController,
+                                  prefixIcon: Icons.badge_outlined,
+                                  enabled: !_submitting,
+                                  textInputAction: TextInputAction.next,
+                                  validator: (value) =>
+                                      (value == null ||
+                                          value.trim().length < 3 ||
+                                          value.trim().length > 64)
+                                      ? l10n.staffLoginNameInvalid
+                                      : null,
+                                ),
+                                const Gap(AppSpacing.md),
+                                AppTextField(
+                                  label: l10n.passwordLabel,
+                                  controller: _passwordController,
+                                  prefixIcon: Icons.lock_outline,
+                                  obscurable: true,
+                                  enabled: !_submitting,
+                                  textInputAction: TextInputAction.next,
+                                  validator: (value) =>
+                                      (value == null ||
+                                          value.isEmpty ||
+                                          value.length > 256)
+                                      ? l10n.staffPasswordRequired
+                                      : null,
+                                ),
+                                const Gap(AppSpacing.md),
+                                AppTextField(
+                                  label: l10n.staffMfaCode,
+                                  controller: _codeController,
+                                  prefixIcon: Icons.security_outlined,
+                                  obscurable: true,
+                                  enabled: !_submitting,
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.done,
+                                  onSubmitted: (_) => _submit(),
+                                  validator: (value) =>
+                                      value == null ||
+                                          value.isEmpty ||
+                                          RegExp(r'^[0-9]{6}$').hasMatch(value)
+                                      ? null
+                                      : l10n.staffMfaInvalid,
+                                ),
+                                const Gap(AppSpacing.xs),
+                                Text(
+                                  l10n.staffMfaHint,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                if (_failure case final failure?)
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      switch (failure) {
+                                        ServerFailure(statusCode: 401) =>
+                                          l10n.staffCredentialsRejected,
+                                        ServerFailure(statusCode: 429) =>
+                                          l10n.staffThrottled,
+                                        ServerFailure(
+                                          code: 'API_ORIGIN_REQUIRED',
+                                        ) =>
+                                          l10n.staffApiRequired,
+                                        _ => failure.localizedMessage(context),
+                                      },
+                                      style: TextStyle(
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                  ),
+                                const Gap(AppSpacing.xl),
+                                AppButton(
+                                  label: l10n.loginButton,
+                                  onPressed: _submit,
+                                  isLoading: _submitting,
+                                  expanded: true,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const Gap(AppSpacing.md),
-                    Center(child: BrandStatus(l10n.staffRole)),
-                    Text(
-                      l10n.loginTitle,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const Gap(AppSpacing.xs),
-                    Text(
-                      l10n.loginSubtitle,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const Gap(AppSpacing.xl),
-                    AppTextField(
-                      label: l10n.staffLoginName,
-                      controller: _nameController,
-                      prefixIcon: Icons.badge_outlined,
-                      enabled: !_submitting,
-                      textInputAction: TextInputAction.next,
-                      validator: (value) =>
-                          (value == null ||
-                              value.trim().length < 3 ||
-                              value.trim().length > 64)
-                          ? l10n.staffLoginNameInvalid
-                          : null,
-                    ),
-                    const Gap(AppSpacing.md),
-                    AppTextField(
-                      label: l10n.passwordLabel,
-                      controller: _passwordController,
-                      prefixIcon: Icons.lock_outline,
-                      obscurable: true,
-                      enabled: !_submitting,
-                      textInputAction: _showCode
-                          ? TextInputAction.next
-                          : TextInputAction.done,
-                      onSubmitted: _showCode ? null : (_) => _submit(),
-                      validator: (value) =>
-                          (value == null || value.isEmpty || value.length > 256)
-                          ? l10n.staffPasswordRequired
-                          : null,
-                    ),
-                    if (_showCode) ...[
-                      const Gap(AppSpacing.md),
-                      AppTextField(
-                        label: l10n.staffMfaCode,
-                        controller: _codeController,
-                        prefixIcon: Icons.security_outlined,
-                        obscurable: true,
-                        enabled: !_submitting,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _submit(),
-                        validator: (value) =>
-                            value != null &&
-                                RegExp(r'^[0-9]{6}$').hasMatch(value)
-                            ? null
-                            : l10n.staffMfaInvalid,
-                      ),
-                    ] else
-                      TextButton(
-                        onPressed: _submitting
-                            ? null
-                            : () => setState(() => _showCode = true),
-                        child: Text(l10n.staffUseAuthenticator),
-                      ),
-                    if (_failure case final failure?)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(switch (failure) {
-                          ServerFailure(statusCode: 401) =>
-                            l10n.staffCredentialsRejected,
-                          ServerFailure(statusCode: 429) => l10n.staffThrottled,
-                          ServerFailure(code: 'API_ORIGIN_REQUIRED') =>
-                            l10n.staffApiRequired,
-                          _ => failure.localizedMessage(context),
-                        }, style: TextStyle(color: theme.colorScheme.error)),
-                      ),
-                    const Gap(AppSpacing.xl),
-                    AppButton(
-                      label: l10n.loginButton,
-                      onPressed: _submit,
-                      isLoading: _submitting,
-                      expanded: true,
                     ),
                   ],
                 ),
@@ -177,4 +228,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ),
     );
   }
+}
+
+class _OperationsTile extends StatelessWidget {
+  const _OperationsTile(this.icon, this.label);
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 82,
+    padding: const EdgeInsets.symmetric(
+      vertical: AppSpacing.sm,
+      horizontal: AppSpacing.xs,
+    ),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xff5f56ae), Color(0xff403886)],
+      ),
+      border: Border.all(color: const Color(0xff928adb)),
+      borderRadius: AppRadius.lgAll,
+    ),
+    child: Column(
+      children: [
+        Icon(icon, size: 27, color: BrandShowcase.teal),
+        const Gap(AppSpacing.xs),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white, fontSize: 11),
+        ),
+      ],
+    ),
+  );
 }

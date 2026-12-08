@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
 import { BrandMark } from '@/components/brand/brand-mark';
+import { Icons } from '@/components/icons';
 import { LoginForm } from '@/features/operations/components/login-form';
 
 export const metadata: Metadata = {
@@ -10,23 +12,87 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <main className='bg-background grid min-h-dvh lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'>
-      <aside className='hidden items-center justify-center bg-[var(--wc-primary)] p-12 lg:flex'>
-        <BrandMark className='w-full max-w-[350px] rounded-none' />
-      </aside>
-      <section className='mx-auto flex w-full max-w-md flex-col justify-center px-6 py-10 sm:px-10'>
-        <BrandMark variant='horizontal' className='mb-8 w-48 lg:hidden' />
-        <h1 className='text-foreground mb-2 text-3xl font-semibold tracking-tight'>
-          Admin sign in
-        </h1>
-        <p className='text-muted-foreground mb-7 text-sm'>
-          Use your staff account and authenticator code.
-        </p>
-        <LoginForm />
-        <Link href='/enrollment' className='text-primary mt-4 inline-block text-sm underline'>
-          Set up a Staff credential
-        </Link>
-      </section>
+    <main className='relative isolate grid min-h-dvh overflow-hidden bg-[linear-gradient(135deg,#5143ae_0%,#242566_43%,#302d82_74%,#5142ab_100%)] px-5 py-8 lg:px-12'>
+      <div
+        aria-hidden='true'
+        className='pointer-events-none absolute -right-32 -top-64 -z-10 h-[34rem] w-[53rem] -rotate-18 rounded-[50%] bg-[linear-gradient(100deg,#352c87,#29d9db)] opacity-80'
+      />
+      <div
+        aria-hidden='true'
+        className='pointer-events-none absolute -bottom-85 -left-44 -z-10 h-[41rem] w-[85rem] -rotate-12 rounded-[50%] bg-[linear-gradient(100deg,#54e4e3,#4b43a5_42%,#211d65)]'
+      />
+      <div className='mx-auto grid w-full max-w-[1390px] items-center gap-10 lg:grid-cols-[1.3fr_1fr] xl:gap-16'>
+        <aside className='hidden flex-col text-white lg:flex'>
+          <BrandMark variant='horizontal' className='w-[255px] rounded-none' />
+          <p className='mt-2 text-xs font-bold tracking-[0.24em]'>CLOUD SUPERMARKET</p>
+          <span className='mt-8 h-1 w-10 rounded-full bg-[#52eee3]' />
+          <p className='mt-4 max-w-[690px] text-3xl leading-tight font-extrabold tracking-tight xl:text-4xl'>
+            Operate, manage, and grow your supermarket{' '}
+            <span className='text-[#58f2e2]'>in the cloud</span>
+          </p>
+          <p className='mt-3 max-w-lg text-base leading-relaxed text-[#e4e0ff]'>
+            Manage orders, inventory, deliveries and store operations in White Cloud Admin.
+          </p>
+          <Image
+            src='/editorial/admin-operations.webp'
+            alt=''
+            width={1200}
+            height={800}
+            className='mt-1 h-auto max-h-[45vh] w-full object-contain'
+            unoptimized
+          />
+          <div className='grid grid-cols-4 divide-x divide-white/20 text-center text-sm font-semibold'>
+            {(
+              [
+                ['dashboard', 'Analytics'],
+                ['calendar', 'Delivery'],
+                ['product', 'Inventory'],
+                ['workspace', 'Operations']
+              ] as const
+            ).map(([icon, label]) => {
+              const Graphic = Icons[icon];
+              return (
+                <div key={label} className='grid place-items-center gap-2 px-1'>
+                  <span className='rounded-xl border border-white/20 bg-white/15 p-2'>
+                    <Graphic className='size-6 text-[#b9faf5]' aria-hidden='true' />
+                  </span>
+                  {label}
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+        <section className='mx-auto w-full max-w-[475px] rounded-[30px] border border-white bg-[#fbfaff] p-6 text-[#17153b] shadow-[0_24px_80px_#19175280] sm:p-9'>
+          <div className='mb-6 grid justify-items-center text-center'>
+            <BrandMark variant='horizontal' className='w-48' />
+            <p className='mt-2 text-[10px] font-bold tracking-[0.22em] text-[#393086]'>
+              CLOUD SUPERMARKET
+            </p>
+            <h1 className='mt-4 text-3xl font-extrabold tracking-tight'>White Cloud Admin</h1>
+            <p className='mt-1 text-sm font-medium text-[#535381]'>
+              Control center for supermarket operations
+            </p>
+          </div>
+          <div className='mb-5 flex items-center gap-3'>
+            <span className='rounded-xl bg-[#d7f7f6] p-3 text-[#006e6d]'>
+              <Icons.lock className='size-5' aria-hidden='true' />
+            </span>
+            <div>
+              <h2 className='text-lg font-extrabold'>Secure sign in</h2>
+              <p className='text-sm text-[#535381]'>
+                Use your staff account and authenticator code.
+              </p>
+            </div>
+          </div>
+          <LoginForm />
+          <Link
+            href='/enrollment'
+            className='mt-5 block text-center text-sm font-semibold text-[#392b94] underline'
+          >
+            Set up a Staff credential
+          </Link>
+        </section>
+      </div>
     </main>
   );
 }

@@ -162,6 +162,35 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffRole => 'Personal';
 
   @override
+  String get staffOperations => 'Operaciones del personal';
+
+  @override
+  String workspaceWelcome(String name) {
+    return 'Te damos la bienvenida, $name';
+  }
+
+  @override
+  String get workspaceReceiving =>
+      'Recibe y verifica las existencias entrantes.';
+
+  @override
+  String get workspacePicking =>
+      'Recoge productos y prepara pedidos para la entrega.';
+
+  @override
+  String get workspaceRider => 'Verifica bolsas y completa entregas.';
+
+  @override
+  String get workspaceCallDesk => 'Ayuda a los clientes a pedir por teléfono.';
+
+  @override
+  String get workspaceManager =>
+      'Revisa incidencias y decisiones de inventario.';
+
+  @override
+  String get workspaceAdmin => 'Consulta tu asignación en la plataforma.';
+
+  @override
   String get staffLoginName => 'Usuario del personal';
 
   @override
@@ -172,6 +201,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffMfaCode => 'Código del autenticador';
+
+  @override
+  String get staffMfaHint =>
+      'Si tu cuenta usa MFA, introduce el código de seis dígitos de tu aplicación de autenticación.';
 
   @override
   String get staffMfaInvalid => 'Introduce el código de seis dígitos.';

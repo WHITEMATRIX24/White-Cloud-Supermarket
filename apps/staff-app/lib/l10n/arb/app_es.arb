@@ -1,4 +1,13 @@
 {
+  "staffMfaHint": "Si tu cuenta usa MFA, introduce el código de seis dígitos de tu aplicación de autenticación.",
+  "staffOperations": "Operaciones del personal",
+  "workspaceWelcome": "Te damos la bienvenida, {name}",
+  "workspaceReceiving": "Recibe y verifica las existencias entrantes.",
+  "workspacePicking": "Recoge productos y prepara pedidos para la entrega.",
+  "workspaceRider": "Verifica bolsas y completa entregas.",
+  "workspaceCallDesk": "Ayuda a los clientes a pedir por teléfono.",
+  "workspaceManager": "Revisa incidencias y decisiones de inventario.",
+  "workspaceAdmin": "Consulta tu asignación en la plataforma.",
   "@@locale": "es",
   "appTitle": "White Cloud Staff",
   "homeTitle": "Inicio",

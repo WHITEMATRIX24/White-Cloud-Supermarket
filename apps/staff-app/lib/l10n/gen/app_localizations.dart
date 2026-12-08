@@ -215,13 +215,13 @@ abstract class AppLocalizations {
   /// No description provided for @loginTitle.
   ///
   /// In en, this message translates to:
-  /// **'Welcome back'**
+  /// **'Secure Staff Access'**
   String get loginTitle;
 
   /// No description provided for @loginSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to continue.'**
+  /// **'Sign in to White Cloud Staff Operations.'**
   String get loginSubtitle;
 
   /// No description provided for @emailLabel.
@@ -374,6 +374,54 @@ abstract class AppLocalizations {
   /// **'Staff'**
   String get staffRole;
 
+  /// No description provided for @staffOperations.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff Operations'**
+  String get staffOperations;
+
+  /// No description provided for @workspaceWelcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome, {name}'**
+  String workspaceWelcome(String name);
+
+  /// No description provided for @workspaceReceiving.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive and verify incoming stock.'**
+  String get workspaceReceiving;
+
+  /// No description provided for @workspacePicking.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick items and pack orders for delivery.'**
+  String get workspacePicking;
+
+  /// No description provided for @workspaceRider.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify bags and complete deliveries.'**
+  String get workspaceRider;
+
+  /// No description provided for @workspaceCallDesk.
+  ///
+  /// In en, this message translates to:
+  /// **'Help customers place orders by phone.'**
+  String get workspaceCallDesk;
+
+  /// No description provided for @workspaceManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Review exceptions and inventory decisions.'**
+  String get workspaceManager;
+
+  /// No description provided for @workspaceAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'View your platform assignment.'**
+  String get workspaceAdmin;
+
   /// No description provided for @staffLoginName.
   ///
   /// In en, this message translates to:
@@ -397,6 +445,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Authenticator code'**
   String get staffMfaCode;
+
+  /// No description provided for @staffMfaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If your account uses MFA, enter the six-digit code from your authenticator app.'**
+  String get staffMfaHint;
 
   /// No description provided for @staffMfaInvalid.
   ///

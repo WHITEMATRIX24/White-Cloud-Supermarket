@@ -71,6 +71,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get loginHeading => 'Inicia sesión con tu móvil';
 
   @override
+  String get welcomeTitle => 'Bienvenido a';
+
+  @override
+  String get newToWhiteCloud => '¿Eres nuevo en White Cloud?';
+
+  @override
+  String get createCustomerAccount => 'Crear una cuenta';
+
+  @override
+  String get continueAsGuest => 'Continuar como invitado';
+
+  @override
+  String get welcomeTagline => 'Tu supermercado de todos los días en la nube.';
+
+  @override
+  String get homeHeroTitle => 'Productos frescos';
+
+  @override
+  String get homeHeroLine => 'para todos los días';
+
+  @override
   String get loginBody =>
       'Enviaremos un código de un solo uso para verificar tu número.';
 

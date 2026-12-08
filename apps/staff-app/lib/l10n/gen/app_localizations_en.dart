@@ -79,10 +79,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabProfile => 'Profile';
 
   @override
-  String get loginTitle => 'Welcome back';
+  String get loginTitle => 'Secure Staff Access';
 
   @override
-  String get loginSubtitle => 'Sign in to continue.';
+  String get loginSubtitle => 'Sign in to White Cloud Staff Operations.';
 
   @override
   String get emailLabel => 'Email';
@@ -161,6 +161,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffRole => 'Staff';
 
   @override
+  String get staffOperations => 'Staff Operations';
+
+  @override
+  String workspaceWelcome(String name) {
+    return 'Welcome, $name';
+  }
+
+  @override
+  String get workspaceReceiving => 'Receive and verify incoming stock.';
+
+  @override
+  String get workspacePicking => 'Pick items and pack orders for delivery.';
+
+  @override
+  String get workspaceRider => 'Verify bags and complete deliveries.';
+
+  @override
+  String get workspaceCallDesk => 'Help customers place orders by phone.';
+
+  @override
+  String get workspaceManager => 'Review exceptions and inventory decisions.';
+
+  @override
+  String get workspaceAdmin => 'View your platform assignment.';
+
+  @override
   String get staffLoginName => 'Staff username';
 
   @override
@@ -171,6 +197,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get staffMfaCode => 'Authenticator code';
+
+  @override
+  String get staffMfaHint =>
+      'If your account uses MFA, enter the six-digit code from your authenticator app.';
 
   @override
   String get staffMfaInvalid => 'Enter the six-digit authenticator code.';

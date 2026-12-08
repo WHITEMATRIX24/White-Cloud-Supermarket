@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_brand/white_cloud_brand.dart'
+    show BrandShowcase, BrandShowcaseMark;
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
@@ -16,6 +18,16 @@ import 'package:white_cloud_customer/features/shopping/presentation/shop_provide
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
+final _quantityTrailingZeros = RegExp(r'(\.\d*?[1-9])0+$|\.0+$');
+
+String _packSize(Product product) {
+  final quantity = product.netQuantity.replaceFirstMapped(
+    _quantityTrailingZeros,
+    (match) => match[1] ?? '',
+  );
+  return '$quantity ${product.unit}';
+}
+
 class CataloguePage extends ConsumerWidget {
   const CataloguePage({this.categories = false, super.key});
   final bool categories;
@@ -25,6 +37,27 @@ class CataloguePage extends ConsumerWidget {
     final strings = context.l10n;
     return ShopPage(
       title: categories ? strings.tabCategories : strings.catalogueHeading,
+      appBar: categories
+          ? null
+          : AppBar(
+              backgroundColor: const Color(0xff30296f),
+              foregroundColor: Colors.white,
+              centerTitle: true,
+              toolbarHeight: 69,
+              title: const BrandShowcaseMark(width: 132),
+              leading: IconButton(
+                tooltip: strings.tabCategories,
+                onPressed: () => context.go('/categories'),
+                icon: const Icon(Icons.menu_rounded),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: strings.notificationInbox,
+                  onPressed: () => context.push('/account/inbox'),
+                  icon: const Icon(Icons.notifications_none_rounded),
+                ),
+              ],
+            ),
       actions: [
         if (!categories)
           IconButton(
@@ -49,6 +82,8 @@ class CataloguePage extends ConsumerWidget {
             return ListView(
               padding: const EdgeInsets.all(BrandMetrics.spacingMd),
               children: [
+                if (!categories)
+                  _GroceryBanner(onPressed: () => context.push('/delivery')),
                 Card(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: Padding(
@@ -276,42 +311,55 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                 const Duration(minutes: 10);
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            BrandMetrics.spacingMd,
-            BrandMetrics.spacingSm,
-            BrandMetrics.spacingMd,
-            0,
-          ),
-          child: Card(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            child: ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: Text(strings.shopDeliverTo),
-              subtitle: Text(
-                selection.address?.fields.label ?? selection.postalCode,
+        BrandShowcase(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  BrandMetrics.spacingMd,
+                  BrandMetrics.spacingSm,
+                  BrandMetrics.spacingMd,
+                  0,
+                ),
+                child: Card(
+                  color: const Color(0xff494080),
+                  child: ListTile(
+                    iconColor: Colors.white,
+                    textColor: Colors.white,
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: Text(strings.shopDeliverTo),
+                    subtitle: Text(
+                      selection.address?.fields.label ?? selection.postalCode,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/delivery'),
+                  ),
+                ),
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/delivery'),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-          child: TextField(
-            decoration: InputDecoration(
-              labelText: strings.catalogueSearch,
-              prefixIcon: const Icon(Icons.search),
-              counterText: '',
-            ),
-            maxLength: 100,
-            onChanged: (value) {
-              _debounce?.cancel();
-              _debounce = Timer(
-                const Duration(milliseconds: 300),
-                () => _change(value.trim(), _category),
-              );
-            },
+              Padding(
+                padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+                child: TextField(
+                  decoration: InputDecoration(
+                    labelText: strings.catalogueSearch,
+                    prefixIcon: const Icon(Icons.search),
+                    counterText: '',
+                    filled: true,
+                    fillColor: Theme.of(context).colorScheme.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                  ),
+                  maxLength: 100,
+                  onChanged: (value) {
+                    _debounce?.cancel();
+                    _debounce = Timer(
+                      const Duration(milliseconds: 300),
+                      () => _change(value.trim(), _category),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
         _CategorySelector(
@@ -381,7 +429,23 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
                               if (!selection.service.isOpen ||
                                   !selection.service.hasCapacity)
                                 DeliverySummary(selection.service),
+                              if (!widget.showHierarchy &&
+                                  _search.isEmpty &&
+                                  _category == null &&
+                                  !stale &&
+                                  !refreshing &&
+                                  !largeText &&
+                                  constraints.maxHeight > 290)
+                                _GroceryBanner(
+                                  onPressed: () => context.go('/categories'),
+                                ),
                               const SizedBox(height: BrandMetrics.spacingMd),
+                              if (!widget.showHierarchy && _search.isEmpty)
+                                Text(
+                                  strings.catalogueHeading,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.w900),
+                                ),
                             ],
                           ),
                         ),
@@ -456,6 +520,68 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
       ],
     );
   }
+}
+
+class _GroceryBanner extends StatelessWidget {
+  const _GroceryBanner({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(24),
+    child: BrandShowcase(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.homeHeroTitle,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 23,
+                      height: 1.12,
+                    ),
+                  ),
+                  Text(
+                    context.l10n.homeHeroLine,
+                    style: const TextStyle(
+                      color: BrandShowcase.teal,
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: BrandShowcase.ink,
+                    ),
+                    onPressed: onPressed,
+                    child: Text(context.l10n.shopBrowse),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: Image.asset(
+                'assets/editorial/grocery-cart.webp',
+                excludeFromSemantics: true,
+                height: 135,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _CategorySelector extends StatelessWidget {
@@ -547,12 +673,42 @@ class _ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
+    elevation: 2,
     child: InkWell(
       onTap: () => context.push('/products/$store/${product.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ProductPicture(store: store, product: product, height: 138),
+          Stack(
+            children: [
+              ProductPicture(store: store, product: product, height: 138),
+              if (product.price < product.mrp && product.mrp > 0)
+                PositionedDirectional(
+                  start: 8,
+                  top: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xffbe1352),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        '${(product.mrp - product.price) * 100 ~/ product.mrp}% −',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.all(BrandMetrics.spacingMd),
             child: Column(
@@ -565,7 +721,7 @@ class _ProductCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 Text(
-                  '${product.netQuantity} ${product.unit}',
+                  _packSize(product),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -746,9 +902,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   product.variant,
                 ].whereType<String>().join(' · '),
               ),
-              Text(
-                '${strings.productNetQuantity} · ${product.netQuantity} ${product.unit}',
-              ),
+              Text('${strings.productNetQuantity} · ${_packSize(product)}'),
               const SizedBox(height: BrandMetrics.spacingSm),
               Wrap(
                 spacing: BrandMetrics.spacingMd,
