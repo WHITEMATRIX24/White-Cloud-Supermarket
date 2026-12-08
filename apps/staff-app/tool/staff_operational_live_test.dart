@@ -167,7 +167,7 @@ void main() {
   }
 
   Future<({String task, Bag bag, PickAllocation allocation, String pick})>
-  pack({String? orderId}) async {
+  pack({String? orderId, bool replayOnce = false}) async {
     final queued = accepted(await picker.queue(WorkQueue.picks)).singleWhere(
       (task) =>
           task.state == 'QUEUED' &&
@@ -180,8 +180,15 @@ void main() {
     expect(allocation.skuCode, 'CLEANER');
     expect(allocation.binCode, 'PENDING');
     expect(allocation.batch, 'B1');
-    final scan = accepted(
-      await picker.scan(
+    Future<T> acceptMutation<T>(Future<Result<T>> Function() action) async {
+      if (replayOnce) {
+        expect((await action()).failureOrNull, isA<NetworkFailure>());
+      }
+      return accepted(await action());
+    }
+
+    final scan = await acceptMutation(
+      () => picker.scan(
         assigned,
         allocation,
         sku: allocation.sku,
@@ -198,7 +205,8 @@ void main() {
     expect(recovered.bags.single.items.single.scan, scan);
     expect(recovered.bags.single.bag.label, bag.label);
     accepted(await restarted.seal(queued.id, bag, bag.label));
-    accepted(await restarted.pack(accepted(await restarted.pick(queued.id))));
+    final packedInput = accepted(await restarted.pick(queued.id));
+    await acceptMutation(() => restarted.pack(packedInput));
     expect(accepted(await restarted.pick(queued.id)).task.state, 'PACKED');
     final delivery = accepted(
       await manager.queue(WorkQueue.deliveries),
@@ -215,6 +223,68 @@ void main() {
       allocation: allocation,
       pick: queued.id,
     );
+  }
+
+  Future<void> verifyPickingReplay(String orderId) async {
+    final queued = accepted(
+      await picker.queue(WorkQueue.picks),
+    ).singleWhere((task) => task.orderId == orderId && task.state == 'QUEUED');
+    // The workflow below is performed by pack; match only its two affected paths.
+    final paths = {
+      '/v1/fulfilment/stores/$store/pick-tasks/${queued.id}/scans',
+      '/v1/fulfilment/stores/$store/pick-tasks/${queued.id}/pack',
+    };
+    final observed = <String, List<(Object?, String)>>{};
+    final transport = pickerApi.dio;
+    final fault = InterceptorsWrapper(
+      onResponse: (response, handler) {
+        final request = response.requestOptions;
+        if (request.method != 'POST' || !paths.contains(request.path)) {
+          handler.next(response);
+          return;
+        }
+        final requests = observed.putIfAbsent(request.path, () => []);
+        requests.add((
+          request.headers['Idempotency-Key'],
+          jsonEncode(request.data),
+        ));
+        if (requests.length == 1) {
+          handler.reject(
+            DioException.connectionError(
+              requestOptions: request,
+              reason: 'Dropped accepted Staff mutation response',
+            ),
+          );
+          return;
+        }
+        handler.next(response);
+      },
+    );
+    transport.interceptors.add(fault);
+    try {
+      final work = await pack(orderId: orderId, replayOnce: true);
+      final persisted = accepted(await picker.pick(work.pick));
+      expect(persisted.scans.single.inCustody, 1);
+      expect(persisted.bags.single.items.single.quantity, 1);
+      expect(observed.keys.toSet(), paths);
+      for (final attempts in observed.values) {
+        expect(attempts, hasLength(2));
+        expect(attempts.first.$1, isA<String>());
+        expect(attempts.last, attempts.first);
+      }
+      accepted(await rider.dispatch(accepted(await rider.delivery(work.task))));
+      final challenge = accepted(await rider.requestProof(work.task));
+      final otp =
+          jsonObject(
+                (await control.get<Object?>(
+                  '/__staff_test__/otp/${challenge.id}',
+                )).data,
+              )['code']
+              as String;
+      accepted(await rider.verifyProof(work.task, challenge, otp));
+    } finally {
+      transport.interceptors.remove(fault);
+    }
   }
 
   Future<Json> waitForSystem(String field) async {
@@ -1441,6 +1511,300 @@ void main() {
         );
       },
       timeout: const Timeout(Duration(minutes: 4)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'M') {
+    test(
+      'live Celery worker and Beat maintain orders, expiry, assisted links, refunds and dead-letter replay on shared schema',
+      () async {
+        Future<Json> waitM(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 200; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_m__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario M progress');
+        }
+
+        final seeded = await waitM((row) => row['orders_seeded'] == true);
+        final deliveredId = seeded['delivered_order_id'] as String;
+        final expiredLotId = seeded['expired_lot'] as String;
+        final mainLotId = seeded['main_lot'] as String;
+
+        // Place a hosted assisted order whose QUEUED link will be dispatched by real Beat/worker payments.assisted_links.
+        final hosted = await assistedOrder(
+          'CALL-M-HOSTED',
+          mode: CallPayment.hosted,
+        );
+        await control.post<Object?>(
+          '/__scenario_m__/register-hosted',
+          data: {'reference': hosted.reference},
+        );
+
+        // Deliver Customer's paid order via Staff Pick -> Dispatch -> OTP Proof.
+        final work = await pack(orderId: deliveredId);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(work.task))),
+        );
+        final proof = accepted(await rider.requestProof(work.task));
+        final otp =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/${proof.id}',
+                  )).data,
+                )['code']
+                as String;
+        accepted(await rider.verifyProof(work.task, proof, otp));
+        await control.post<Object?>('/__scenario_m__/stage/staff_delivered');
+
+        // Wait for real Beat + Celery Worker cycle across all jobs.
+        await waitM((row) => row['worker_cycle_done'] == true);
+
+        final hostedMonitor = accepted(
+          await desk.monitor(),
+        ).singleWhere((row) => row.reference == hosted.reference);
+        expect(hostedMonitor.link, 'SENT');
+
+        final lots = accepted(await receiver.lots());
+        final expiredLot = lots.singleWhere((lot) => lot.id == expiredLotId);
+        expect(expiredLot.status, 'EXPIRED');
+        expect(expiredLot.available, 0);
+        expect(expiredLot.blocked, 2);
+
+        final mainLot = lots.singleWhere((lot) => lot.id == mainLotId);
+        expect(mainLot.available, 10);
+      },
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+    return;
+  }
+
+  if (system && scenario == 'N') {
+    test(
+      'controlled fault-injection matrix recovers across S3 outage, dropped HTTP responses and UPI gateway faults',
+      () async {
+        Future<Json> waitN(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 180; retry++) {
+            final row = jsonObject(
+              (await control.get<Object?>('/__scenario_n__/state')).data,
+            );
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario N progress');
+        }
+
+        final png = Uint8List.fromList(base64Decode(fixture['png'] as String));
+        final e1 = accepted(await receiver.upload(png, 'image/png', 'LABEL'));
+        expect(
+          (await receiverApi.request(
+            'GET',
+            '/v1/staff/ingestion/evidence/$e1?store_id=$store',
+            (_) => null,
+          )).isOk,
+          isTrue,
+        );
+        final baselineCount =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__scenario_n__/evidence-count',
+                  )).data,
+                )['count']
+                as int;
+        await control.post<Object?>(
+          '/__scenario_n__/s3-baseline',
+          data: {'baseline_count': baselineCount},
+        );
+
+        // N3a: Stopped storage-test rejects evidence upload fail-closed with zero DB orphans.
+        await waitN((row) => row['s3_stopped'] == true);
+        expect(
+          (await receiver.upload(
+            Uint8List.fromList([...png, 1]),
+            'image/png',
+            'LABEL',
+          )).isErr,
+          isTrue,
+        );
+        expect(
+          jsonObject(
+            (await control.get<Object?>('/__scenario_n__/evidence-count')).data,
+          )['count'],
+          baselineCount,
+        );
+        await control.post<Object?>('/__scenario_n__/stage/s3_outage_verified');
+
+        // N3b: Started storage-test with missing bucket also fails closed with zero DB orphans.
+        await waitN((row) => row['s3_started_empty'] == true);
+        expect(
+          (await receiver.upload(
+            Uint8List.fromList([...png, 2]),
+            'image/png',
+            'LABEL',
+          )).isErr,
+          isTrue,
+        );
+        expect(
+          jsonObject(
+            (await control.get<Object?>('/__scenario_n__/evidence-count')).data,
+          )['count'],
+          baselineCount,
+        );
+        await control.post<Object?>(
+          '/__scenario_n__/stage/s3_missing_bucket_verified',
+        );
+
+        // N3c: Restored bucket recovers private upload + signed read seamlessly.
+        final stateReady = await waitN(
+          (row) => row['s3_bucket_restored'] == true,
+        );
+        final e2 = accepted(
+          await receiver.upload(
+            Uint8List.fromList([...png, 3]),
+            'image/png',
+            'LABEL',
+          ),
+        );
+        expect(
+          (await receiverApi.request(
+            'GET',
+            '/v1/staff/ingestion/evidence/$e2?store_id=$store',
+            (_) => null,
+          )).isOk,
+          isTrue,
+        );
+        expect(
+          jsonObject(
+            (await control.get<Object?>('/__scenario_n__/evidence-count')).data,
+          )['count'],
+          baselineCount + 1,
+        );
+        await control.post<Object?>('/__scenario_n__/stage/s3_recovered');
+
+        // N7: Staff drops first committed 200/201 /v1/staff/receipts response and replays idempotently.
+        final dropReceiptDio = Dio(BaseOptions(baseUrl: origin.toString()));
+        final dropReceiptApi = StaffApi(dropReceiptDio);
+        final dropReceiptSession = StaffSession(
+          dropReceiptApi,
+          MemorySecureStore(),
+          origin,
+        );
+        var dropReceiptOnce = true;
+        dropReceiptDio.interceptors.addAll([
+          dropReceiptSession,
+          InterceptorsWrapper(
+            onResponse: (response, handler) {
+              if (dropReceiptOnce &&
+                  response.requestOptions.path == '/v1/staff/receipts') {
+                dropReceiptOnce = false;
+                handler.reject(
+                  DioException.connectionError(
+                    requestOptions: response.requestOptions,
+                    reason:
+                        'Simulated response drop after Staff receipt commit',
+                  ),
+                );
+                return;
+              }
+              handler.next(response);
+            },
+          ),
+        ]);
+        addTearDown(dropReceiptSession.dispose);
+        accepted(
+          await dropReceiptSession.login(
+            'receiver.workflow',
+            'fixture-password-for-white-cloud',
+            null,
+          ),
+        );
+        final dropReceiving = HttpReceiving(dropReceiptApi, store);
+        final supplierId = stateReady['supplier'] as String;
+        final versionId = stateReady['version'] as String;
+        final binId = stateReady['bin'] as String;
+        final firstReceiptTry = await dropReceiving.receive(
+          supplier: supplierId,
+          version: versionId,
+          batch: 'WIRE-FAULT-N7',
+          bin: binId,
+          quantity: 1,
+          mrp: 4900,
+          expires: '2028-08-25',
+        );
+        expect(firstReceiptTry.failureOrNull, isA<NetworkFailure>());
+        final replayReceiptId = accepted(
+          await dropReceiving.receive(
+            supplier: supplierId,
+            version: versionId,
+            batch: 'WIRE-FAULT-N7',
+            bin: binId,
+            quantity: 1,
+            mrp: 4900,
+            expires: '2028-08-25',
+          ),
+        );
+        expect(
+          accepted(
+            await dropReceiving.receiptHistory(),
+          ).where((r) => r.id == replayReceiptId),
+          hasLength(1),
+        );
+
+        // Deliver Customer n1 so Admin can invoice & test payment gateway fault N5.
+        final n1Ready = await waitN((row) => row['n1_order_id'] != null);
+        final n1Id = n1Ready['n1_order_id'] as String;
+        await verifyPickingReplay(n1Id);
+
+        // N10: Dynamic UPI gateway timeout + uncaptured rejection -> clear & capture -> recovery.
+        final upiOrder = await assistedOrder('CALL-N-UPI');
+        final upiId =
+            jsonObject(
+                  (await control.post<Object?>(
+                    '/__scenario_n__/register-upi',
+                    data: {'reference': upiOrder.reference},
+                  )).data,
+                )['order_id']
+                as String;
+        final upiWork = await pack(orderId: upiId);
+        accepted(
+          await rider.dispatch(accepted(await rider.delivery(upiWork.task))),
+        );
+        final qr = accepted(await rider.startUpi(upiWork.task));
+
+        await control.post<Object?>('/__scenario_n__/upi-fault/timeout');
+        expect((await rider.verifyUpi(upiWork.task, qr.id)).isErr, isTrue);
+        expect(
+          accepted(await rider.delivery(upiWork.task)).task.state,
+          'OUT_FOR_DELIVERY',
+        );
+
+        await control.post<Object?>('/__scenario_n__/upi-fault/clear');
+        expect((await rider.verifyUpi(upiWork.task, qr.id)).isErr, isTrue);
+
+        await control.post<Object?>('/__scenario_n__/upi-captured/${qr.id}');
+        accepted(await rider.verifyUpi(upiWork.task, qr.id));
+        final upiProof = accepted(await rider.requestProof(upiWork.task));
+        final upiOtp =
+            jsonObject(
+                  (await control.get<Object?>(
+                    '/__staff_test__/otp/${upiProof.id}',
+                  )).data,
+                )['code']
+                as String;
+        accepted(await rider.verifyProof(upiWork.task, upiProof, upiOtp));
+        expect(
+          accepted(await rider.delivery(upiWork.task)).task.state,
+          'DELIVERED',
+        );
+
+        await control.post<Object?>('/__scenario_n__/stage/staff_n_done');
+        await waitN((row) => row['redis_outage_verified'] == true);
+      },
+      timeout: const Timeout(Duration(minutes: 5)),
     );
     return;
   }

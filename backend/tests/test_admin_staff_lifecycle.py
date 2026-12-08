@@ -106,11 +106,36 @@ async def test_staff_enrollment_reset_and_last_admin_guard(
         "enrollment_code": reset.json()["enrollment_code"],
     }
     assert (await client.post(STAFF_AUTH + "/enrollment", json=replacement)).status_code == 200
+    updated_login = staff | {"password": replacement["password"]}
+    active_tokens = [
+        (await client.post(STAFF_AUTH + "/login", json=updated_login)).json() for _ in range(2)
+    ]
+    for issued in active_tokens:
+        assert (
+            await client.get(STAFF_AUTH + "/me", headers=bearer(issued["access_token"]))
+        ).status_code == 200
+    revoked = await change(f"/{identifier}/revoke-sessions", {"reason": REASON})
+    assert revoked.status_code == 200
+    assert revoked.json()["status"] == "ACTIVE"
+    assert revoked.json()["sessions_revoked"] == 2
+    for issued in active_tokens:
+        assert (
+            await client.get(STAFF_AUTH + "/me", headers=bearer(issued["access_token"]))
+        ).status_code == 401
+        assert (
+            await client.post(
+                STAFF_AUTH + "/refresh", json={"refresh_token": issued["refresh_token"]}
+            )
+        ).status_code == 401
+    before_disable = (await client.post(STAFF_AUTH + "/login", json=updated_login)).json()
     status = await change(
         f"/{identifier}/status",
         {"expected_status": "ACTIVE", "status": "DISABLED", "reason": REASON},
     )
     assert status.status_code == 200
+    assert (
+        await client.get(STAFF_AUTH + "/me", headers=bearer(before_disable["access_token"]))
+    ).status_code == 401
     assert (
         await client.post(STAFF_AUTH + "/login", json=staff | {"password": replacement["password"]})
     ).status_code == 401
@@ -122,5 +147,6 @@ async def test_staff_enrollment_reset_and_last_admin_guard(
     audit = await client.get(DIRECTORY + f"/{identifier}/history", headers=admin)
     assert audit.status_code == 200
     assert any(event["action"] == "staff.admin.credential_reset" for event in audit.json())
+    assert any(event["action"] == "staff.admin.sessions_revoked" for event in audit.json())
     for secret in (PASSWORD, offer["enrollment_code"], reset.json()["enrollment_code"]):
         assert secret not in audit.text

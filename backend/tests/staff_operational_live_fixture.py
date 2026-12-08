@@ -3,19 +3,25 @@
 import asyncio
 import os
 from base64 import b64encode
-from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, closing
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 from uuid import UUID, uuid4
 
 import pytest
 import uvicorn
+from conftest import migration_config
 from cryptography.fernet import Fernet
 from fastapi import FastAPI, HTTPException
 from PIL import Image
 from pydantic import BaseModel, SecretStr
 from pyotp import parse_uri
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+from sqlalchemy.schema import CreateSchema, DropSchema
 from test_business_operations import approve_invoice_policy
 from test_commerce_foundation import (
     ScopedSessions,
@@ -31,7 +37,9 @@ from test_commerce_foundation import shop as shop
 from test_customer_otp import TestSender
 from test_staff_auth import PASSWORD
 
+from alembic import command
 from app.core.config import settings
+from app.core.problems import CommandProblem
 from app.main import app
 from app.modules.assisted_orders import router as assisted_router
 from app.modules.assisted_orders import service as assisted_service
@@ -51,9 +59,17 @@ from app.modules.identity.router import get_staff_actor
 from app.modules.identity.staff_models import AuthSession
 from app.modules.ingestion import evidence
 from app.modules.ingestion.evidence_models import EvidenceObject
+from app.modules.inventory.integrity_models import ReconciliationRun
 from app.modules.inventory.models import Bin, Lot
 from app.modules.invoicing.models import Invoice
-from app.modules.notifications.models import OutboxEvent
+from app.modules.notifications.models import (
+    NotificationAttempt,
+    NotificationRecord,
+    NotificationTemplate,
+    OutboxEvent,
+)
+from app.modules.notifications.providers import FailingSmsProvider, LocalSmsProvider
+from app.modules.notifications.worker import send_notifications
 from app.modules.orders import carts as carts_module
 from app.modules.orders import checkout as checkout_module
 from app.modules.orders import lifecycle as lifecycle_module
@@ -64,10 +80,18 @@ from app.modules.payments import admin_router as payments_admin_router
 from app.modules.payments import reconciliation as payments_reconciliation
 from app.modules.payments import refunds as payments_refunds
 from app.modules.payments import service as payments_service
-from app.modules.payments.models import PaymentAttempt, PaymentCapture, RefundRequest
+from app.modules.payments.models import (
+    PaymentAttempt,
+    PaymentCapture,
+    PaymentReconciliation,
+    RefundAttempt,
+    RefundRequest,
+)
 from app.modules.payments.providers import DynamicUpiCapture, DynamicUpiQr, LocalHostedProvider
 from app.modules.payments.refunds import process_refunds
+from app.modules.platform.models import Store
 from app.modules.taxation.models import DeliveryTaxProfile
+from app.worker.celery_app import celery_app
 
 
 class SubmittedSystemDraft(BaseModel):
@@ -89,6 +113,7 @@ class AcceptanceUpi:
     def __init__(self) -> None:
         self.amounts: dict[str, int] = {}
         self.captured: set[str] = set()
+        self.fail_lookup: str | None = None
 
     async def create_fixed_qr(
         self, collection_reference: UUID, amount_paise: int, expires_at: datetime
@@ -98,6 +123,8 @@ class AcceptanceUpi:
         return DynamicUpiQr(qr_id, "https://example.invalid/acceptance-qr", expires_at)
 
     async def lookup_qr_capture(self, qr_id: str) -> DynamicUpiCapture | None:
+        if self.fail_lookup is not None:
+            raise CommandProblem(503, self.fail_lookup)
         if qr_id not in self.captured:
             return None
         return DynamicUpiCapture(
@@ -116,6 +143,59 @@ class AcceptanceLinkSender:
         self.sent.append((phone, hosted_url, message_id))
 
 
+@pytest.fixture
+async def concurrent_sessions() -> AsyncIterator[
+    Callable[[], AbstractAsyncContextManager[AsyncSession]]
+]:
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests")
+
+    if os.getenv("WHITE_CLOUD_SYSTEM_SCENARIO", "").strip().upper() == "M":
+        expected_db = "postgresql+asyncpg://integration_test:integration_test_only@db-test:5432/white_cloud_test"
+        assert os.getenv("APP_ENV") == "test"
+        assert make_url(database_url) == make_url(expected_db)
+        engine = create_async_engine(database_url, poolclass=NullPool)
+        try:
+            async with engine.begin() as connection:
+                assert (await connection.scalar(select(func.count()).select_from(Store))) == 0
+
+            @asynccontextmanager
+            async def scoped_session() -> AsyncIterator[AsyncSession]:
+                async with AsyncSession(bind=engine, expire_on_commit=False) as session:
+                    yield session
+                    await session.commit()
+
+            yield scoped_session
+        finally:
+            await engine.dispose()
+        return
+
+    schema = f"test_white_cloud_parallel_{uuid4().hex}"
+    engine = create_async_engine(
+        database_url, connect_args={"server_settings": {"search_path": schema}}
+    )
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(CreateSchema(schema))
+            await connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+            await connection.run_sync(lambda conn: command.upgrade(migration_config(conn), "head"))
+
+        @asynccontextmanager
+        async def scoped_session() -> AsyncIterator[AsyncSession]:
+            async with AsyncSession(bind=engine, expire_on_commit=False) as session:
+                yield session
+                await session.commit()
+
+        try:
+            yield scoped_session
+        finally:
+            async with engine.begin() as connection:
+                await connection.execute(DropSchema(schema, cascade=True))
+    finally:
+        await engine.dispose()
+
+
 async def test_serve_operational_fixture(
     shop: Shop, payment_secret: str, monkeypatch: pytest.MonkeyPatch
 ):
@@ -126,7 +206,17 @@ async def test_serve_operational_fixture(
     system_scenario = os.getenv("WHITE_CLOUD_SYSTEM_SCENARIO", "").strip().upper()
     assert not assisted or system
     assert not system_scenario or system
-    coordinated_pair = assisted or system_scenario in {"E", "F", "G", "H", "I", "K", "L"}
+    coordinated_pair = assisted or system_scenario in {
+        "E",
+        "F",
+        "G",
+        "H",
+        "I",
+        "K",
+        "L",
+        "M",
+        "N",
+    }
     store = shop.scenario.store
     monkeypatch.setattr(settings, "assisted_checkout_enabled", True)
     monkeypatch.setattr(settings, "assisted_pay_at_door_store_ids", [store])
@@ -165,7 +255,7 @@ async def test_serve_operational_fixture(
     observed = False
     staff_done = False
     customer_done = False
-    admin_done = system_scenario != "L"
+    admin_done = system_scenario not in {"L", "M", "N"}
     staff_evidence = None
     system_draft = None
     system_lot = None
@@ -178,14 +268,28 @@ async def test_serve_operational_fixture(
     assisted_links: list[dict[str, object]] = []
     local_upi = AcceptanceUpi()
     link_sender = AcceptanceLinkSender()
-    if assisted:
+    if assisted or system_scenario == "N":
         monkeypatch.setitem(
             app.dependency_overrides,
             upi.get_dynamic_upi_provider,
             lambda: local_upi,
         )
+    if assisted:
         monkeypatch.setattr(settings, "assisted_sms_local_enabled", True)
     if system:
+        if system_scenario == "M":
+            payment_secret = "isolated-system-test-payment-only"
+            monkeypatch.setattr(
+                settings, "checkout_payment_webhook_secret", SecretStr(payment_secret)
+            )
+            monkeypatch.setattr(
+                checkout_module,
+                "hold_minutes",
+                lambda channel: 0.4 if channel == "APP" else 30,
+            )
+            monkeypatch.setattr(settings, "checkout_late_payment_grace_minutes", 0)
+            async with shop.sessions() as db:
+                assert await db.scalar(text("SELECT current_schema()")) == "public"
         monkeypatch.setattr(settings, "customer_otp_secret", SecretStr(uuid4().hex + uuid4().hex))
         monkeypatch.setattr(settings, "payment_manager_refund_limit_paise", 400)
         monkeypatch.setitem(app.dependency_overrides, get_otp_sender, lambda: customer_codes)
@@ -195,6 +299,13 @@ async def test_serve_operational_fixture(
             if system_scenario == "G"
             else None
         )
+        m_expired_lot = (
+            await _another_lot(shop, expiry_days=5, mrp=5000, qty=2, release=True)
+            if system_scenario == "M"
+            else None
+        )
+    else:
+        m_expired_lot = None
     async with shop.sessions() as db:
         transfer_bin = Bin(store_id=store, code="COUNT-TRANSIT")
         db.add(transfer_bin)
@@ -1467,6 +1578,639 @@ async def test_serve_operational_fixture(
             @fixture.get("/__scenario_l__/state")
             async def l_read_state():
                 return l_state
+
+        if system_scenario == "M":
+            assert m_expired_lot is not None
+            async with shop.sessions() as db:
+                lot_row = await db.get(Lot, m_expired_lot, with_for_update=True)
+                assert lot_row is not None
+                lot_row.expires_on = date.today() - timedelta(days=1)
+                for event_name in (
+                    "ORDER_CONFIRMED",
+                    "ORDER_DISPATCHED",
+                    "ORDER_CANCELLED",
+                    "INVOICE_AVAILABLE",
+                    "PAYMENT_PAID",
+                    "REFUND_INITIATED",
+                    "REFUND_SETTLED",
+                    "SUPPORT_CASE_UPDATED",
+                    "ADMIN_M_DEAD_LETTER",
+                ):
+                    db.add(
+                        NotificationTemplate(
+                            event_type=event_name,
+                            channel="SMS",
+                            revision=1,
+                            approved_by=browser_super.user_id,
+                            template_ref=f"m_{event_name.lower()}",
+                        )
+                    )
+                await db.commit()
+
+            m_state: dict[str, object] = {
+                "store": str(store),
+                "main_lot": str(shop.scenario.lot),
+                "expired_lot": str(m_expired_lot),
+                "expire_order_id": None,
+                "delivered_order_id": None,
+                "delivered_ref": None,
+                "hosted_order_id": None,
+                "hosted_ref": None,
+                "dead_event_id": None,
+                "delivered_outbox_id": None,
+                "support_case_id": None,
+                "invoice_id": None,
+                "orders_seeded": False,
+                "staff_placed_hosted": False,
+                "staff_delivered": False,
+                "admin_invoiced": False,
+                "admin_refund_requested": False,
+                "worker_cycle_done": False,
+                "grace_cancelled_done": False,
+                "dead_letter_replayed": False,
+                "worker_replay_done": False,
+            }
+            m_watch_task: asyncio.Task[None] | None = None
+
+            class ScenarioMOrders(BaseModel):
+                expire_id: UUID
+                delivered_id: UUID
+
+            class ScenarioMHosted(BaseModel):
+                reference: str
+
+            class ScenarioMInvoice(BaseModel):
+                invoice_id: UUID
+
+            class ScenarioMCase(BaseModel):
+                case_id: UUID
+
+            async def _watch_m_worker() -> None:
+                store_uuid = store
+                for _ in range(75):
+                    await asyncio.sleep(2)
+                    if not (
+                        m_state["orders_seeded"]
+                        and m_state["hosted_order_id"]
+                        and m_state["delivered_outbox_id"]
+                        and m_state["dead_event_id"]
+                    ):
+                        continue
+                    async with shop.sessions() as db:
+                        exp_order = await db.get(Order, UUID(str(m_state["expire_order_id"])))
+                        lot_after = await db.get(Lot, m_expired_lot)
+                        hosted_msg = await db.get(
+                            assisted_service.AssistedPaymentMessage,
+                            UUID(str(m_state["hosted_order_id"])),
+                        )
+                        refund_row = await db.scalar(
+                            select(RefundRequest)
+                            .join(PaymentCapture, PaymentCapture.id == RefundRequest.capture_id)
+                            .where(
+                                PaymentCapture.order_id == UUID(str(m_state["delivered_order_id"]))
+                            )
+                            .limit(1)
+                        )
+                        rec_row = await db.scalar(
+                            select(PaymentReconciliation)
+                            .join(
+                                PaymentAttempt,
+                                PaymentAttempt.id == PaymentReconciliation.payment_attempt_id,
+                            )
+                            .where(
+                                PaymentAttempt.order_id == UUID(str(m_state["delivered_order_id"]))
+                            )
+                            .limit(1)
+                        )
+                        deliv_outbox = await db.get(
+                            OutboxEvent, UUID(str(m_state["delivered_outbox_id"]))
+                        )
+                        dead_outbox = await db.get(OutboxEvent, UUID(str(m_state["dead_event_id"])))
+                        beat_done = (
+                            exp_order is not None
+                            and exp_order.status == "CANCELLED"
+                            and lot_after is not None
+                            and lot_after.status == "EXPIRED"
+                            and lot_after.blocked_on_hand == 2
+                            and lot_after.sellable_on_hand == 0
+                            and hosted_msg is not None
+                            and hosted_msg.state == "SENT"
+                            and refund_row is not None
+                            and refund_row.state == "SETTLED"
+                            and rec_row is not None
+                            and deliv_outbox is not None
+                            and deliv_outbox.state == "DONE"
+                            and dead_outbox is not None
+                            and dead_outbox.state == "DEAD"
+                        )
+                    if beat_done:
+                        break
+                else:
+                    raise AssertionError(
+                        "Timed out waiting for Beat + Celery worker on Scenario M jobs"
+                    )
+
+                await asyncio.to_thread(
+                    lambda: celery_app.send_task("inventory.reconcile").get(timeout=30)
+                )
+                async with shop.sessions() as db:
+                    run_row = await db.scalar(
+                        select(ReconciliationRun)
+                        .where(ReconciliationRun.store_id == store_uuid)
+                        .order_by(ReconciliationRun.created_at.desc())
+                        .limit(1)
+                    )
+                    assert run_row is not None and run_row.issue_count == 0
+                m_state["grace_cancelled_done"] = True
+                m_state["worker_cycle_done"] = True
+
+            @fixture.post("/__scenario_m__/register-orders")
+            async def m_register_orders(body: ScenarioMOrders):
+                now = datetime.now(UTC)
+                async with shop.sessions() as db:
+                    expire_order = await db.get(Order, body.expire_id)
+                    assert expire_order and expire_order.status == "PENDING_PAYMENT"
+
+                    delivered_order = await db.get(Order, body.delivered_id)
+                    attempt = await db.scalar(
+                        select(PaymentAttempt)
+                        .where(PaymentAttempt.order_id == body.delivered_id)
+                        .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
+                        .limit(1)
+                    )
+                    assert delivered_order and attempt
+                    notice = capture_notice({"id": str(attempt.id)}, delivered_order.payable_paise)
+
+                good(await payment_webhook(shop, notice, payment_secret), 202)
+                async with shop.sessions() as db:
+                    confirmed = await db.get(Order, body.delivered_id)
+                    assert confirmed and confirmed.status == "CONFIRMED"
+                    delivered_outbox = await db.scalar(
+                        select(OutboxEvent).where(
+                            OutboxEvent.aggregate_id == body.delivered_id,
+                            OutboxEvent.event_type == "ORDER_CONFIRMED",
+                        )
+                    )
+                    assert delivered_outbox is not None
+                    other_pending = list(
+                        await db.scalars(select(OutboxEvent).where(OutboxEvent.state == "PENDING"))
+                    )
+                    for row in other_pending:
+                        row.next_at = now + timedelta(minutes=2)
+                    dead_event = OutboxEvent(
+                        id=uuid4(),
+                        aggregate_type="order",
+                        aggregate_id=body.delivered_id,
+                        version=99,
+                        event_type="ADMIN_M_DEAD_LETTER",
+                        store_id=store,
+                        customer_id=confirmed.customer_id,
+                        payload={"public_ref": confirmed.public_ref},
+                        next_at=now - timedelta(seconds=15),
+                    )
+                    db.add(dead_event)
+                    await db.commit()
+                    dead_id = dead_event.id
+                    deliv_outbox_id = delivered_outbox.id
+                    m_state["delivered_ref"] = confirmed.public_ref
+
+                for _ in range(4):
+                    assert (
+                        await send_notifications(
+                            ScopedSessions(shop.sessions), FailingSmsProvider(), limit=1
+                        )
+                        == 0
+                    )
+                    async with shop.sessions() as db:
+                        dead_row = await db.get(OutboxEvent, dead_id, with_for_update=True)
+                        assert dead_row is not None
+                        dead_row.next_at = now - timedelta(seconds=10)
+                        await db.commit()
+
+                async with shop.sessions() as db:
+                    dead_row = await db.get(OutboxEvent, dead_id, with_for_update=True)
+                    assert dead_row is not None
+                    dead_row.attempts = settings.notification_max_attempts
+                    dead_row.next_at = now - timedelta(seconds=10)
+                    for row in await db.scalars(
+                        select(OutboxEvent).where(
+                            OutboxEvent.id != dead_id, OutboxEvent.state == "PENDING"
+                        )
+                    ):
+                        row.next_at = now - timedelta(seconds=5)
+                    await db.commit()
+
+                m_state["expire_order_id"] = str(body.expire_id)
+                m_state["delivered_order_id"] = str(body.delivered_id)
+                m_state["dead_event_id"] = str(dead_id)
+                m_state["delivered_outbox_id"] = str(deliv_outbox_id)
+                m_state["orders_seeded"] = True
+                return m_state
+
+            @fixture.post("/__scenario_m__/register-hosted")
+            async def m_register_hosted(body: ScenarioMHosted):
+                async with shop.sessions() as db:
+                    hosted_order = await db.scalar(
+                        select(Order).where(Order.public_ref == body.reference)
+                    )
+                    assert hosted_order is not None
+                    m_state["hosted_order_id"] = str(hosted_order.id)
+                m_state["hosted_ref"] = body.reference
+                m_state["staff_placed_hosted"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_m__/invoiced")
+            async def m_invoiced(body: ScenarioMInvoice):
+                m_state["invoice_id"] = str(body.invoice_id)
+                m_state["admin_invoiced"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_m__/support-case")
+            async def m_support_case(body: ScenarioMCase):
+                m_state["support_case_id"] = str(body.case_id)
+                return {"ok": True}
+
+            @fixture.post("/__scenario_m__/deliver-replay")
+            async def m_deliver_replay():
+                m_state["dead_letter_replayed"] = True
+                await asyncio.to_thread(
+                    lambda: celery_app.send_task("notifications.deliver").get(timeout=30)
+                )
+                async with shop.sessions() as db:
+                    dead_row = await db.get(OutboxEvent, UUID(str(m_state["dead_event_id"])))
+                    record = await db.scalar(
+                        select(NotificationRecord).where(
+                            NotificationRecord.event_id == UUID(str(m_state["dead_event_id"])),
+                            NotificationRecord.channel == "SMS",
+                        )
+                    )
+                    latest_attempt = await db.scalar(
+                        select(NotificationAttempt)
+                        .where(NotificationAttempt.notification_id == record.id)
+                        .order_by(NotificationAttempt.number.desc())
+                        .limit(1)
+                    )
+                    assert dead_row is not None and dead_row.state == "DONE"
+                    assert record is not None and record.state == "SUBMITTED"
+                    assert latest_attempt is not None and latest_attempt.outcome == "SUBMITTED"
+                m_state["worker_replay_done"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_m__/stage/{name}")
+            async def m_stage(name: str):
+                nonlocal admin_done, m_watch_task
+                valid = {"staff_delivered", "admin_refund_requested", "admin_done"}
+                if name not in valid:
+                    raise HTTPException(404)
+                if name == "admin_done":
+                    admin_done = True
+                    if staff_done and customer_done:
+                        done.set()
+                else:
+                    m_state[name] = True
+                    if name == "admin_refund_requested" and m_watch_task is None:
+                        m_watch_task = asyncio.create_task(_watch_m_worker())
+                return {"ok": True}
+
+            @fixture.get("/__scenario_m__/state")
+            async def m_read_state():
+                return m_state
+
+        if system_scenario == "N":
+            async with shop.sessions() as db:
+                assert browser_super is not None
+                for event_name in (
+                    "ORDER_CONFIRMED",
+                    "ORDER_DISPATCHED",
+                    "INVOICE_AVAILABLE",
+                    "PAYMENT_PAID",
+                    "SUPPORT_CASE_UPDATED",
+                    "REFUND_INITIATED",
+                    "REFUND_SETTLED",
+                    "N_OUTAGE_EVENT",
+                ):
+                    db.add(
+                        NotificationTemplate(
+                            event_type=event_name,
+                            channel="SMS",
+                            revision=1,
+                            approved_by=browser_super.user_id,
+                            template_ref=f"n_{event_name.lower()}",
+                        )
+                    )
+                await db.commit()
+
+            n_state: dict[str, object] = {
+                "store": str(store),
+                "lot": str(shop.scenario.lot),
+                "bin": str(shop.scenario.bin_id),
+                "supplier": str(shop.scenario.supplier),
+                "version": str(shop.scenario.version),
+                "n1_order_id": None,
+                "n1_order_ref": None,
+                "support_case_id": None,
+                "dead_event_id": None,
+                "upi_order_id": None,
+                "s3_baseline_count": None,
+                "s3_ready_for_outage": False,
+                "s3_stopped": False,
+                "s3_outage_verified": False,
+                "s3_started_empty": False,
+                "s3_missing_bucket_verified": False,
+                "s3_bucket_restored": False,
+                "s3_recovered": False,
+                "admin_invoiced": False,
+                "refund_fault_verified": False,
+                "sms_dead_ready": False,
+                "customer_n_done": False,
+                "staff_n_done": False,
+                "redis_outage_verified": False,
+                "customer_redis_done": False,
+                "admin_done": False,
+            }
+
+            class ScenarioNOrder(BaseModel):
+                order_id: UUID
+
+            class ScenarioNClean(BaseModel):
+                baseline_count: int
+
+            class ScenarioNCase(BaseModel):
+                case_id: UUID
+
+            class ScenarioNRef(BaseModel):
+                reference: str
+
+            @fixture.get("/__scenario_n__/evidence-count")
+            async def n_evidence_count():
+                async with shop.sessions() as db:
+                    count = await db.scalar(select(func.count()).select_from(EvidenceObject))
+                    return {"count": int(count or 0)}
+
+            @fixture.post("/__scenario_n__/s3-baseline")
+            async def n_s3_baseline(body: ScenarioNClean):
+                n_state["s3_baseline_count"] = body.baseline_count
+                n_state["s3_ready_for_outage"] = True
+                return {"ok": True}
+
+            @fixture.post("/__scenario_n__/ensure-bucket")
+            async def n_ensure_bucket():
+                from botocore.exceptions import ClientError
+
+                bucket = settings.s3_bucket
+                with closing(evidence._storage_client()) as storage:
+                    try:
+                        storage.head_bucket(Bucket=bucket)
+                    except ClientError as error:
+                        if error.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
+                            raise
+                        storage.create_bucket(Bucket=bucket)
+                    storage.head_bucket(Bucket=bucket)
+                return {"ok": True, "bucket": bucket}
+
+            @fixture.post("/__scenario_n__/n1-webhooks")
+            async def n_webhooks(body: ScenarioNOrder):
+                async with shop.sessions() as db:
+                    order = await db.get(Order, body.order_id)
+                    attempt = await db.scalar(
+                        select(PaymentAttempt)
+                        .where(PaymentAttempt.order_id == body.order_id)
+                        .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
+                        .limit(1)
+                    )
+                    assert order is not None and attempt is not None
+                    notice = capture_notice({"id": str(attempt.id)}, order.payable_paise)
+                bad_sig_res = await payment_webhook(shop, notice, "invalid-wrong-hmac-secret-1234")
+                assert bad_sig_res.status_code == 401
+                for _ in range(3):
+                    good(await payment_webhook(shop, notice, payment_secret), 202)
+                async with shop.sessions() as db:
+                    confirmed = await db.get(Order, body.order_id)
+                    captures = await db.scalar(
+                        select(func.count())
+                        .select_from(PaymentCapture)
+                        .where(PaymentCapture.order_id == body.order_id)
+                    )
+                    outboxes = await db.scalar(
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(
+                            OutboxEvent.aggregate_id == body.order_id,
+                            OutboxEvent.event_type == "ORDER_CONFIRMED",
+                        )
+                    )
+                    assert confirmed is not None and confirmed.status == "CONFIRMED"
+                    assert captures == 1
+                    assert outboxes == 1
+                    n_state["n1_order_id"] = str(confirmed.id)
+                    n_state["n1_order_ref"] = confirmed.public_ref
+                return {"captures": 1}
+
+            @fixture.post("/__scenario_n__/support-case")
+            async def n_support_case(body: ScenarioNCase):
+                n_state["support_case_id"] = str(body.case_id)
+                return {"ok": True}
+
+            @fixture.post("/__scenario_n__/n5-fault-refund")
+            async def n_fault_refund():
+                order_id = UUID(str(n_state["n1_order_id"]))
+
+                class TimeoutProvider(LocalHostedProvider):
+                    async def create_refund(self, payment_id: str, amount: int, request_id: UUID):
+                        raise CommandProblem(503, "PAYMENT_GATEWAY_TIMEOUT")
+
+                    async def lookup_captures(self, attempt_id: UUID, link_id: str):
+                        raise CommandProblem(503, "PAYMENT_GATEWAY_TIMEOUT")
+
+                faulty = TimeoutProvider(payment_secret)
+                sessions = ScopedSessions(shop.sessions)
+                assert await payments_refunds.process_refunds(sessions, faulty) == 0
+                await payments_reconciliation.reconcile_payments(sessions, faulty)
+
+                async with shop.sessions() as db:
+                    refund = await db.scalar(
+                        select(RefundRequest)
+                        .join(PaymentCapture, PaymentCapture.id == RefundRequest.capture_id)
+                        .where(PaymentCapture.order_id == order_id)
+                        .limit(1)
+                    )
+                    assert refund is not None and refund.state == "PROCESSING"
+                    r_attempt = await db.get(RefundAttempt, refund.id, with_for_update=True)
+                    assert r_attempt is not None
+                    assert r_attempt.tries == 1
+                    assert r_attempt.last_error == "PAYMENT_GATEWAY_TIMEOUT"
+                    rec = await db.scalar(
+                        select(PaymentReconciliation)
+                        .join(
+                            PaymentAttempt,
+                            PaymentAttempt.id == PaymentReconciliation.payment_attempt_id,
+                        )
+                        .where(PaymentAttempt.order_id == order_id)
+                        .order_by(PaymentReconciliation.checked_at.desc())
+                        .limit(1)
+                    )
+                    assert rec is not None and rec.outcome == "PAYMENT_GATEWAY_TIMEOUT"
+                    r_attempt.last_tried_at = (
+                        datetime.now(UTC) - payments_refunds.RETRY_INTERVAL - timedelta(seconds=5)
+                    )
+                    p_attempt = await db.scalar(
+                        select(PaymentAttempt)
+                        .where(PaymentAttempt.order_id == order_id)
+                        .with_for_update()
+                        .limit(1)
+                    )
+                    assert p_attempt is not None
+                    p_attempt.checked_at = (
+                        datetime.now(UTC)
+                        - payments_reconciliation.CHECK_INTERVAL
+                        - timedelta(seconds=5)
+                    )
+                    await db.commit()
+
+                healthy = LocalHostedProvider(payment_secret)
+                assert await payments_refunds.process_refunds(sessions, healthy) == 1
+                await payments_reconciliation.reconcile_payments(sessions, healthy)
+                async with shop.sessions() as db:
+                    settled = await db.scalar(
+                        select(RefundRequest)
+                        .join(PaymentCapture, PaymentCapture.id == RefundRequest.capture_id)
+                        .where(PaymentCapture.order_id == order_id)
+                        .limit(1)
+                    )
+                    assert settled is not None and settled.state == "SETTLED"
+                    rec_after = await db.scalar(
+                        select(PaymentReconciliation)
+                        .join(
+                            PaymentAttempt,
+                            PaymentAttempt.id == PaymentReconciliation.payment_attempt_id,
+                        )
+                        .where(PaymentAttempt.order_id == order_id)
+                        .order_by(PaymentReconciliation.checked_at.desc())
+                        .limit(1)
+                    )
+                    assert rec_after is not None and rec_after.outcome == "CHECKED"
+                n_state["refund_fault_verified"] = True
+                return {"settled": True}
+
+            @fixture.post("/__scenario_n__/seed-sms-dead")
+            async def n_seed_sms_dead():
+                order_id = UUID(str(n_state["n1_order_id"]))
+                now = datetime.now(UTC)
+                async with shop.sessions() as db:
+                    order = await db.get(Order, order_id)
+                    assert order is not None
+                    for row in await db.scalars(
+                        select(OutboxEvent).where(OutboxEvent.state == "PENDING")
+                    ):
+                        row.next_at = now + timedelta(minutes=2)
+                    dead_event = OutboxEvent(
+                        id=uuid4(),
+                        aggregate_type="order",
+                        aggregate_id=order_id,
+                        version=77,
+                        event_type="N_OUTAGE_EVENT",
+                        store_id=store,
+                        customer_id=order.customer_id,
+                        payload={"public_ref": order.public_ref},
+                        next_at=now - timedelta(seconds=15),
+                    )
+                    db.add(dead_event)
+                    await db.commit()
+                    dead_id = dead_event.id
+                sessions = ScopedSessions(shop.sessions)
+                for _ in range(settings.notification_max_attempts):
+                    assert await send_notifications(sessions, FailingSmsProvider(), limit=1) == 0
+                    async with shop.sessions() as db:
+                        dead_row = await db.get(OutboxEvent, dead_id, with_for_update=True)
+                        assert dead_row is not None
+                        if dead_row.state == "PENDING":
+                            dead_row.next_at = now - timedelta(seconds=10)
+                            await db.commit()
+                async with shop.sessions() as db:
+                    dead_row = await db.get(OutboxEvent, dead_id)
+                    assert dead_row is not None and dead_row.state == "DEAD"
+                    for row in await db.scalars(
+                        select(OutboxEvent).where(OutboxEvent.state == "PENDING")
+                    ):
+                        row.next_at = now - timedelta(seconds=5)
+                    await db.commit()
+                n_state["dead_event_id"] = str(dead_id)
+                n_state["sms_dead_ready"] = True
+                return {"dead_event_id": str(dead_id)}
+
+            @fixture.post("/__scenario_n__/deliver-sms-replay")
+            async def n_deliver_sms_replay():
+                dead_id = UUID(str(n_state["dead_event_id"]))
+                now = datetime.now(UTC)
+                async with shop.sessions() as db:
+                    for row in await db.scalars(
+                        select(OutboxEvent).where(
+                            OutboxEvent.id != dead_id, OutboxEvent.state == "PENDING"
+                        )
+                    ):
+                        row.next_at = now + timedelta(minutes=1)
+                    await db.commit()
+                assert (
+                    await send_notifications(
+                        ScopedSessions(shop.sessions), LocalSmsProvider(), limit=1
+                    )
+                    == 1
+                )
+                async with shop.sessions() as db:
+                    dead_row = await db.get(OutboxEvent, dead_id)
+                    record = await db.scalar(
+                        select(NotificationRecord).where(
+                            NotificationRecord.event_id == dead_id,
+                            NotificationRecord.channel == "SMS",
+                        )
+                    )
+                    assert dead_row is not None and dead_row.state == "DONE"
+                    assert record is not None and record.state == "SUBMITTED"
+                return {"ok": True}
+
+            @fixture.post("/__scenario_n__/register-upi")
+            async def n_register_upi(body: ScenarioNRef):
+                async with shop.sessions() as db:
+                    row = await db.scalar(select(Order).where(Order.public_ref == body.reference))
+                    assert row is not None
+                    n_state["upi_order_id"] = str(row.id)
+                    return {"order_id": str(row.id)}
+
+            @fixture.post("/__scenario_n__/upi-fault/{mode}")
+            async def n_upi_fault(mode: str):
+                if mode == "timeout":
+                    local_upi.fail_lookup = "UPI_GATEWAY_TIMEOUT"
+                elif mode == "clear":
+                    local_upi.fail_lookup = None
+                else:
+                    raise HTTPException(404)
+                return {"ok": True}
+
+            @fixture.post("/__scenario_n__/upi-captured/{qr_id}")
+            async def n_upi_captured(qr_id: str):
+                if qr_id not in local_upi.amounts:
+                    raise HTTPException(404)
+                local_upi.fail_lookup = None
+                local_upi.captured.add(qr_id)
+                return {"captured": qr_id}
+
+            @fixture.post("/__scenario_n__/stage/{name}")
+            async def n_stage(name: str):
+                nonlocal admin_done
+                if name == "admin_done":
+                    admin_done = True
+                    n_state["admin_done"] = True
+                    if staff_done and customer_done:
+                        done.set()
+                    return {"ok": True}
+                if name not in n_state or not isinstance(n_state[name], bool):
+                    raise HTTPException(404)
+                n_state[name] = True
+                return {"ok": True}
+
+            @fixture.get("/__scenario_n__/state")
+            async def n_read_state():
+                return n_state
 
     fixture.mount("/", app)
     server = uvicorn.Server(

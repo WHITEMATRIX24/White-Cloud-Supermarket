@@ -1,6 +1,6 @@
 # Phase 3.4 integration tracker
 
-**Status: in progress.** The coordinated fixture uses real Customer and Staff client repositories, production Admin in a browser, and one FastAPI dataset. The checks below distinguish continuous scenario evidence from prior or component-level evidence.
+**Status: in progress.** The coordinated fixture uses real Customer and Staff client repositories, production Admin in a browser, and one FastAPI dataset. The traceability matrix maps the original requirements, including the original N interruption numbering, to the observed assertions and remaining device checks. [Acceptance traceability](phase-3-4-acceptance-traceability.md)
 
 | ID | Scenario | Verified evidence and remaining checks |
 | --- | --- | --- |
@@ -16,14 +16,14 @@
 | J | Support and financial resolution | Customer opened a case on the delivered C order. The Manager replied, hit the refund authority cap and escalated. A different MFA-verified Super Admin approved it. The local provider settled 500 paise through the refund processor. Customer read the reply, resolved case, settled refund and branded credit note for the same order. |
 | K | Offline synchronization | Verified continuously across Customer, Staff and production Admin clients against one FastAPI+PostgreSQL+Redis fixture. Fixed Customer cold-start offline catalogue bug by persisting bounded store scope in `CatalogueCache` (`saveStore`, `readStore`, `clearScope`), reading stored selection on `NetworkFailure` without blocking UI retries (`retry: (_, _) => null`), and clearing scope on sign-out. Customer verified offline capacity limits, cold-start cached snapshot + offline search, scope/24h staleness rejections, sign-out eviction, and live refresh (`12 -> 11`); Staff verified AES-GCM encrypted label photo + draft + stock-count persistence across three reconstructed restarts with simulated dropped responses after `200`/`201` commits replaying idempotently (`1` evidence row), plus Receiver self-review/self-decision `403`; Admin reviewed offline count (`accept`), approved `-1` variance adjustment, and reconciled `issue_count=0`. |
 | L | Revocation and authorization | Verified continuously across Customer, Staff (`manager`, `receiver`, `picker_packer`, `rider`, `call_desk_agent`) and Admin (`manager.system-web`, `super.system-web`, newly provisioned active `super2.system-web`) against one FastAPI+PostgreSQL+Redis fixture. Pre-revocation verified `%PDF` customer invoice, signed-out `401`, cross-customer `404`, Customer->Staff `401`, cross-store `403`, cross-role `403`, evidence owner/approver isolation, Manager->`/v1/admin/staff` `403`, and `409 LAST_EFFECTIVE_SUPER_ADMIN`. Live revocation of `super2` (`DISABLED`), Customer 1, and all active Staff/Manager role assignments immediately enforced `401`, `expiration` stream eviction and `restore() == null` across open Customer, Staff, and Admin HTTP/Chromium Edge (`/login` redirect) sessions without local logout, and blocked post-revocation OTP/Staff re-login cleanly. |
-| M | Background work | Live Celery worker, Beat, S3 and Redis passed smoke checks. All six registered schedules ran twice through the real worker. Worker restart recovered task execution. A populated dataset for the full job, dead-letter and replay sequence remains open. |
-| N | Controlled interruptions | An already-authenticated Admin request returned `200` before the disposable Redis stop and `503` during the outage. The restarted worker and private-storage check passed after Redis restarted. The coordinated matrix for client response loss, storage interruption and payment adapter failures remains open. |
+| M | Background work | Populated PostgreSQL shared with the real Celery worker and Beat. Coordinated clients verified reservation and lot expiry, assisted links, refund settlement, reconciliation, dead-letter handling and audited replay. Final rerun had one passing test per client and fixture. |
+| N | Controlled interruptions | Coordinated run verified order, payment initiation, pick, pack and Admin response loss, exact replay and stale revision. Redis, storage, worker and database interruptions used disposable services. Signed payment and refund, SMS and UPI fault recovery also ran. See the original N1–N11 mapping. |
 
 | Completion gate | Status |
 | --- | --- |
 | All three clients share a versioned backend | Verified in A–C at browser and Flutter repository level |
 | Remaining Customer implementation | Server search, category hierarchy, profile, preferences, inbox, credit-note details, PDF actions, bounded store+catalogue cache and cold-start offline browsing verified cleanly. |
-| A–N and reconciliation | A–L verified continuously across all clients; M and N remain in Batch 4. |
+| A–N and reconciliation | Coordinated evidence is recorded for A–N. Final regression, renewed browser verification and native Android sign-off are tracked separately. |
 | Reproducible startup | [Windows CMD runbook](../runbooks/system-integration.md) |
 | External dependencies | Live SMS, payment and provider settlement remain environment dependencies. iOS runtime needs macOS and Xcode. |
 

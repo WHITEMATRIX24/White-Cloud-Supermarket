@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -1129,6 +1130,378 @@ void main() {
         return;
       }
 
+      if (system && scenario == 'M') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario M address',
+                recipient: 'Worker test customer',
+                phone: '+919810000001',
+                building: '90',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final cleaner = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        ).items.single;
+        expect(cleaner.available, 12);
+
+        Future<OrderRef> placePending(String keyPrefix) async {
+          requireResult(await repo.createCart(addrId, commandKey()));
+          var cart = requireResult(await repo.cart())!;
+          requireResult(
+            await repo.updateQuantity(cart, cleaner.id, 1, commandKey()),
+          );
+          cart = requireResult(await repo.cart())!;
+          final quote = requireResult(await repo.quote(cart, commandKey()));
+          final order = requireResult(await repo.place(quote, commandKey()));
+          requireResult(await repo.startPayment(order.id, commandKey()));
+          return order;
+        }
+
+        final mExpire = await placePending('m-expire');
+        final mDelivered = await placePending('m-delivered');
+
+        await control.post<Object?>(
+          '/__scenario_m__/register-orders',
+          data: {'expire_id': mExpire.id, 'delivered_id': mDelivered.id},
+        );
+
+        Future<Json> waitM(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 200; retry++) {
+            final row = (await control.get<Json>(
+              '/__scenario_m__/state',
+            )).data!;
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario M progress');
+        }
+
+        await waitM((row) => row['admin_invoiced'] == true);
+        final invoice = requireResult(await repo.invoice(mDelivered.id));
+        expect(
+          String.fromCharCodes((await fiscalPdf(invoice)).take(4)),
+          '%PDF',
+        );
+
+        final supportCase = requireResult(
+          await repo.openCase(
+            mDelivered.id,
+            'DELIVERY',
+            'Scenario M background refund test',
+            commandKey(),
+          ),
+        );
+        requireResult(
+          await repo.reply(
+            supportCase.id,
+            'Customer worker refund verification',
+            commandKey(),
+          ),
+        );
+        await control.post<Object?>(
+          '/__scenario_m__/support-case',
+          data: {'case_id': supportCase.id},
+        );
+
+        // Wait until real Beat + Celery Worker finish scheduled jobs, grace cancellation, and replay delivery.
+        await waitM(
+          (row) =>
+              row['grace_cancelled_done'] == true &&
+              row['worker_replay_done'] == true &&
+              row['worker_cycle_done'] == true,
+        );
+
+        final expiredView = requireResult(await repo.order(mExpire.id));
+        expect(expiredView.summary.order.status, 'CANCELLED');
+
+        final deliveredPay = requireResult(await repo.payment(mDelivered.id));
+        expect(deliveredPay.refunds.single.state, 'SETTLED');
+        expect(deliveredPay.refunds.single.amount, 500);
+
+        // Wait briefly for Admin to resolve support case + issue credit note.
+        var latestCase = requireResult(await repo.supportCase(supportCase.id));
+        for (
+          var retry = 0;
+          retry < 60 && latestCase.state != 'RESOLVED';
+          retry++
+        ) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+          latestCase = requireResult(await repo.supportCase(supportCase.id));
+        }
+        expect(latestCase.state, 'RESOLVED');
+
+        final creditList = requireResult(await repo.credits(mDelivered.id));
+        final credit = requireResult(
+          await repo.credit(mDelivered.id, creditList.single.id),
+        );
+        expect(credit.note.amount, 500);
+        expect(
+          String.fromCharCodes(
+            (await fiscalPdf(invoice, credit: credit)).take(4),
+          ),
+          '%PDF',
+        );
+
+        final notices = requireResult(await repo.notifications()).items;
+        expect(
+          notices.any(
+            (n) => n.orderId == mDelivered.id && n.event == 'ORDER_CONFIRMED',
+          ),
+          isTrue,
+        );
+        expect(
+          notices.any(
+            (n) =>
+                n.reference == mDelivered.reference &&
+                n.event == 'REFUND_SETTLED',
+          ),
+          isTrue,
+        );
+
+        requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
+      if (system && scenario == 'N') {
+        final addresses = requireResult(await repo.addresses()).items;
+        final String addrId;
+        if (addresses.isNotEmpty) {
+          addrId = addresses.first.id;
+        } else {
+          addrId = requireResult(
+            await repo.saveAddress(
+              (
+                label: 'Scenario N address',
+                recipient: 'Fault customer',
+                phone: '+919810000001',
+                building: '100',
+                street: 'Market Road',
+                locality: 'Central',
+                city: 'Bengaluru',
+                state: 'Karnataka',
+                postalCode: '560001',
+                landmark: null,
+                instructions: null,
+                latitude: null,
+                longitude: null,
+              ),
+              commandKey(),
+              makeDefault: true,
+            ),
+          );
+        }
+        final svc = requireResult(await repo.service('560001'));
+        final store = svc.storeId!;
+        final initialPage = requireResult(
+          await repo.catalogue(store, search: 'Cleaner'),
+        );
+        final cleaner = initialPage.items.single;
+
+        // N9: Mid-session network interruption falls back to scoped cached cards and refreshes online.
+        final offlineCache = CatalogueCache(TestPreferences());
+        final nowAt = DateTime.now().toUtc();
+        await offlineCache.save(
+          '${origin.origin}/fault-scope/$store',
+          initialPage,
+          nowAt,
+        );
+        final cached = (await offlineCache.read(
+          '${origin.origin}/fault-scope/$store',
+          nowAt.add(const Duration(minutes: 2)),
+        ))!;
+        expect(cached.page.items.single.id, cleaner.id);
+
+        // N7: Drop first 201 POST /v1/orders response, replay same Idempotency-Key -> single order, reject conflict.
+        requireResult(await repo.createCart(addrId, commandKey()));
+        var cart = requireResult(await repo.cart())!;
+        requireResult(
+          await repo.updateQuantity(cart, cleaner.id, 1, commandKey()),
+        );
+        cart = requireResult(await repo.cart())!;
+        final quote = requireResult(await repo.quote(cart, commandKey()));
+
+        var dropOrderOnce = true;
+        final observedWrites = <String, List<(Object?, Object?)>>{};
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.method == 'POST' &&
+                  (options.path == '/v1/orders' ||
+                      options.path.endsWith('/payment-attempts'))) {
+                observedWrites.putIfAbsent(options.path, () => []).add((
+                  options.headers['Idempotency-Key'],
+                  jsonEncode(options.data),
+                ));
+              }
+              handler.next(options);
+            },
+            onResponse: (response, handler) {
+              if (dropOrderOnce &&
+                  response.requestOptions.path == '/v1/orders' &&
+                  response.statusCode == 201) {
+                dropOrderOnce = false;
+                handler.reject(
+                  DioException.connectionError(
+                    requestOptions: response.requestOptions,
+                    reason: 'Simulated response drop after order commit (N7)',
+                  ),
+                );
+                return;
+              }
+              handler.next(response);
+            },
+          ),
+        );
+
+        final placeKey = commandKey();
+        final dropped = await repo.place(quote, placeKey);
+        expect(dropped.failureOrNull, isA<NetworkFailure>());
+        final n1 = requireResult(await repo.place(quote, placeKey));
+        final orderWrites = observedWrites['/v1/orders']!;
+        expect(orderWrites, hasLength(2));
+        expect(orderWrites.first.$1, placeKey);
+        expect(orderWrites.last, orderWrites.first);
+        final ordersAfterPlace = requireResult(await repo.orders()).items;
+        expect(
+          ordersAfterPlace.where((o) => o.order.id == n1.id),
+          hasLength(1),
+        );
+        final mismatch = await CustomerApi(dio).request<Object?>(
+          'POST',
+          '/v1/orders',
+          (_) => null,
+          key: placeKey,
+          body: {
+            'quote_id': quote.id,
+            'expected_revision': quote.cartRevision + 5,
+          },
+        );
+        expect(mismatch.isErr, isTrue);
+
+        // N8: Start payment, verify invalid HMAC (401) and 3x duplicate webhook replay -> 1 capture.
+        final attemptPath = '/v1/orders/${n1.id}/payment-attempts';
+        var dropPaymentOnce = true;
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onResponse: (response, handler) {
+              if (dropPaymentOnce &&
+                  response.requestOptions.path == attemptPath &&
+                  response.statusCode == 201) {
+                dropPaymentOnce = false;
+                handler.reject(
+                  DioException.connectionError(
+                    requestOptions: response.requestOptions,
+                    reason: 'Dropped accepted payment initiation response',
+                  ),
+                );
+                return;
+              }
+              handler.next(response);
+            },
+          ),
+        );
+        final paymentKey = commandKey();
+        expect(
+          (await repo.startPayment(n1.id, paymentKey)).failureOrNull,
+          isA<NetworkFailure>(),
+        );
+        expect(requireResult(await repo.payment(n1.id)).status, 'PENDING');
+        final hosted = requireResult(
+          await repo.startPayment(n1.id, paymentKey),
+        );
+        final attemptWrites = observedWrites[attemptPath]!;
+        expect(attemptWrites, hasLength(2));
+        expect(attemptWrites.first.$1, paymentKey);
+        expect(attemptWrites.last, attemptWrites.first);
+        expect(
+          requireResult(await repo.payment(n1.id)).attempts.single.id,
+          hosted.id,
+        );
+        await control.post<Object?>(
+          '/__scenario_n__/n1-webhooks',
+          data: {'order_id': n1.id},
+        );
+        expect(
+          requireResult(await repo.order(n1.id)).summary.order.status,
+          'CONFIRMED',
+        );
+
+        Future<Json> waitN(bool Function(Json) predicate) async {
+          for (var retry = 0; retry < 180; retry++) {
+            final row = (await control.get<Json>(
+              '/__scenario_n__/state',
+            )).data!;
+            if (predicate(row)) return row;
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+          throw StateError('Timed out waiting for Scenario N progress');
+        }
+
+        await waitN((row) => row['admin_invoiced'] == true);
+        final invoice = requireResult(await repo.invoice(n1.id));
+        expect(
+          String.fromCharCodes((await fiscalPdf(invoice)).take(4)),
+          '%PDF',
+        );
+
+        final support = requireResult(
+          await repo.openCase(
+            n1.id,
+            'DELIVERY',
+            'Scenario N payment gateway fault recovery test',
+            commandKey(),
+          ),
+        );
+        await control.post<Object?>(
+          '/__scenario_n__/support-case',
+          data: {'case_id': support.id},
+        );
+
+        // N5: Wait for payment fault injection + recovery -> single settled refund.
+        await waitN((row) => row['refund_fault_verified'] == true);
+        final payment = requireResult(await repo.payment(n1.id));
+        expect(payment.refunds.single.state, 'SETTLED');
+        expect(payment.refunds.single.amount, 500);
+
+        await control.post<Object?>('/__scenario_n__/stage/customer_n_done');
+
+        // N2: Wait until Admin completes Redis outage + restart, then verify clean OTP recovery login.
+        await waitN((row) => row['redis_outage_verified'] == true);
+        requireResult(await session.logout());
+        await signIn('+919810000001');
+        expect(requireResult(await session.restore()), isNotNull);
+        expect(requireResult(await repo.orders()).items, isNotEmpty);
+
+        await control.post<Object?>(
+          '/__scenario_n__/stage/customer_redis_done',
+        );
+        requireResult(await session.logout());
+        await control.post<Object?>('/__customer_test__/completed');
+        return;
+      }
+
       if (system && assisted) {
         Future<Json> waitAssisted(bool Function(Json) predicate) async {
           for (var retry = 0; retry < 160; retry++) {
@@ -1579,6 +1952,6 @@ void main() {
       requireResult(await session.logout());
       await control.post<Object?>('/__customer_test__/completed');
     },
-    timeout: const Timeout(Duration(minutes: 3)),
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 }

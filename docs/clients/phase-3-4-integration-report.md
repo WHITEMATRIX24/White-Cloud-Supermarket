@@ -1,12 +1,22 @@
 # Phase 3.4 system integration report
 
-Phase 3.4 remains in progress. Coordinated Batches 1, 2 and 3 cover **A, B, C, D, E, F, G, H, I, J, K and L**. It exercises store setup and Staff enrollment, product publication, online checkout, assisted phone orders (Hosted SMS, Cash and Dynamic UPI with settlement/variance resolution), cross-channel concurrent contention, late-capture recovery & unrecoverable refund resolution, partial & zero-remaining shortages, recall holds & physical unpick, failed deliveries & returns (online + pay-at-door restock), support/credit-note resolution, offline encrypted sync/cold-start caching & idempotent replay across restarts, and live open-session revocation & cross-client authorization across every grant class. Scenarios **M–N** remain for Batch 4, followed by final Android/audit gates in Batch 5. [Scenario-by-scenario tracker](phase-3-4-integration-tracker.md)
+## Final acceptance work
+
+The acceptance gate remains open while final regression and device verification run. The actual OpenAPI snapshot contains 232 operations, 211 paths and 325 component schemas. A disposable predecessor upgrade preserved a seeded Customer, reached `0023_customer_profile_details`, retained 131 application tables and passed Alembic schema comparison and OpenAPI comparison.
+
+- Scenario M rerun against real Celery and Beat on the populated PostgreSQL public test schema passed one Customer, one Staff, one Admin browser and one fixture test. Admin intentionally skipped the 10 other acceptance modes in that invocation.
+- Scenario N passed one Customer, one Staff, one Admin browser and one fixture test against the rebuilt Admin instance. Admin skipped 10 other modes. The run covered Customer placement and payment initiation, Staff scan and pack, and privileged Admin response loss. It checked matching keys and bodies, one resulting state change, stale-revision rejection, Redis fail-closed behavior and concurrent reconnection, private storage failure, worker restart, refund and UPI recovery. [Acceptance traceability](phase-3-4-acceptance-traceability.md)
+- Six focused PostgreSQL tests passed for fixture isolation, Staff credential and session lifecycle, lot expiry, recall versus dispatch, return custody and refund retry. The extended refund test also passed a separate rerun in which the processor was cancelled after provider acceptance and recovered with the same provider request ID.
+- Redis connection reuse now compares the observed cached promise with the current cache before clearing it. Pending callers share the same attempt. The previous ciphertext eviction preserves the compare-and-delete check and fails closed when the session is unreadable.
+- The ordinary FastAPI runtime was checked for absence of fixture controls with E2E settings present. The acceptance fixture also checks exact disposable database and broker addresses before executing.
+
+The coordinated checkpoints cover A–N, with the native device and final regression gates tracked separately. [Scenario-by-scenario tracker](phase-3-4-integration-tracker.md)
 
 ## Runtime and contracts
 
 Customer and Staff use typed Flutter repositories against FastAPI `/v1`. Admin uses the authenticated Next.js gateway and an encrypted session held in shared Redis. The same backend applies ownership, role, store, MFA, expected revisions and idempotency. PostgreSQL remains authoritative for custody, ordering, payments and documents. The browser and Flutter clients refresh the relevant views after each handoff. Test-only fixture signals coordinate the order of operations while the clients submit the real business commands.
 
-The regular Compose stack and Admin Redis overlay retain the development database and private object storage. The disposable `white-cloud-system` project uses separate PostgreSQL, Redis and S3-compatible storage. Its FastAPI, worker and Beat services use test configuration and deterministic adapters. The coordinated fixture runs in an isolated schema and shares the object store. The worker smoke checks use the migrated test schema and do not settle the fixture's business data. The public API accepted the configured loopback Customer origin and rejected an unapproved origin. [Windows CMD startup and test procedure](../runbooks/system-integration.md)
+The regular Compose stack and Admin Redis overlay retain the development database and private object storage. The disposable `white-cloud-system` project uses separate PostgreSQL, Redis and S3-compatible storage. Its FastAPI, worker and Beat services use test configuration and deterministic adapters. Scenario M uses a freshly migrated public test schema shared with the worker and Beat. The other fixture modes use temporary schemas. The public API accepted the configured loopback Customer origin and rejected an unapproved origin. [Windows CMD startup and test procedure](../runbooks/system-integration.md)
 
 | Change | Contract and behavior |
 | --- | --- |

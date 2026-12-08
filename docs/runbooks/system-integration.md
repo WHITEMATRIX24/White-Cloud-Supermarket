@@ -79,6 +79,19 @@ bun test ./scripts/system-order-check.ts
 For scenario runs (`D`, `E`, `F`, `G`, `H`, `I`, `K`, `L`), start a fresh network fixture (`docker compose %SYSTEM_COMPOSE% run --rm --no-deps --publish 127.0.0.1:18046:8000 ...`) after flushing disposable test Redis DB `0` and DB `3` (`docker exec white-cloud-system-redis-test-1 redis-cli -n 0 FLUSHDB` and `-n 3 FLUSHDB`) so repeated OTP and Admin browser sessions stay isolated:
 
 - Scenario `D` (assisted checkout): pass `-e WHITE_CLOUD_ASSISTED_E2E=true` to the fixture, `--dart-define=ASSISTED_E2E=true` to both Flutter clients and `set "WHITE_CLOUD_ASSISTED_E2E=true"` for Admin.
-- Scenarios `E`, `F`, `G`, `H`, `I`, `K`, and `L` (`SYSTEM_SCENARIO=E|F|G|H|I|K|L`): pass `-e WHITE_CLOUD_SYSTEM_SCENARIO=<SCENARIO>` to the fixture, `--dart-define=SYSTEM_SCENARIO=<SCENARIO>` to both Flutter clients and `set "WHITE_CLOUD_SYSTEM_SCENARIO=<SCENARIO>"` for Admin.
+- Scenarios `E`, `F`, `G`, `H`, `I`, `K`, `L`, `M`, and `N`: set `WHITE_CLOUD_SYSTEM_SCENARIO` for the fixture and Admin. Set `SYSTEM_SCENARIO` using `--dart-define` for both Flutter clients. Run one mode at a time.
+
+### Populated worker and fault modes
+
+M requires a fresh migrated disposable database with zero stores in its public schema. The actual worker, Beat and fixture share that schema. Use a fresh disposable `white-cloud-system` project as documented above. Run N in the same named project after M. N stops and restarts this project's database, Redis, storage and worker containers. Its database and bucket are temporary. The script runs Docker commands from the Admin test process.
+
+```cmd
+set "WHITE_CLOUD_SYSTEM_SCENARIO=M"
+docker compose %SYSTEM_COMPOSE% run --name white-cloud-system-fixture --rm --no-deps --publish 127.0.0.1:18046:8000 -e WHITE_CLOUD_STAFF_E2E=true -e WHITE_CLOUD_SYSTEM_E2E=true -e WHITE_CLOUD_SYSTEM_SCENARIO=%WHITE_CLOUD_SYSTEM_SCENARIO% test python -m pytest -qs tests/staff_operational_live_fixture.py
+```
+
+Launch all three client checks against this fixture. Append `--dart-define=SYSTEM_SCENARIO=M` to the Flutter commands above. In the Admin terminal set both `WHITE_CLOUD_SYSTEM_E2E=true` and `WHITE_CLOUD_SYSTEM_SCENARIO=M` before running the Bun test. For N substitute `N` in all four terminals. Other Admin modes are intentionally skipped in each filtered run. If `3033` is occupied, use another loopback port and set `WHITE_CLOUD_TEST_ADMIN_ORIGIN` to the same value as `ADMIN_APP_ORIGIN`.
+
+Check that the expected fixture owns port `18046` before executing either mode. The ordinary API has no coordination routes. Run `docker compose %SYSTEM_COMPOSE% run --rm --no-deps test pytest -q tests/test_acceptance_isolation.py` to verify this boundary with all fixture flags enabled.
 
 For the separate full Admin browser regression with a second process on `3034`, follow the two-instance procedure. When finished, stop only the named disposable project with `docker compose %SYSTEM_COMPOSE% down`. [Admin browser verification](admin-web.md) · [Integration tracker](../clients/phase-3-4-integration-tracker.md)

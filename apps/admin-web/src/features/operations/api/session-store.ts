@@ -7,34 +7,43 @@ const globals = globalThis as typeof globalThis & {
 };
 
 async function connection(): Promise<Redis> {
-  if (!globals.whiteCloudAdminRedis) {
-    const address = process.env.ADMIN_SESSION_REDIS_URL;
-    if (!address) throw new Error('Admin session Redis is required');
-    const url = new URL(address);
-    const privateHost = ['localhost', '127.0.0.1', '[::1]', 'redis'].includes(url.hostname);
-    const externalApp = process.env.ADMIN_APP_ORIGIN?.startsWith('https:');
-    if (externalApp && (url.protocol !== 'rediss:' || !url.password))
-      throw new Error('HTTPS Admin origins require authenticated TLS for session Redis');
-    if (url.protocol !== 'rediss:' && !(url.protocol === 'redis:' && privateHost))
-      throw new Error('Admin session Redis must use TLS outside its local service network');
-    const client = createClient({
-      url: address,
-      disableOfflineQueue: true,
-      socket: { connectTimeout: 3000, reconnectStrategy: false }
-    });
-    client.on('error', () => {
-      globals.whiteCloudAdminRedis = undefined;
-    });
-    const connecting = client
-      .connect()
-      .then(() => client)
-      .catch(() => {
-        globals.whiteCloudAdminRedis = undefined;
-        throw new Error('Admin session storage unavailable');
-      });
-    globals.whiteCloudAdminRedis = connecting;
+  const cached = globals.whiteCloudAdminRedis;
+  if (cached) {
+    const existing = await cached;
+    if (existing.isReady) return existing;
+    if (globals.whiteCloudAdminRedis === cached) globals.whiteCloudAdminRedis = undefined;
+    return connection();
   }
-  return globals.whiteCloudAdminRedis;
+
+  const address = process.env.ADMIN_SESSION_REDIS_URL;
+  if (!address) throw new Error('Admin session Redis is required');
+  const url = new URL(address);
+  const privateHost = ['localhost', '127.0.0.1', '[::1]', 'redis'].includes(url.hostname);
+  const externalApp = process.env.ADMIN_APP_ORIGIN?.startsWith('https:');
+  if (externalApp && (url.protocol !== 'rediss:' || !url.password))
+    throw new Error('HTTPS Admin origins require authenticated TLS for session Redis');
+  if (url.protocol !== 'rediss:' && !(url.protocol === 'redis:' && privateHost))
+    throw new Error('Admin session Redis must use TLS outside its local service network');
+  const client = createClient({
+    url: address,
+    disableOfflineQueue: true,
+    socket: { connectTimeout: 3000, reconnectStrategy: false }
+  });
+  let connecting: Promise<Redis> | undefined;
+  const reset = () => {
+    if (globals.whiteCloudAdminRedis === connecting) globals.whiteCloudAdminRedis = undefined;
+  };
+  client.on('error', reset);
+  client.on('end', reset);
+  connecting = client
+    .connect()
+    .then(() => client)
+    .catch(() => {
+      reset();
+      throw new Error('Admin session storage unavailable');
+    });
+  globals.whiteCloudAdminRedis = connecting;
+  return connecting;
 }
 
 function redisKey(id: string): string {

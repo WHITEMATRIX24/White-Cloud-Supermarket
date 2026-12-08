@@ -1,5 +1,11 @@
 # White Cloud Supermarket coding agent handover
 
+## Current sign-off checkpoint
+
+The current baseline follows `b3b3d59`. Scenario M has a new passing populated worker and Beat run. Scenario N now maps its original eleven requirements explicitly and includes replay checks for lost Customer payment initiation, Staff pick and pack, and Admin privileged responses. The final device and regression gates are tracked separately. The checked OpenAPI snapshot has 232 operations, 211 paths and 325 schemas. [Acceptance traceability](../clients/phase-3-4-acceptance-traceability.md) · [Current integration report](../clients/phase-3-4-integration-report.md)
+
+## Historical handover
+
 This document records the verified repository, database, contract, infrastructure and integration state at handover on branch `develop` after Codex credit exhaustion. No functional code changes were made and no test suites were executed during this read-only assessment; previously recorded test counts are cited from [Phase 3.4 integration report](../clients/phase-3-4-integration-report.md).
 
 ## Verified repository and baseline

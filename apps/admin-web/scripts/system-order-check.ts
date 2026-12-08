@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Browser } from './browser-fixture';
 
-const origin = 'http://127.0.0.1:3033';
+const origin = process.env.WHITE_CLOUD_TEST_ADMIN_ORIGIN ?? 'http://127.0.0.1:3033';
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d{2,5}$/);
 const fixture = 'http://127.0.0.1:18046';
 const enabled = process.env.WHITE_CLOUD_SYSTEM_E2E === 'true';
 const assisted = enabled && process.env.WHITE_CLOUD_ASSISTED_E2E === 'true';
@@ -34,11 +38,12 @@ async function untilState(predicate: (state: State) => boolean) {
 }
 
 async function operation<T>(browser: Browser, template: string, workspace: string,
-  parameters: Record<string, string>, method = 'GET', expected = 200, payload: unknown = {}): Promise<T> {
+  parameters: Record<string, string>, method = 'GET', expected = 200, payload: unknown = {},
+  key?: string): Promise<T> {
   const query = new URLSearchParams({operation:template, workspace, ...parameters});
   const result = await browser.eval<{status:number; value:T}>(`(async()=>{
     const result = await fetch('/api/admin/operations?${query}', ${method === 'GET' ? '{}' :
-    `{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:${JSON.stringify(JSON.stringify(payload))}}`});
+    `{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':${key ? JSON.stringify(key) : 'crypto.randomUUID()'}},body:${JSON.stringify(JSON.stringify(payload))}}`});
     return {status:result.status,value:await result.json().catch(()=>null)};
   })()`);
   assert.equal(result.status, expected, template + ' failed');
@@ -1331,4 +1336,519 @@ test('Scenario L: Admin revokes open sessions across every grant class and verif
     } finally {
       browser.close();
     }
+  });
+
+interface ScenarioMState {
+  store: string;
+  expire_order_id: string | null;
+  delivered_order_id: string | null;
+  hosted_order_id: string | null;
+  dead_event_id: string | null;
+  delivered_outbox_id: string | null;
+  support_case_id: string | null;
+  invoice_id: string | null;
+  staff_delivered: boolean;
+  admin_invoiced: boolean;
+  admin_refund_requested: boolean;
+  worker_cycle_done: boolean;
+  grace_cancelled_done: boolean;
+  worker_replay_done: boolean;
+}
+
+test('Scenario M: Real Celery worker and Beat process populated jobs, dead-letter and audited replay',
+  {skip: !enabled || scenario !== 'M', timeout: 300000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      const pollM = async (predicate: (s: ScenarioMState) => boolean, label: string): Promise<ScenarioMState> => {
+        for (let attempt = 0; attempt < 200; attempt++) {
+          const current = await fetch(fixture + '/__scenario_m__/state').then((r) => r.json()) as ScenarioMState;
+          if (predicate(current)) return current;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario M: ' + label);
+      };
+
+      const adminCodes = await fetch(fixture + '/__system__/admin').then((r) => r.json()) as {
+        code: string; super_code: string;
+      };
+      const managerCookie = await openAdminCookieSession('manager.system-web', adminCodes.code);
+      await signInSystemAdmin(browser, 'super');
+
+      const deliveredState = await pollM(
+        (s) => s.staff_delivered && Boolean(s.delivered_order_id),
+        'Staff delivered mDelivered'
+      );
+      const storeId = deliveredState.store;
+      const deliveredId = deliveredState.delivered_order_id!;
+
+      // Issue invoice for mDelivered so Customer can open a support case.
+      const issued = await operation<{ id: string }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: deliveredId }, 'POST', 201
+      );
+      const invoiceDetail = await operation<{ lines: { id: string }[] }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: deliveredId }
+      );
+      assert.equal(
+        (await fetch(fixture + '/__scenario_m__/invoiced', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invoice_id: issued.id }),
+        })).status,
+        200,
+      );
+
+      // Review & escalate Customer's 500-paise support case to leave RefundRequest=REQUESTED for worker payments.maintain.
+      const withCase = await pollM((s) => Boolean(s.support_case_id), 'Customer support case opened');
+      const caseParams = { case_id: withCase.support_case_id! };
+      const casePath = manager + '/support-cases/{case_id}';
+      await operation(browser, casePath + '/messages', storeId, caseParams, 'POST', 201, {
+        message: 'Escalating refund for worker settlement verification',
+        internal: false,
+      });
+      const currentCase = await operation<{ revision: number }>(browser, casePath, storeId, caseParams);
+      const reviewed = await operation<{ revision: number }>(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 200,
+        { expected_revision: currentCase.revision, state: 'UNDER_REVIEW', reason: 'Reviewed for Scenario M' }
+      );
+      // Manager HTTP cookie stays blocked below Super Admin threshold (403).
+      const mgrRefundTry = await fetch(
+        origin + '/api/admin/operations?' + new URLSearchParams({
+          operation: casePath + '/refund',
+          workspace: storeId,
+          case_id: caseParams.case_id,
+        }),
+        {
+          method: 'POST',
+          headers: {
+            Cookie: managerCookie,
+            Origin: origin,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': crypto.randomUUID(),
+          },
+          body: JSON.stringify({
+            expected_revision: reviewed.revision,
+            amount_paise: 500,
+            reason: 'Manager cap guard check',
+          }),
+        },
+      );
+      assert.equal(mgrRefundTry.status, 403);
+
+      const escalated = await operation<{ revision: number }>(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 200,
+        { expected_revision: reviewed.revision, state: 'ESCALATED', reason: 'Exceeds manager refund limit' }
+      );
+      const refund = await operation<{ reference: string }>(
+        browser, casePath + '/refund', storeId, caseParams, 'POST', 201,
+        { expected_revision: escalated.revision, amount_paise: 500, reason: 'Scenario M Beat worker refund' }
+      );
+      assert.ok(refund.reference);
+      assert.equal((await fetch(fixture + '/__scenario_m__/stage/admin_refund_requested', { method: 'POST' })).status, 200);
+
+      // Wait until real Beat + Celery worker finish all 6 jobs + dead-letter transition.
+      const afterWorker = await pollM(
+        (s) => s.worker_cycle_done && s.grace_cancelled_done && Boolean(s.dead_event_id),
+        'Real Beat + Celery worker cycle'
+      );
+      const deadId = afterWorker.dead_event_id!;
+
+      // Inspect DEAD outbox record and notice attempt history through Admin gateway.
+      const deadList = await operation<{ id: string; state: string; attempts: number; last_error: string | null }[]>(
+        browser, manager + '/notification-outbox', storeId, {}
+      );
+      const deadEntry = deadList.find((row) => row.id === deadId);
+      assert.ok(deadEntry && deadEntry.state === 'DEAD');
+      assert.equal(deadEntry.last_error, 'NOTIFICATION_ATTEMPT_LIMIT');
+
+      const deadDetail = await operation<{
+        state: string;
+        notices: { state: string; attempts: { number: number; outcome: string }[] }[];
+      }>(browser, manager + '/notification-outbox/{event_id}', storeId, { event_id: deadId });
+      assert.equal(deadDetail.state, 'DEAD');
+      assert.equal(deadDetail.notices[0]?.state, 'FAILED');
+      assert.equal(deadDetail.notices[0]?.attempts.length, 4);
+
+      // Manager cookie lacks PLATFORM_RULES for outbox replay (403).
+      const mgrReplayTry = await fetch(
+        origin + '/api/admin/operations?' + new URLSearchParams({
+          operation: '/v1/admin/stores/{store_id}/notification-outbox/{event_id}/replay',
+          workspace: storeId,
+          event_id: deadId,
+        }),
+        {
+          method: 'POST',
+          headers: {
+            Cookie: managerCookie,
+            Origin: origin,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': crypto.randomUUID(),
+          },
+          body: JSON.stringify({ verified_unsent: true, reason: 'Manager unauthorized replay attempt' }),
+        },
+      );
+      assert.equal(mgrReplayTry.status, 403);
+
+      // Replaying an already-DONE event rejects 409 OUTBOX_REPLAY_REQUIRES_DEAD_LETTER.
+      const doneReplayTry = await operation<{ detail?: { code?: string } }>(
+        browser,
+        '/v1/admin/stores/{store_id}/notification-outbox/{event_id}/replay',
+        storeId,
+        { event_id: afterWorker.delivered_outbox_id! },
+        'POST',
+        409,
+        { verified_unsent: true, reason: 'Duplicate replay of delivered notification rejected' },
+      );
+      assert.equal(doneReplayTry.detail?.code, 'OUTBOX_REPLAY_REQUIRES_DEAD_LETTER');
+
+      // Super Admin replays the DEAD event, real worker delivers SUBMITTED/DONE, and Audit records replay.
+      const replayed = await operation<{ state: string; replays: number }>(
+        browser,
+        '/v1/admin/stores/{store_id}/notification-outbox/{event_id}/replay',
+        storeId,
+        { event_id: deadId },
+        'POST',
+        200,
+        { verified_unsent: true, reason: 'Scenario M verified unsent provider failure before replay' },
+      );
+      assert.equal(replayed.state, 'PENDING');
+      assert.equal(replayed.replays, 1);
+      assert.equal((await fetch(fixture + '/__scenario_m__/deliver-replay', { method: 'POST' })).status, 200);
+
+      const replayedDetail = await operation<{
+        state: string;
+        replays: number;
+        notices: { state: string; attempts: { number: number; outcome: string }[] }[];
+      }>(browser, manager + '/notification-outbox/{event_id}', storeId, { event_id: deadId });
+      assert.equal(replayedDetail.state, 'DONE');
+      assert.equal(replayedDetail.notices[0]?.state, 'SUBMITTED');
+      assert.equal(replayedDetail.notices[0]?.attempts.at(-1)?.outcome, 'SUBMITTED');
+
+      const audits = await operation<{ items: { action: string; target_id: string }[] }>(
+        browser, '/v1/admin/audit-events', storeId, {}
+      );
+      assert.ok(audits.items.some((e) => e.action === 'notification.outbox.replay' && e.target_id === deadId));
+
+      // Issue fiscal credit note now that worker settled the refund, resolve case, and reconcile zero issues.
+      const credit = await operation<{ amount_paise: number }>(
+        browser, manager + '/invoices/{invoice_id}/credit-notes', storeId, { invoice_id: issued.id }, 'POST', 201,
+        {
+          refund_id: refund.reference,
+          reason: 'Refund settled by Celery worker',
+          review_ref: 'CA-SCENARIO-M',
+          items: [{ invoice_line_id: invoiceDetail.lines[0].id, quantity: 0, tax: { taxable_paise: 500 } }],
+        },
+      );
+      assert.equal(credit.amount_paise, 500);
+      const afterRefundCase = await operation<{ revision: number }>(browser, casePath, storeId, caseParams);
+      await operation(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 200,
+        { expected_revision: afterRefundCase.revision, state: 'RESOLVED', reason: 'Verified worker settlement and replay' }
+      );
+      assert.equal(
+        (await operation<{ issue_count: number }>(browser, manager + '/inventory/reconciliation', storeId, {}, 'POST')).issue_count,
+        0,
+      );
+      assert.equal((await fetch(fixture + '/__scenario_m__/stage/admin_done', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+  });
+
+interface ScenarioNState {
+  store: string;
+  n1_order_id: string | null;
+  support_case_id: string | null;
+  dead_event_id: string | null;
+  s3_ready_for_outage: boolean;
+  s3_outage_verified: boolean;
+  s3_missing_bucket_verified: boolean;
+  s3_recovered: boolean;
+  admin_invoiced: boolean;
+  refund_fault_verified: boolean;
+  sms_dead_ready: boolean;
+  customer_n_done: boolean;
+  staff_n_done: boolean;
+  redis_outage_verified: boolean;
+  customer_redis_done: boolean;
+}
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const systemComposeArgs = [
+  'compose',
+  '-p',
+  'white-cloud-system',
+  '-f',
+  'docker-compose.test.yml',
+  '-f',
+  'docker-compose.system-test.yml',
+  '-f',
+  'docker-compose.admin-test.yml',
+];
+
+function runDocker(args: string[]) {
+  const proc = spawnSync('docker', args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  const out = (proc.stdout ?? '') + (proc.stderr ?? '');
+  assert.equal(proc.status, 0, 'docker ' + args.join(' ') + ' failed: ' + out);
+  return out;
+}
+
+test('Scenario N: Controlled fault-injection matrix (N1-N11) recovers cleanly across services',
+  {skip: !enabled || scenario !== 'N', timeout: 300000}, async () => {
+    const browser = await Browser.open(origin);
+    try {
+      const pollN = async (predicate: (s: ScenarioNState) => boolean, label: string): Promise<ScenarioNState> => {
+        for (let attempt = 0; attempt < 180; attempt++) {
+          const current = await fetch(fixture + '/__scenario_n__/state').then((r) => r.json()) as ScenarioNState;
+          if (predicate(current)) return current;
+          await new Promise((resolveFn) => setTimeout(resolveFn, 1000));
+        }
+        throw new Error('Timed out waiting for Scenario N: ' + label);
+      };
+
+      const initState = await pollN((s) => Boolean(s.store), 'Scenario N fixture ready');
+      const storeId = initState.store;
+
+      // N11: CORS disallowed origin must be rejected while allowed loopback origin passes.
+      const corsGood = await fetch(fixture + '/v1/catalogue?store_id=' + storeId, {
+        headers: { Origin: 'http://127.0.0.1:3001' },
+      });
+      assert.equal(corsGood.headers.get('access-control-allow-origin'), 'http://127.0.0.1:3001');
+      const corsBadPreflight = await fetch(fixture + '/v1/catalogue?store_id=' + storeId, {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://evil.invalid', 'Access-Control-Request-Method': 'GET' },
+      });
+      assert.equal(corsBadPreflight.status, 400);
+      assert.equal(corsBadPreflight.headers.get('access-control-allow-origin'), null);
+
+      // N3: Coordinate real storage-test stop -> missing bucket -> restore -> private read recovery.
+      await pollN((s) => s.s3_ready_for_outage, 'Staff S3 baseline upload');
+      runDocker(['stop', 'white-cloud-system-storage-test-1']);
+      assert.equal((await fetch(fixture + '/__scenario_n__/stage/s3_stopped', { method: 'POST' })).status, 200);
+      await pollN((s) => s.s3_outage_verified, 'Staff S3 outage fail-closed verified');
+
+      runDocker(['start', 'white-cloud-system-storage-test-1']);
+      assert.equal((await fetch(fixture + '/__scenario_n__/stage/s3_started_empty', { method: 'POST' })).status, 200);
+      await pollN((s) => s.s3_missing_bucket_verified, 'Staff missing-bucket fail-closed verified');
+
+      assert.equal((await fetch(fixture + '/__scenario_n__/ensure-bucket', { method: 'POST' })).status, 200);
+      assert.equal((await fetch(fixture + '/__scenario_n__/stage/s3_bucket_restored', { method: 'POST' })).status, 200);
+      await pollN((s) => s.s3_recovered, 'Staff S3 upload recovered').catch(async () => pollN((s) => Boolean(s.n1_order_id), 'n1 order confirmed'));
+
+      // N5 + N6: Sign into Super Admin, invoice n1, trigger payment refund fault recovery + SMS dead-letter replay.
+      const { usedCode: superCode1 } = await signInSystemAdmin(browser, 'super');
+      const n1State = await pollN((s) => Boolean(s.n1_order_id), 'n1 order ready');
+      const n1Id = n1State.n1_order_id!;
+
+      // Wait explicitly until Staff delivers n1 cleanly before invoicing.
+      for (let attempt = 0; attempt < 90; attempt++) {
+        const orderRow = await operation<{ status: string }>(
+          browser, manager + '/orders/{order_id}', storeId, { order_id: n1Id }
+        );
+        if (orderRow.status === 'DELIVERED') break;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+
+      const issued = await operation<{ id: string }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: n1Id }, 'POST', 201
+      );
+      const invDetail = await operation<{ lines: { id: string }[] }>(
+        browser, manager + '/orders/{order_id}/invoice', storeId, { order_id: n1Id }
+      );
+      assert.equal((await fetch(fixture + '/__scenario_n__/stage/admin_invoiced', { method: 'POST' })).status, 200);
+
+      const caseReady = await pollN((s) => Boolean(s.support_case_id), 'Customer support case opened');
+      const caseParams = { case_id: caseReady.support_case_id! };
+      const casePath = manager + '/support-cases/{case_id}';
+      const cur = await operation<{ revision: number }>(browser, casePath, storeId, caseParams);
+      const reviewBody = { expected_revision: cur.revision, state: 'UNDER_REVIEW', reason: 'Scenario N refund fault check' };
+      const reviewKey = crypto.randomUUID();
+      await browser.eval(`(() => {
+        const nativeFetch = window.fetch;
+        window.fetch = async (url, options) => {
+          const reply = await nativeFetch(url, options);
+          if (options?.headers?.['Idempotency-Key'] === ${JSON.stringify(reviewKey)} &&
+              reply.status === 200) {
+            window.fetch = nativeFetch;
+            throw new Error('Dropped committed Admin response');
+          }
+          return reply;
+        };
+      })()`);
+      await assert.rejects(
+        operation(browser, casePath + '/state', storeId, caseParams, 'POST', 200, reviewBody, reviewKey),
+        /Dropped committed Admin response/
+      );
+      const rev = await operation<{ revision: number }>(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 200,
+        reviewBody, reviewKey
+      );
+      assert.equal(rev.revision, cur.revision + 1);
+      const stale = await operation<{ detail: { code: string } }>(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 409,
+        { ...reviewBody, state: 'ESCALATED', reason: 'Stale Admin form revision' }
+      );
+      assert.equal(stale.detail.code, 'SUPPORT_CASE_REVISION_CONFLICT');
+      assert.equal((await operation<{ revision: number }>(browser, casePath, storeId, caseParams)).revision, rev.revision);
+      const esc = await operation<{ revision: number }>(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 200,
+        { expected_revision: rev.revision, state: 'ESCALATED', reason: 'Scenario N escalation' }
+      );
+      const refund = await operation<{ reference: string }>(
+        browser, casePath + '/refund', storeId, caseParams, 'POST', 201,
+        { expected_revision: esc.revision, amount_paise: 500, reason: 'Scenario N gateway timeout test' }
+      );
+      assert.equal((await fetch(fixture + '/__scenario_n__/n5-fault-refund', { method: 'POST' })).status, 200);
+      await operation(
+        browser, manager + '/invoices/{invoice_id}/credit-notes', storeId, { invoice_id: issued.id }, 'POST', 201,
+        {
+          refund_id: refund.reference,
+          reason: 'Refund recovered after gateway timeout',
+          review_ref: 'CA-SCENARIO-N',
+          items: [{ invoice_line_id: invDetail.lines[0].id, quantity: 0, tax: { taxable_paise: 500 } }],
+        },
+      );
+      const postRefundCase = await operation<{ revision: number }>(browser, casePath, storeId, caseParams);
+      await operation(
+        browser, casePath + '/state', storeId, caseParams, 'POST', 200,
+        { expected_revision: postRefundCase.revision, state: 'RESOLVED', reason: 'Settled after recovery' }
+      );
+
+      // N6: Seed DEAD SMS failure -> replay through Admin -> deliver cleanly.
+      const deadRes = await fetch(fixture + '/__scenario_n__/seed-sms-dead', { method: 'POST' }).then((r) => r.json()) as {
+        dead_event_id: string;
+      };
+      const deadList = await operation<{ id: string; state: string }[]>(
+        browser, manager + '/notification-outbox', storeId, {}
+      );
+      assert.ok(deadList.some((row) => row.id === deadRes.dead_event_id && row.state === 'DEAD'));
+      await operation(
+        browser, '/v1/admin/stores/{store_id}/notification-outbox/{event_id}/replay', storeId,
+        { event_id: deadRes.dead_event_id }, 'POST', 200,
+        { verified_unsent: true, reason: 'Scenario N SMS provider recovery replay' }
+      );
+      assert.equal((await fetch(fixture + '/__scenario_n__/deliver-sms-replay', { method: 'POST' })).status, 200);
+
+      // Wait until Customer + Staff finish S3/order/UPI fault steps before testing N2 Redis outage.
+      await pollN((s) => s.customer_n_done && s.staff_n_done, 'Customer and Staff N fault steps done');
+
+      // N2: Real Redis outage -> Admin session 503 + Customer OTP 503 -> Redis restart -> recovery 200.
+      const codesBefore = await fetch(fixture + '/__system__/admin').then((r) => r.json()) as { code: string };
+      const managerCookieBefore = await openAdminCookieSession('manager.system-web', codesBefore.code);
+      const adminOkBefore = await fetch(
+        origin + '/api/admin/operations?operation=' + encodeURIComponent(manager + '/orders') + '&workspace=' + storeId,
+        { headers: { Cookie: managerCookieBefore, Origin: origin } },
+      );
+      assert.equal(adminOkBefore.status, 200);
+      const otpOkBefore = await fetch(fixture + '/v1/customer/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_e164: '+919810000002' }),
+      });
+      assert.equal(otpOkBefore.status, 202);
+
+      runDocker(['stop', 'white-cloud-system-redis-test-1']);
+      const adminDown = await fetch(
+        origin + '/api/admin/operations?operation=' + encodeURIComponent(manager + '/orders') + '&workspace=' + storeId,
+        { headers: { Cookie: managerCookieBefore, Origin: origin } },
+      );
+      assert.equal(adminDown.status, 503);
+      const otpDown = await fetch(fixture + '/v1/customer/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_e164: '+919810000002' }),
+      });
+      assert.equal(otpDown.status, 503);
+
+      runDocker(['start', 'white-cloud-system-redis-test-1']);
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const ping = spawnSync('docker', ['exec', 'white-cloud-system-redis-test-1', 'redis-cli', 'ping'], {
+          cwd: repoRoot,
+          encoding: 'utf8',
+        });
+        if (ping.status === 0 && (ping.stdout ?? '').includes('PONG')) break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      const otpRecovered = await fetch(fixture + '/v1/customer/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_e164: '+919810000002' }),
+      });
+      assert.equal(otpRecovered.status, 202);
+      const concurrent = await Promise.all(Array.from({ length: 8 }, () =>
+        fetch(origin + '/api/admin/session', { headers: { Cookie: managerCookieBefore } })
+      ));
+      assert.deepEqual(concurrent.map((response) => response.status), Array(8).fill(401));
+      await signInSystemAdmin(browser, 'super', superCode1);
+      const storesRecovered = await operation<{ items: { id: string }[] }>(
+        browser, '/v1/admin/audit-events', storeId, {}
+      );
+      assert.ok(Array.isArray(storesRecovered.items));
+
+      assert.equal((await fetch(fixture + '/__scenario_n__/stage/redis_outage_verified', { method: 'POST' })).status, 200);
+      await pollN((s) => s.customer_redis_done, 'Customer post-Redis OTP login recovered');
+      assert.equal((await fetch(fixture + '/__scenario_n__/stage/admin_done', { method: 'POST' })).status, 200);
+    } finally {
+      browser.close();
+    }
+
+    // Wait for fixture container exit before running destructive DB stop/start (N1) & Worker stop/start (N4).
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const ps = spawnSync('docker', ['ps', '-q', '--filter', 'name=white-cloud-system-fixture'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+      });
+      if (!(ps.stdout ?? '').trim()) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+
+    // N1: Real db-test stop -> /health/ready fails >=500 -> restart + migrate -> recovers 200.
+    runDocker([...systemComposeArgs, 'up', '-d', '--no-deps', 'api-test', 'worker-test']);
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const ready = await fetch('http://127.0.0.1:18045/health/ready').catch(() => null);
+      if (ready && ready.status === 200) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    runDocker(['stop', 'white-cloud-system-db-test-1']);
+    const dbDown = await fetch('http://127.0.0.1:18045/health/ready').catch(() => null);
+    assert.ok(dbDown === null || dbDown.status >= 500);
+
+    runDocker([...systemComposeArgs, 'up', '-d', '--wait', 'db-test']);
+    runDocker([...systemComposeArgs, 'run', '--rm', '--no-deps', 'test', 'alembic', 'upgrade', 'head']);
+    let dbReady = false;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const res = await fetch('http://127.0.0.1:18045/health/ready').catch(() => null);
+      if (res && res.status === 200) {
+        const body = await res.json() as { status: string; database: string };
+        assert.equal(body.status, 'ready');
+        assert.equal(body.database, 'ok');
+        dbReady = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    assert.ok(dbReady, 'api-test failed to recover after db-test restart');
+
+    // N4: Real worker-test stop -> enqueue task while down -> start -> executes once + full services check.
+    runDocker(['stop', 'white-cloud-system-worker-test-1']);
+    const enqueueOut = runDocker([
+      ...systemComposeArgs, 'run', '--rm', '--no-deps', '-e', 'WHITE_CLOUD_SYSTEM_E2E=true', 'test',
+      'python', '-c',
+      "from app.worker.celery_app import celery_app; r = celery_app.send_task('inventory.reconcile'); assert not r.ready(); print('TASK_ID:' + r.id)",
+    ]);
+    const taskId = /TASK_ID:([0-9a-f-]{36})/.exec(enqueueOut)?.[1];
+    assert.ok(taskId, 'missing queued celery task id in: ' + enqueueOut);
+
+    runDocker(['start', 'white-cloud-system-worker-test-1']);
+    runDocker([
+      ...systemComposeArgs, 'run', '--rm', '--no-deps', '-e', 'WHITE_CLOUD_SYSTEM_E2E=true', 'test',
+      'python', '-c',
+      `from celery.result import AsyncResult; from app.worker.celery_app import celery_app; r = AsyncResult('${taskId}', app=celery_app); r.get(timeout=30); assert r.successful()`,
+    ]);
+    runDocker([
+      ...systemComposeArgs, 'run', '--rm', '--no-deps', '-e', 'WHITE_CLOUD_SYSTEM_E2E=true', 'test',
+      'python', '-m', 'pytest', '-q', 'tests/system_services_check.py',
+    ]);
   });

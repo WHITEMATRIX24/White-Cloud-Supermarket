@@ -1,4 +1,4 @@
-from asyncio import gather
+from asyncio import CancelledError, gather
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
@@ -581,7 +581,7 @@ async def test_refund_setup_concurrency_timeout_and_settlement(shop: Shop, payme
     assert payment["status"] == "PARTIALLY_REFUNDED"
     async with shop.sessions() as db:
         order_item_id = await db.scalar(select(OrderItem.id))
-    good(
+    remainder = good(
         await shop.scenario.client.post(
             path,
             json=body
@@ -593,7 +593,36 @@ async def test_refund_setup_concurrency_timeout_and_settlement(shop: Shop, payme
         ),
         201,
     )
-    assert await process_refunds(sessions, gateway) == 1
+
+    class InterruptedRefund(LocalHostedProvider):
+        def __init__(self, secret):
+            super().__init__(secret)
+            self.observations = {}
+            self.calls = []
+
+        async def create_refund(self, payment_id, amount, request_id):
+            self.calls.append((payment_id, amount, request_id))
+            if request_id in self.observations:
+                return self.observations[request_id]
+            self.observations[request_id] = await super().create_refund(
+                payment_id, amount, request_id
+            )
+            raise CancelledError
+
+    interrupted = InterruptedRefund(payment_secret)
+    with pytest.raises(CancelledError):
+        await process_refunds(sessions, interrupted)
+    identifier = UUID(remainder["id"])
+    async with shop.sessions() as db:
+        claim = await db.get(RefundAttempt, identifier)
+        assert claim.remote_refund_id is None
+        assert (await db.get(RefundRequest, identifier)).state == "PROCESSING"
+        claim.last_tried_at -= timedelta(minutes=2)
+    assert await process_refunds(sessions, interrupted) == 1
+    assert len(interrupted.observations) == 1
+    assert interrupted.calls == [interrupted.calls[0]] * 2
+    assert interrupted.calls[0][2] == identifier
+    assert await process_refunds(sessions, interrupted) == 0
     assert good(await shop.request("GET", f"/orders/{order['id']}/payment"))["status"] == "REFUNDED"
     async with shop.sessions() as db:
         allocation = await db.scalar(select(RefundItemAllocation))
