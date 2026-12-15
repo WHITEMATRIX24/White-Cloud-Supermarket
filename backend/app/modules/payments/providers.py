@@ -102,6 +102,31 @@ class LocalHostedProvider:
         self, attempt_id: UUID, amount_paise: int, expires_at: datetime
     ) -> HostedLink:
         remote_id = f"plink_{attempt_id.hex}"
+        if settings.app_env == "local" and settings.local_mailpit_host:
+            from app.modules.notifications.providers import deliver_local_mailpit
+
+            rupees = amount_paise / 100
+            body = "\n".join(
+                [
+                    "A local test checkout attempt was created.",
+                    "",
+                    f"Attempt ID: {attempt_id}",
+                    f"Link ID: {remote_id}",
+                    f"Amount: Rs {rupees:.2f} ({amount_paise} paise)",
+                    f"Expires At: {expires_at.isoformat()}",
+                    "",
+                    "To simulate a captured payment locally (no cost), run:",
+                    (
+                        "docker compose exec -T api python scripts/local_pay.py "
+                        f"{attempt_id} --outcome CAPTURED"
+                    ),
+                ]
+            )
+            await deliver_local_mailpit(
+                subject=f"[Local Checkout] {remote_id} (Rs {rupees:.2f})",
+                body=body,
+                recipient="payments@whitecloud.local",
+            )
         return HostedLink(remote_id, f"https://checkout.example.invalid/{remote_id}")
 
     def verify_notice(

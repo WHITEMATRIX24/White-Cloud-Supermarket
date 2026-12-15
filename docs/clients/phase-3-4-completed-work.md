@@ -1,0 +1,60 @@
+# Phase 3.4 completed work summary
+
+**Repository:** `white-cloud-monorepo` (branch `develop`)  
+**Current state:** Coordinated scenarios **A–N** are implemented and verified across Customer Flutter, Staff Flutter, production Admin Next.js in headless Microsoft Edge, FastAPI, PostgreSQL (`0023_customer_profile_details`, 131 application tables), Redis, private S3-compatible storage, Celery worker, and Celery Beat. Batches 1–3 are committed locally on `develop`; Batch 4 (**M**, **N**, and Admin Redis session reconnect hardening) has passed coordinated live execution and is currently in the uncommitted working tree awaiting the Batch 4 gate checks, local commit, and Batch 5 final verification.
+
+## Baseline and contract checkpoints
+
+| Commit | Summary | Key scope |
+| --- | --- | --- |
+| `9873242` | `Implement Phase 3.4 system integration checkpoint` | Integration foundation, schema `0023_customer_profile_details`, OpenAPI v1 sync (`232` operations, `211` paths, `324` schemas), continuous **A–C** acceptance |
+| `ea7f14c` | `Verify continuous support and credit-note resolution` | Continuous **J** support escalation, Super Admin approval, `SETTLED` refund, branded credit-note PDF |
+| `e2eef2c` | `Complete Phase 3.4 Batch 1 scenarios D, E and F` | `22` files (`+2239 / -67`): `OrderSummary.channel` (`APP`/`PHONE`), `PaymentView.door_payment`, Admin Redis ciphertext eviction hardening, scenarios **D**, **E**, and **F** |
+| `244f321` | `Complete Phase 3.4 Batch 2 scenarios G, H and I` | `8` files (`+1656 / -25`): shortage resolution, recall/safety holds, failed delivery & return custody scenarios **G**, **H**, and **I** |
+| `b3b3d59` | `Complete Phase 3.4 Batch 3 scenarios K and L` | `15` files (`+1547 / -54`): Customer cold-start offline store/catalogue caching fix, scenarios **K** and **L** |
+| Working tree (uncommitted) | Batch 4 implementation (**M** & **N**) | `6` functionally changed files (`+1887 / -16`): scenarios **M** & **N** plus Admin `node-redis` reconnect hardening in `session-store.ts` |
+
+*(Plus four pre-existing tooling/ignore files untouched in the working tree: `apps/customer-app/.gitignore`, `apps/customer-app/devtools_options.yaml`, `apps/staff-app/devtools_options.yaml`, and `packages/brand/pubspec.lock`.)*
+
+## Cross-client scenarios completed
+
+| Scenario | Verified coverage | Status |
+| --- | --- | --- |
+| **A — Store setup** | Super Admin entity/store readiness, coverage, hours, fee and capacity setup; Staff Receiver enrollment redemption & store scope; Customer postcode check. | Committed (`9873242`) |
+| **B — Product onboarding** | Staff draft/submission & blocked receiving; Admin review/approval/verification/release/pricing/publication; Customer search/category price/MRP/qty; private S3 evidence. | Committed (`9873242`) |
+| **C — Online order** | Customer OTP, quote, checkout, signed webhook capture; Staff pick/pack/dispatch/OTP delivery proof; Admin invoice & zero-issue reconciliation; Customer `%PDF`. | Committed (`9873242`) |
+| **D — Assisted checkout** | Hosted SMS payment links (`SENT`/`PAID`), pay-at-door Cash (`-100` variance, `-100` self-review `403`, independent Manager `VARIANCE_RESOLVED`), Dynamic UPI (`startUpi`, pre-capture/cash exclusions, server-verified `PAID`), Customer `channel=PHONE`/`door_payment`/`%PDF`, Admin `'Phone'` column & reconciliation. | Committed (`e2eef2c`) |
+| **E — Concurrent checkout** | Synchronized `APP` + `PHONE` contention over PostgreSQL locks for final stock (`201` vs `409 STOCK_UNAVAILABLE`), final capacity (`201` vs `409 CAPACITY_UNAVAILABLE`), `QUOTE_EXPIRED` boundary/re-quote, idempotent replay, 8-day Super Admin store closure (`sweep_count`), capacity-window & inventory reconciliations (`issue_count=0`). | Committed (`e2eef2c`) |
+| **F — Late capture** | Shared clock across `f1` (`PENDING_PAYMENT -> PAYMENT_EXPIRED` -> late webhook within grace + duplicate replay -> `CONFIRMED` Gen 2 reservation/capacity -> delivery + `%PDF`) and `f2` (stock exhausted -> `CANCELLED`, `PAYMENT_CAPTURE_REVIEW`, `RefundRequest` settled `SETTLED`, `404` invoice, notices, zero reconciliation issues). | Committed (`e2eef2c`) |
+| **G — Shortage & partial refund** | `G1` FEFO partial shortage (`UNRESOLVED` `MISSING`, `still_unallocated=1`, Picker cancel `403`, Admin adjustment, 1-unit delivery, adjusted `%PDF` invoice, `PARTIALLY_REFUNDED` `SETTLED`) and `G2` zero-remaining shortage (`CANCELLED`, capacity `RELEASED`, full `REFUNDED`, `404` invoice, zero issues). | Committed (`244f321`) |
+| **H — Recall & safety hold** | `RECALL` damage report (`deferred=true`), immediate Rider dispatch (`409 DISPATCH_STOCK_INELIGIBLE`) & Picker scan (`409 PICK_STOCK_INELIGIBLE`) denials, `safety_blocked` & exceptions (`PICKED_STOCK_SAFETY_HOLD`, `RESERVATION_STOCK_INELIGIBLE`, `RESERVATION_SHORTAGE`), `SAFETY_HOLD` unpick (`VOIDED` bag), cancellations, `SETTLED` refunds, closed delivery task (`CLOSED`), zero issues. | Committed (`244f321`) |
+| **I — Failed delivery & return** | `I1` paid online (`OUT_FOR_DELIVERY` -> `DELIVERY_FAILED` -> reattempt -> `DELIVERY_REFUSED` -> Receiver return custody & cross-store/role `403` -> `KEEP_BLOCKED` -> `409 RETURN_REFUND_SETTLEMENT_REQUIRED` -> escalated refund -> `RESOLVED` -> `CLOSED_FAILED`) and `I2` unpaid pay-at-door (`CALL-I-DOOR` -> failed delivery -> `SELLABLE` restock `+1 sellable / -1 blocked` -> `CLOSED_FAILED` -> `DoorCollection=VOIDED` -> zero issues). | Committed (`244f321`) |
+| **J — Support & credit notes** | Customer support case on delivered order, Manager reply & escalation above 400-paise limit, independent MFA Super Admin approval, 500-paise `SETTLED` gateway refund, immutable original invoice, branded credit-note `%PDF`. | Committed (`ea7f14c`) |
+| **K — Offline synchronization** | Customer cold-start `CatalogueCache` (`saveStore`, `readStore`, `clearScope`) offline catalogue & bounds, logout eviction & live refresh (`12 -> 11`); Staff AES-GCM encrypted label photo + draft + stock count replay across 3 restarts & dropped `200`/`201` responses (`1` evidence row), self-review/decision `403`; Admin accept & `-1` variance reconciliation (`issue_count=0`). | Committed (`b3b3d59`) |
+| **L — Revocation & authorization** | Cross-client isolation across Customer, all 5 Staff role assignments, and Admin (`manager`, `super1`, active `super2`, `409 LAST_EFFECTIVE_SUPER_ADMIN`); live revocation (`super2` disabled, Customer 1 & Staff/Manager grants revoked) enforcing immediate `401`, stream eviction, Chromium Edge `/login` redirect & blocked re-login. | Committed (`b3b3d59`) |
+| **M — Celery Worker & Beat** | Populated dataset against real `white-cloud-system-worker-test-1` and `white-cloud-system-beat-test-1` on shared `public` PostgreSQL + Redis: `commerce.sweep` (`CANCELLED`), `inventory.expire` (`EXPIRED 0\|2`), `payments.assisted_links` (`SENT`), `payments.maintain` (`SETTLED`/`DONE`), `notifications.deliver` dead-letter (`DEAD` -> audited Admin `notification.outbox.replay` -> `SUBMITTED`/`DONE`), and `inventory.reconcile` (`issue_count=0`). | Verified in working tree (uncommitted) |
+| **N — Controlled fault matrix** | **N1–N11** executed end-to-end: PostgreSQL stop/start + migration + `/health/ready` (`N1`), Redis stop/start + `503` -> Admin re-auth & Customer OTP recovery (`N2`), S3 stop & missing-bucket fail-closed + restore (`N3`), Celery worker stop + queued task execution on restart + `system_services_check.py` (`N4`), payment refund timeout & credit-note recovery (`N5`), SMS dead-letter & Admin replay (`N6`), dropped `200`/`201` HTTP response replay (`N7`), bad HMAC & duplicate webhooks (`N8`), Customer mid-session `CatalogueCache` fallback (`N9`), Dynamic UPI gateway timeout/uncaptured rejections & recovery (`N10`), CORS origin checks (`N11`). | Verified in working tree (uncommitted) |
+
+## Code and contract improvements delivered during Phase 3.4
+
+1. **Assisted & door payment API/client contract sync (`e2eef2c`)**: Added `channel` (`APP`/`PHONE`) to `OrderSummary` and `door_payment` (`CASH`/`UPI`, `amount_paise`, `provider_reference`, `collected_at`) to `PaymentView`, updated OpenAPI `contracts/openapi/v1.json`, Customer models/UI, Staff assisted client, and Admin `Order board` projection.
+2. **Admin encrypted Redis session resilience (`e2eef2c` + Batch 4 working tree)**:
+   - Hardened `invalidate` / `currentSession` decryption in `apps/admin-web/src/features/operations/api/session.ts` so rotated/unreadable prior Redis ciphertexts are evicted cleanly rather than failing with HTTP `503`.
+   - Fixed `apps/admin-web/src/features/operations/api/session-store.ts` so `node-redis` handles reset cleanly on both `'error'` and `'end'` events and check `existing.isReady` before reuse, preventing sticky closed connections after Redis restarts (`N2`).
+3. **Customer cold-start offline browsing & logout cleanup (`b3b3d59`)**: Persisted bounded 24-hour non-PII store scope (`saveStore`, `readStore`, `clearScope`) in `apps/customer-app/lib/features/shopping/data/catalogue_cache.dart`, added immediate `NetworkFailure` fallback (`retry: (_, _) => null`) without UI hang, guarded unauthenticated writes, evicted scope on logout, and covered with unit and widget tests (`catalogue_cache_test.dart`, `widget_test.dart`).
+4. **Coordinated E2E & Celery test infrastructure (`e2eef2c`..working tree)**: Completed and extended `backend/tests/staff_operational_live_fixture.py`, `apps/customer-app/tool/customer_api_live_test.dart`, `apps/staff-app/tool/staff_operational_live_test.dart`, and `apps/admin-web/scripts/system-order-check.ts` across scenarios A–N, including `/__assisted_test__/*`, `/__scenario_e..n__/*`, shared-clock test helpers, and barrier coordination against disposable `white-cloud-system` containers.
+
+## Latest observed test runs (direct verification records)
+
+- **Scenario M (latest run, current M code)**: Customer `00:46 +1: All tests passed!`, Staff `00:40 +1: All tests passed!`, Admin `1 pass, 9 skip, 0 fail` (`39414.08ms`), Fixture `1 passed in 70.11s`.
+- **Scenario N (latest run, current N + `session-store.ts` code)**: Customer `00:42 +1: All tests passed!`, Staff `00:38 +1: All tests passed!`, Fixture `1 passed in 62.74s`, Admin `1 pass, 10 skip, 0 fail` (`78800.01ms`, including `system_services_check.py`).
+- **Admin build & static checks after `session-store.ts` edit**: `tsc --noEmit` (`exit 0`), `oxlint` (`0` errors, `8` pre-existing template component/data-table warnings), `bun run lint:deprecated` (`0` warnings, `0` errors on `95` files), production `next build` (`exit 0`).
+- **Batch 3 acceptance baseline (prior to Batch 4 changes, committed at `b3b3d59`)**: Customer Flutter `25 passed`, Staff Flutter `38 passed`, Admin `contract.test.ts` `9 passed`, Backend targeted regression `51 passed` (and `202 passed` full backend regression in Batch 1 baseline).
+
+## Remaining Phase 3.4 work
+
+- **Batch 4 gate & local commit**: Re-run Customer, Staff, Admin (`contract:check`, `contract.test.ts`, `lint`, `typecheck`), and Backend (`ruff` + targeted pytests) regression checks against the Batch 4 working tree, update tracker/report/handover docs, and commit Batch 4 locally on `develop`.
+- **Batch 5 (final verification & sign-off)**:
+  - Resolve `Pixel_7` Android emulator low disk space safely without deleting development volumes, build JDK 17 Customer & Staff APKs, and verify emulator cold launches, encrypted native storage, camera mock, and native `%PDF` viewing.
+  - Complete Admin UX/technical debt audit (`apps/admin-web/src/`), all 5 cross-domain reconciliations (`inventory`, `capacity`, `financial`, `fiscal documents`, `audit & notifications`), and security audit of `WHITE_CLOUD_*_E2E` / `/__*__/` test-only fixture guards in non-test environments.
+  - Re-run the full unskipped final regression suite across Backend, Customer Flutter, Staff Flutter, Admin Web (unit/contract/build + two-instance browser regression + coordinated suite), branding checks, update final Phase 3.4 documentation, and create the final local Batch 5 commit on `develop`.

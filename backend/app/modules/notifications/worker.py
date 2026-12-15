@@ -43,6 +43,9 @@ async def _claim(db: AsyncSession, provider: SmsProvider, at: datetime) -> tuple
     )
     if result is None:
         return False, None
+    if result.event_type == "DELIVERY_RESCHEDULED":
+        _finish(result, at, "DONE", None)
+        return True, None
     existing = await db.scalar(
         select(NotificationRecord).where(
             NotificationRecord.event_id == result.id, NotificationRecord.channel == "SMS"

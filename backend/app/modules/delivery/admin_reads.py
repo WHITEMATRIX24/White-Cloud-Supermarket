@@ -19,7 +19,7 @@ from app.modules.fulfilment.models import OrderBag
 class AssignmentEntry(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     rider_id: UUID
-    actor_id: UUID
+    actor_id: UUID | None
     action: str
     request_id: UUID
     created_at: datetime

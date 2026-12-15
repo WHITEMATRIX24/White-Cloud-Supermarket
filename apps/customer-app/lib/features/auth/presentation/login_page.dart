@@ -5,42 +5,111 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart'
-    show BrandShowcase, BrandShowcaseMark, WhiteCloudTheme;
+    show BrandMark, BrandMarkVariant;
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/providers/core_providers.dart';
-import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
-import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
+import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/features/auth/domain/customer_auth.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
 const _onboardingKey = 'customer.onboarded';
 
+Future<void> _completeOnboarding(WidgetRef ref) async {
+  await ref.read(keyValueStoreProvider).setBool(_onboardingKey, value: true);
+  ref.invalidate(hasOnboardedProvider);
+  await ref.read(hasOnboardedProvider.future);
+}
+
 class SplashPage extends ConsumerWidget {
   const SplashPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(authControllerProvider);
-    return _AuthFrame(
-      child: value.hasError
-          ? Column(
-              children: [
-                Text(
-                  context.l10n.restoreUnavailable,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: BrandMetrics.spacingMd),
-                FilledButton(
-                  onPressed: () => ref.invalidate(authControllerProvider),
-                  child: Text(context.l10n.shopRetry),
-                ),
-              ],
-            )
-          : Semantics(
-              label: context.l10n.restoringSession,
-              child: const CircularProgressIndicator(),
+    final state = ref.watch(authControllerProvider);
+    final strings = context.l10n;
+    return Scaffold(
+      body: SizedBox.expand(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [CustomerColors.violet, CustomerColors.deep],
             ),
+          ),
+          child: Stack(
+            children: [
+              const Positioned(
+                bottom: -100,
+                left: -87,
+                child: _Orb(380, Color(0xff372f91)),
+              ),
+              const Positioned(
+                bottom: -150,
+                right: -110,
+                child: _Orb(380, Color(0xff2eafa6)),
+              ),
+              const Positioned(
+                top: 110,
+                left: 45,
+                child: _Orb(7, Color(0xffa8a0d3)),
+              ),
+              const Positioned(
+                top: 72,
+                right: 31,
+                child: _Orb(12, Color(0xff5bcbc4)),
+              ),
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const _EntryLogo(width: 258),
+                      const SizedBox(height: 8),
+                      Text(
+                        strings.redesignCloudSupermarket.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: CustomerColors.teal,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 3.4,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        strings.redesignSplash,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 15,
+                        ),
+                      ),
+                      if (state.hasError) ...[
+                        const SizedBox(height: 24),
+                        Text(
+                          strings.restoreUnavailable,
+                          style: const TextStyle(color: Colors.white),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () =>
+                              ref.invalidate(authControllerProvider),
+                          child: Text(strings.shopRetry),
+                        ),
+                      ] else
+                        Semantics(label: strings.restoringSession),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -49,32 +118,186 @@ class OnboardingPage extends ConsumerWidget {
   const OnboardingPage(this.next, {super.key});
   final String next;
 
+  Future<void> _continueTo(
+    BuildContext context,
+    WidgetRef ref,
+    String target,
+  ) async {
+    await _completeOnboarding(ref);
+    if (context.mounted) context.go(target);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _AuthFrame(
-    artwork: const _WelcomeArtwork(),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          context.l10n.onboardHeading,
-          style: Theme.of(context).textTheme.headlineSmall,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.l10n;
+    return _EntryLayout(
+      body: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(34),
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: CustomerColors.gradient,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _EntryLogo(width: 175),
+                            const SizedBox(height: 21),
+                            _EntryHeading(
+                              strings.redesignWelcome,
+                              strings.redesignEffortless,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 64),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: AspectRatio(
+                          aspectRatio: 668 / 452,
+                          child: Image.asset(
+                            'assets/redesign/welcome-groceries.webp',
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+              leading: const CustomerBadge(Icons.inventory_2_outlined),
+              title: Text(strings.redesignDiscover),
+              subtitle: Text(strings.redesignDiscoverBody),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+              leading: const CustomerBadge(
+                Icons.verified_user_outlined,
+                mint: true,
+              ),
+              title: Text(strings.redesignConfidence),
+              subtitle: Text(strings.redesignConfidenceBody),
+            ),
+          ],
         ),
-        const SizedBox(height: BrandMetrics.spacingSm),
-        Text(context.l10n.onboardBody),
-        const SizedBox(height: BrandMetrics.spacingLg),
-        FilledButton(
-          onPressed: () async {
-            await ref
-                .read(keyValueStoreProvider)
-                .setBool(_onboardingKey, value: true);
-            if (context.mounted) {
-              ref.invalidate(hasOnboardedProvider);
-              context.go(next);
-            }
-          },
-          child: Text(context.l10n.shopContinue),
+      ),
+      footer: [
+        CustomerPrimaryButton(
+          label: strings.redesignGetStarted,
+          onPressed: () => _continueTo(context, ref, next),
+        ),
+        TextButton(
+          onPressed: () => _continueTo(context, ref, '/'),
+          child: Text(strings.redesignBrowseGuest),
         ),
       ],
+    );
+  }
+}
+
+class _Orb extends StatelessWidget {
+  const _Orb(this.diameter, this.color);
+
+  final double diameter;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: diameter,
+    height: diameter,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+class _EntryLogo extends StatelessWidget {
+  const _EntryLogo({required this.width});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => BrandMark(
+    variant: BrandMarkVariant.horizontal,
+    transparent: true,
+    width: width,
+  );
+}
+
+class _EntryHeading extends StatelessWidget {
+  const _EntryHeading(this.first, this.second);
+
+  final String first;
+  final String second;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(text: first),
+        const TextSpan(text: '\n'),
+        TextSpan(
+          text: second,
+          style: const TextStyle(color: CustomerColors.teal),
+        ),
+      ],
+    ),
+    style: const TextStyle(
+      fontSize: 36,
+      color: Colors.white,
+      height: 1.06,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -1.5,
+    ),
+  );
+}
+
+class _EntryLayout extends StatelessWidget {
+  const _EntryLayout({required this.body, required this.footer});
+
+  final Widget body;
+  final List<Widget> footer;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: body),
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 34),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: footer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -94,6 +317,8 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
+  final _phoneFocus = FocusNode();
+  final _codeFocus = FocusNode();
   final _form = GlobalKey<FormState>();
   OtpChallenge? _challenge;
   DateTime? _resendAt;
@@ -102,10 +327,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Timer? _timer;
 
   @override
+  void initState() {
+    super.initState();
+    _phoneFocus.addListener(_handleFocusChange);
+    _codeFocus.addListener(_handleFocusChange);
+    _code.addListener(_handleFocusChange);
+  }
+
+  void _handleFocusChange() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _phoneFocus
+      ..removeListener(_handleFocusChange)
+      ..dispose();
+    _codeFocus
+      ..removeListener(_handleFocusChange)
+      ..dispose();
     _phone.dispose();
-    _code.dispose();
+    _code
+      ..removeListener(_handleFocusChange)
+      ..dispose();
     super.dispose();
   }
 
@@ -132,6 +377,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _resendAt = DateTime.now().add(retryAfter);
       }
     });
+    if (_challenge != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _challenge != null) _codeFocus.requestFocus();
+      });
+    }
     _timer?.cancel();
     if (_challenge != null || _resendAt != null) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -161,6 +411,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
   }
 
+  Future<void> _continueAsGuest() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await _completeOnboarding(ref);
+    if (!mounted) return;
+    context.go('/');
+  }
+
+  void _changeNumber() {
+    _timer?.cancel();
+    setState(() {
+      _challenge = null;
+      _resendAt = null;
+      _error = null;
+      _code.clear();
+    });
+  }
+
+  void _back() {
+    if (_busy) return;
+    if (_challenge != null) {
+      _changeNumber();
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      final from = GoRouterState.of(context).uri.queryParameters['from'] ?? '/';
+      context.go(
+        Uri(path: '/welcome', queryParameters: {'from': from}).toString(),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
@@ -171,296 +453,271 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final masked = _phone.text.length >= 4
         ? _phone.text.substring(_phone.text.length - 4)
         : '';
-    return _CustomerSignInFrame(
-      child: AutofillGroup(
+    final error = expired
+        ? strings.otpExpired
+        : switch (_error) {
+            null => null,
+            NetworkFailure() => strings.shopOffline,
+            ServerFailure(statusCode: 429) => strings.authThrottled,
+            ServerFailure(statusCode: 401 || 422) => strings.otpRejected,
+            _ => strings.shopUnavailable,
+          };
+    final errorMessage = error == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          );
+
+    return _EntryLayout(
+      body: AutofillGroup(
         child: Form(
           key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                verifying ? strings.verifyHeading : strings.loginHeading,
-                style: const TextStyle(
-                  color: BrandShowcase.ink,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: BrandMetrics.spacingSm),
-              Text(verifying ? strings.verifyBody(masked) : strings.loginBody),
-              const SizedBox(height: BrandMetrics.spacingLg),
-              TextFormField(
-                key: const ValueKey('phone'),
-                controller: _phone,
-                readOnly: verifying || _busy,
-                autofillHints: const [AutofillHints.telephoneNumberNational],
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: strings.mobileField,
-                  prefixText: '+91  ',
-                  prefixIcon: const Icon(Icons.phone_android_outlined),
-                  counterText: '',
-                ),
-                validator: (value) =>
-                    RegExp(r'^[6-9][0-9]{9}$').hasMatch(value ?? '')
-                    ? null
-                    : strings.mobileValidation,
-                onFieldSubmitted: (_) {
-                  if (!verifying && wait <= 0) unawaited(_send());
-                },
-              ),
-              const SizedBox(height: BrandMetrics.spacingMd),
-              TextFormField(
-                key: const ValueKey('otp'),
-                controller: _code,
-                enabled: verifying && !_busy && !expired,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: strings.otpField,
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  counterText: '',
-                ),
-                validator: (value) => !verifying || value?.length == 6
-                    ? null
-                    : strings.otpValidation,
-                onFieldSubmitted: (_) {
-                  if (!expired) unawaited(_verify());
-                },
-              ),
-              const SizedBox(height: BrandMetrics.spacingMd),
-              if (_error != null || expired)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: BrandMetrics.spacingMd,
-                  ),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      expired
-                          ? strings.otpExpired
-                          : switch (_error) {
-                              NetworkFailure() => strings.shopOffline,
-                              ServerFailure(statusCode: 429) =>
-                                strings.authThrottled,
-                              ServerFailure(statusCode: 401 || 422) =>
-                                strings.otpRejected,
-                              _ => strings.shopUnavailable,
-                            },
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xff33dfd4),
-                  foregroundColor: BrandShowcase.ink,
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: _busy || expired || (!verifying && wait > 0)
-                    ? null
-                    : verifying
-                    ? _verify
-                    : _send,
-                icon: const Icon(Icons.arrow_forward_rounded),
-                iconAlignment: IconAlignment.end,
-                label: Text(
-                  _busy
-                      ? strings.shopWorking
-                      : verifying
-                      ? strings.verifyAction
-                      : strings.sendCode,
-                ),
-              ),
-              if (verifying) ...[
-                TextButton(
-                  onPressed: _busy || wait > 0
-                      ? null
-                      : () => _send(resend: true),
-                  child: Text(
-                    wait > 0 ? strings.resendTimer(wait) : strings.resendCode,
-                  ),
-                ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _challenge = null;
-                          _error = null;
-                          _resendAt = null;
-                          _code.clear();
-                        }),
-                  child: Text(strings.editMobile),
-                ),
-              ],
-              if (!verifying) ...[
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(strings.newToWhiteCloud),
-                    TextButton(
-                      onPressed: _busy || wait > 0 ? null : _send,
-                      child: Text(strings.createCustomerAccount),
-                    ),
-                  ],
-                ),
-                const Divider(),
-                TextButton.icon(
-                  onPressed: _busy ? null : () => context.go('/'),
-                  icon: const Icon(Icons.storefront_outlined),
-                  label: Text(strings.continueAsGuest),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CustomerSignInFrame extends StatelessWidget {
-  const _CustomerSignInFrame({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = context.l10n;
-    final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: const Color(0xff282564),
-      body: BrandShowcase(
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 26, 20, 26),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Center(child: BrandShowcaseMark(width: 202)),
-                    const SizedBox(height: 22),
-                    LayoutBuilder(
-                      builder: (context, constraints) => Row(
+          child: verifying
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
+                          CustomerBackButton(onPressed: _back),
+                          const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Text(
+                              strings.redesignVerifyNumber,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                      const CustomerBadge(
+                        Icons.verified_user_outlined,
+                        size: 68,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        strings.redesignCheckPhone,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        strings.verifyBody(masked),
+                        style: const TextStyle(color: CustomerColors.muted),
+                      ),
+                      const SizedBox(height: 20),
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          ExcludeSemantics(
+                            child: Row(
+                              spacing: 8,
                               children: [
-                                Text(
-                                  strings.welcomeTitle,
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w900,
+                                for (var index = 0; index < 6; index++)
+                                  Expanded(
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 140,
                                       ),
-                                ),
-                                const Text(
-                                  'White Cloud',
-                                  style: TextStyle(
-                                    color: BrandShowcase.teal,
-                                    fontSize: 27,
-                                    fontWeight: FontWeight.w900,
+                                      height: 58,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color:
+                                              _codeFocus.hasFocus &&
+                                                  index == _code.text.length
+                                              ? CustomerColors.indigo
+                                              : CustomerColors.border,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        index < _code.text.length
+                                            ? _code.text[index]
+                                            : '',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.headlineSmall,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  strings.welcomeTagline,
-                                  style: const TextStyle(color: Colors.white),
-                                ),
                               ],
                             ),
                           ),
-                          if (constraints.maxWidth >= 290)
-                            Image.asset(
-                              'assets/editorial/grocery-cart.webp',
-                              width: constraints.maxWidth * .42,
-                              excludeFromSemantics: true,
+                          Positioned.fill(
+                            child: Opacity(
+                              opacity: 0,
+                              alwaysIncludeSemantics: true,
+                              child: TextFormField(
+                                key: const ValueKey('otp'),
+                                controller: _code,
+                                focusNode: _codeFocus,
+                                enabled: !_busy && !expired,
+                                autofillHints: const [
+                                  AutofillHints.oneTimeCode,
+                                ],
+                                keyboardType: TextInputType.number,
+                                maxLength: 6,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: strings.otpHint,
+                                  counterText: '',
+                                ),
+                                validator: (value) => value?.length == 6
+                                    ? null
+                                    : strings.otpValidation,
+                                onFieldSubmitted: (_) {
+                                  if (!expired && _code.text.length == 6) {
+                                    unawaited(_verify());
+                                  }
+                                },
+                              ),
                             ),
+                          ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 22),
-                    Theme(
-                      data: WhiteCloudTheme.light(),
-                      child: Material(
-                        color: BrandShowcase.paper,
-                        elevation: 12,
-                        shadowColor: const Color(0x604f47b6),
-                        borderRadius: BorderRadius.circular(28),
-                        child: Padding(
-                          padding: const EdgeInsets.all(22),
-                          child: child,
+                      Align(
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.schedule_outlined, size: 16),
+                          onPressed: _busy || wait > 0
+                              ? null
+                              : () => _send(resend: true),
+                          label: Text(
+                            wait > 0
+                                ? strings.resendTimer(wait)
+                                : strings.resendCode,
+                          ),
                         ),
+                      ),
+                      ?errorMessage,
+                    ],
+                  ),
+                )
+              : Stack(
+                  children: [
+                    const Positioned.fill(
+                      bottom: 174,
+                      child: CustomerHero(
+                        color: Color(0xff382f8f),
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CustomerBackButton(onDark: true, onPressed: _back),
+                          const SizedBox(height: 26),
+                          const _EntryLogo(width: 150),
+                          const SizedBox(height: 12),
+                          _EntryHeading(
+                            strings.redesignWelcomeBack,
+                            strings.redesignBack,
+                          ),
+                          const SizedBox(height: 9),
+                          Text(
+                            strings.redesignLoginPrompt,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 56),
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(18),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    strings.redesignMobile,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelLarge,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextFormField(
+                                    key: const ValueKey('phone'),
+                                    controller: _phone,
+                                    focusNode: _phoneFocus,
+                                    readOnly: _busy,
+                                    autofillHints: const [
+                                      AutofillHints.telephoneNumberNational,
+                                    ],
+                                    keyboardType: TextInputType.phone,
+                                    maxLength: 10,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      prefixText: '+91  ',
+                                      counterText: '',
+                                      hintText: strings.mobileHintFocused,
+                                    ),
+                                    validator: (value) =>
+                                        RegExp(
+                                          r'^[6-9][0-9]{9}$',
+                                        ).hasMatch(value ?? '')
+                                        ? null
+                                        : strings.mobileValidation,
+                                    onFieldSubmitted: (_) {
+                                      if (wait <= 0) unawaited(_send());
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    strings.loginBody,
+                                    style: const TextStyle(
+                                      color: CustomerColors.muted,
+                                    ),
+                                  ),
+                                  ?errorMessage,
+                                  const SizedBox(height: 14),
+                                  CustomerPrimaryButton(
+                                    label: _busy
+                                        ? strings.shopWorking
+                                        : strings.redesignSendOtp,
+                                    icon: Icons.arrow_forward_rounded,
+                                    onPressed: _busy || wait > 0 ? null : _send,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ),
-          ),
         ),
       ),
+      footer: verifying
+          ? [
+              CustomerPrimaryButton(
+                label: _busy ? strings.shopWorking : strings.redesignVerify,
+                onPressed: _busy || expired || _code.text.length != 6
+                    ? null
+                    : _verify,
+              ),
+              TextButton(
+                onPressed: _busy ? null : _changeNumber,
+                child: Text(strings.redesignChangeNumber),
+              ),
+            ]
+          : [
+              OutlinedButton(
+                onPressed: _busy ? null : _continueAsGuest,
+                child: Text(strings.redesignContinueGuest),
+              ),
+            ],
     );
   }
-}
-
-class _WelcomeArtwork extends StatelessWidget {
-  const _WelcomeArtwork();
-
-  @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 4 / 3,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(BrandMetrics.radiusCard),
-      child: Image.asset(
-        'assets/editorial/grocery-welcome.webp',
-        fit: BoxFit.cover,
-        excludeFromSemantics: true,
-      ),
-    ),
-  );
-}
-
-class _AuthFrame extends StatelessWidget {
-  const _AuthFrame({required this.child, this.artwork});
-  final Widget child;
-  final Widget? artwork;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(BrandMetrics.spacingLg),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              children: [
-                const BrandMark(
-                  width: 176,
-                  variant: BrandMarkVariant.horizontal,
-                ),
-                if (artwork case final image?) ...[
-                  const SizedBox(height: BrandMetrics.spacingMd),
-                  image,
-                ],
-                const SizedBox(height: BrandMetrics.spacingXl),
-                child,
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

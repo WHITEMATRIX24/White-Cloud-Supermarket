@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
 import 'package:white_cloud_staff/core/widgets/widgets.dart';
+import 'package:white_cloud_staff/features/home/presentation/barcode_camera.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
 
 typedef OperationField = ({
@@ -8,6 +9,7 @@ typedef OperationField = ({
   String Function(String)? error,
   bool numeric,
   bool secret,
+  bool scan,
   String? initial,
 });
 
@@ -16,28 +18,39 @@ OperationField field(
   String? initial,
   bool numeric = false,
   bool secret = false,
+  bool scan = false,
   String Function(String)? error,
 }) => (
   label: label,
   initial: initial,
   numeric: numeric,
   secret: secret,
+  scan: scan,
   error: error,
 );
 
 Future<List<String>?> requestFields(
   BuildContext context,
   String title,
-  List<OperationField> fields,
-) => showDialog<List<String>>(
+  List<OperationField> fields, {
+  Widget? summary,
+  String? submitLabel,
+}) => showDialog<List<String>>(
   context: context,
-  builder: (_) => _OperationDialog(title, fields),
+  builder: (_) => _OperationDialog(title, fields, summary, submitLabel),
 );
 
 class _OperationDialog extends StatefulWidget {
-  const _OperationDialog(this.title, this.fields);
+  const _OperationDialog(
+    this.title,
+    this.fields,
+    this.summary,
+    this.submitLabel,
+  );
   final String title;
   final List<OperationField> fields;
+  final Widget? summary;
+  final String? submitLabel;
 
   @override
   State<_OperationDialog> createState() => _OperationDialogState();
@@ -66,22 +79,43 @@ class _OperationDialogState extends State<_OperationDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.summary case final summary?) ...[
+            summary,
+            const Gap(AppSpacing.sm),
+          ],
           for (final (index, entry) in widget.fields.indexed) ...[
-            AppTextField(
-              label: entry.label,
-              controller: _fields[index],
-              obscurable: entry.secret,
-              keyboardType: entry.numeric
-                  ? TextInputType.number
-                  : TextInputType.text,
-              validator: (value) {
-                final input = value?.trim() ?? '';
-                if (entry.error case final check?) {
-                  final error = check(input);
-                  return error.isEmpty ? null : error;
-                }
-                return input.isEmpty ? context.l10n.staffInvalidInput : null;
-              },
+            Row(
+              children: [
+                Expanded(
+                  child: AppTextField(
+                    label: entry.label,
+                    controller: _fields[index],
+                    obscurable: entry.secret,
+                    keyboardType: entry.numeric
+                        ? TextInputType.number
+                        : TextInputType.text,
+                    validator: (value) {
+                      final input = value?.trim() ?? '';
+                      if (entry.error case final check?) {
+                        final error = check(input);
+                        return error.isEmpty ? null : error;
+                      }
+                      return input.isEmpty
+                          ? context.l10n.staffInvalidInput
+                          : null;
+                    },
+                  ),
+                ),
+                if (entry.scan && barcodeCameraSupported)
+                  IconButton(
+                    tooltip: context.l10n.staffUseCamera,
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    onPressed: () async {
+                      final value = await scanBarcode(context);
+                      if (mounted && value != null) _fields[index].text = value;
+                    },
+                  ),
+              ],
             ),
             const Gap(AppSpacing.sm),
           ],
@@ -101,7 +135,7 @@ class _OperationDialogState extends State<_OperationDialog> {
             _fields.map((controller) => controller.text.trim()).toList(),
           );
         },
-        child: Text(context.l10n.staffConfirm),
+        child: Text(widget.submitLabel ?? context.l10n.staffConfirm),
       ),
     ],
   );

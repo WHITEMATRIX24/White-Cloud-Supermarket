@@ -4,7 +4,7 @@ Identity owns accounts, role assignments, and role-based permission checks. Migr
 
 Resource-owning services call `has_permission` with a trusted actor and the store, owner, or assignee from the resource they loaded. Managers and Super Admins require server-verified MFA context. Resource-specific checks such as maker-checker restrictions and refund limits remain in the owning services.
 
-Trusted provisioning code can call `grant_role` and `revoke_role` inside its transaction. The grant request UUID supports safe retries, and revocation targets a specific assignment. Staff can hold one operational role per store across multiple stores. The global Super Admin role is exclusive with operational assignments.
+Trusted provisioning code can call `grant_role` and `revoke_role` inside its transaction. The grant request UUID supports safe retries, and revocation targets a specific assignment. Staff can hold multiple distinct operational roles in the same store or across multiple stores. Duplicate active grants for the same user, store and role are prohibited. Permissions are the union of active grants in the requested scope, subject to MFA and resource-level restrictions; selecting a workspace changes the client interface, not the authenticated identity. Independent approvals always compare user IDs, not workspace roles. The global Super Admin role is exclusive with operational assignments.
 
 ## Staff sign-in
 

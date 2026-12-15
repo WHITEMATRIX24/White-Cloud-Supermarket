@@ -39,6 +39,7 @@ typedef LookupCandidate = ({
   String? skuId,
   String? draftId,
   String? versionId,
+  String? productName,
   bool trusted,
 });
 typedef Lookup = ({
@@ -56,6 +57,7 @@ typedef IntakeDraft = ({
   int tier,
   String? supplierId,
   String? purchaseRef,
+  String? submittedVersionId,
 });
 
 enum DraftSyncState { local, pending, accepted, conflict, failed, review }
@@ -79,6 +81,14 @@ typedef StockLot = ({
   String? expiry,
   String status,
   bool held,
+  String? name,
+  String? pack,
+  String? originalBin,
+  String? imageUrl,
+  int physical,
+  int sellable,
+  int reserved,
+  int picked,
 });
 
 typedef DraftObservation = ({
@@ -96,23 +106,50 @@ typedef DraftComparison = ({
   List<String> evidence,
   List<DraftObservation> observations,
   List<String> conflicts,
+  Map<String, String> evidenceCategories,
+  Map<String, String> extractionStatuses,
+  Map<String, List<String>> eligibleEvidence,
+  Map<String, String> classificationLabels,
+  Map<String, List<String>> requiredLabelFields,
+  String? correctionReason,
+  bool correctionStockReceived,
+  List<String> trustReasons,
 });
 
 enum ReceivingOption { suppliers, bins, versions, categories, tax }
 
 typedef ReceivingChoice = ({String id, String label, String detail});
-typedef DraftHistoryItem = ({IntakeDraft draft, String? outcome});
+typedef DraftHistoryItem = ({IntakeDraft draft, String? outcome, String? name});
 typedef ReceiptHistoryItem = ({
   String id,
   DateTime date,
   String? reference,
   int lots,
   int blocked,
+  String? supplierName,
 });
-typedef ReturnLine = ({String scan, String sku, String lot, int expected});
+typedef ReturnLine = ({
+  String scan,
+  String sku,
+  String lot,
+  int expected,
+  String? name,
+  String? batch,
+});
 typedef ReturnBag = ({String task, String label, List<ReturnLine> lines});
 
 abstract interface class ReceivingRepository {
+  Future<Result<Map<String, Object?>>> requestCategory(
+    Map<String, Object?> data,
+  );
+  Future<Result<Map<String, Object?>>> categoryRequests({String? after});
+  Future<Result<List<ReceivingChoice>>> suggestCategories(String productName);
+
+  Future<Result<Map<String, Object?>>> requestSupplier(
+    Map<String, Object?> data,
+  );
+  Future<Result<Map<String, Object?>>> supplierRequests({String? after});
+
   Future<Result<List<ReceivingChoice>>> choices(
     ReceivingOption kind,
     String search,
@@ -151,6 +188,7 @@ abstract interface class ReceivingRepository {
     String category, {
     String? key,
   });
+  Future<Result<List<int>>> readEvidenceImage(String evidence);
   Future<Result<String>> extract(IntakeDraft draft, String evidence);
   Future<Result<IntakeDraft>> confirm(
     IntakeDraft draft,
@@ -160,7 +198,9 @@ abstract interface class ReceivingRepository {
   );
   Future<Result<IntakeDraft>> submit(IntakeDraft draft);
   Future<Result<IntakeDraft>> requestReview(IntakeDraft draft, String reason);
-  Future<Result<List<StockLot>>> lots();
+  Future<Result<IntakeDraft>> abandon(IntakeDraft draft);
+  Future<Result<List<StockLot>>> lots({String search = ''});
+  Future<Result<List<ReceivingChoice>>> lotBins(String lot);
   Future<Result<String>> receive({
     required String supplier,
     required String version,

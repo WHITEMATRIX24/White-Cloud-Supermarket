@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_customer/features/auth/presentation/login_page.dart';
+import 'package:white_cloud_customer/features/notifications/notification_inbox_page.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/account_pages.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/address_pages.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/catalogue_pages.dart';
@@ -31,7 +33,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             : _redirect('/splash', state.uri.toString());
       }
       final signedIn = auth.asData?.value != null;
-      if (signedIn && const {'/splash', '/login', '/welcome'}.contains(path)) {
+      if (signedIn &&
+          const {'/splash', '/login', '/welcome', '/launch'}.contains(path)) {
         return from;
       }
 
@@ -61,10 +64,21 @@ final routerProvider = Provider<GoRouter>((ref) {
           _redirect('/login', _returnPath(state.uri.queryParameters['from'])),
         ),
       ),
-      GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+      GoRoute(
+        path: '/launch',
+        builder: (_, state) => OnboardingPage(
+          _redirect('/login', _returnPath(state.uri.queryParameters['from'])),
+        ),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (_, _) =>
+            const _StandaloneBack(fallback: '/', child: LoginPage()),
+      ),
       GoRoute(
         path: '/delivery',
-        builder: (_, _) => const AddressSelectionPage(),
+        builder: (_, _) =>
+            const _StandaloneBack(fallback: '/', child: AddressSelectionPage()),
       ),
       GoRoute(
         path: '/addresses/new',
@@ -75,12 +89,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) =>
             AddressEditorPage(id: state.pathParameters['id']),
       ),
-      GoRoute(path: '/checkout', builder: (_, _) => const CheckoutPage()),
+      GoRoute(
+        path: '/checkout',
+        builder: (_, _) =>
+            const _StandaloneBack(fallback: '/cart', child: CheckoutPage()),
+      ),
       GoRoute(
         path: '/products/:store/:sku',
-        builder: (_, state) => ProductPage(
-          store: state.pathParameters['store']!,
-          sku: state.pathParameters['sku']!,
+        builder: (_, state) => _StandaloneBack(
+          fallback: '/',
+          child: ProductPage(
+            store: state.pathParameters['store']!,
+            sku: state.pathParameters['sku']!,
+          ),
         ),
       ),
       GoRoute(
@@ -103,6 +124,15 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/categories',
                 builder: (_, _) => const CataloguePage(categories: true),
+                routes: [
+                  GoRoute(
+                    path: ':category',
+                    builder: (_, state) => CataloguePage(
+                      categories: true,
+                      category: state.pathParameters['category'],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -117,12 +147,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/orders',
-                builder: (_, _) => const OrdersPage(),
+                builder: (_, state) => OrdersPage(
+                  invoices: state.uri.queryParameters['invoices'] == '1',
+                ),
                 routes: [
                   GoRoute(
                     path: ':id',
-                    builder: (_, state) =>
-                        OrderPage(state.pathParameters['id']!),
+                    builder: (_, state) => OrderPage(
+                      state.pathParameters['id']!,
+                      showConfirmation:
+                          state.uri.queryParameters['placed'] == '1',
+                    ),
                     routes: [
                       GoRoute(
                         path: 'invoice',
@@ -153,7 +188,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'notifications',
                     builder: (_, _) => const PreferencePage(),
                   ),
-                  GoRoute(path: 'inbox', builder: (_, _) => const InboxPage()),
+                  GoRoute(
+                    path: 'inbox',
+                    builder: (_, _) => const NotificationInboxPage(),
+                  ),
                   GoRoute(
                     path: 'support',
                     builder: (_, _) => const SupportCasesPage(),
@@ -196,7 +234,7 @@ String _returnPath(String? value) {
       !uri.path.startsWith('/') ||
       uri.path.startsWith('//') ||
       uri.path.contains('\\') ||
-      const {'/splash', '/login', '/welcome'}.contains(uri.path)) {
+      const {'/splash', '/login', '/welcome', '/launch'}.contains(uri.path)) {
     return '/';
   }
   return uri.path;
@@ -215,6 +253,28 @@ Widget _unavailable(BuildContext context) => ShopPage(
   ),
 );
 
+// Redirected pages can become the root of the stack. A pushed page can
+// still pop naturally; only a root entry uses its safe fallback.
+class _StandaloneBack extends StatelessWidget {
+  const _StandaloneBack({required this.fallback, required this.child});
+  final String fallback;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasHistory = context.canPop();
+    return PopScope<Object?>(
+      canPop: hasHistory,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && !hasHistory && context.mounted) {
+          context.go(fallback);
+        }
+      },
+      child: child,
+    );
+  }
+}
+
 class _Refresh extends ChangeNotifier {
   void changed() => notifyListeners();
 }
@@ -228,87 +288,141 @@ class _Navigation extends ConsumerWidget {
     final strings = context.l10n;
     final lines = ref.watch(cartProvider).value?.lines ?? const [];
     final count = lines.fold<int>(0, (sum, item) => sum + item.quantity);
-    final estimated = lines.fold<int>(
-      0,
-      (sum, item) =>
-          sum + (item.currentPrice ?? item.advisoryPrice) * item.quantity,
-    );
-    return Scaffold(
-      body: shell,
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (count > 0 && GoRouterState.of(context).uri.path == '/')
-            SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 3, 12, 4),
-                child: Material(
-                  color: const Color(0xff382d87),
-                  borderRadius: BorderRadius.circular(19),
-                  elevation: 4,
-                  child: ListTile(
-                    iconColor: Colors.white,
-                    textColor: Colors.white,
-                    leading: Badge(
-                      label: Text('$count'),
-                      backgroundColor: const Color(0xff40e5d8),
-                      textColor: const Color(0xff23194e),
-                      child: const Icon(Icons.shopping_cart_outlined),
-                    ),
-                    title: Text(
-                      money(estimated),
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                    subtitle: Text(strings.cartEstSubtotal),
-                    trailing: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xff382d87),
+    final path = GoRouterState.of(context).uri.path;
+    final showTabs =
+        !path.startsWith('/orders/') && !path.startsWith('/account/');
+    final items = [
+      (Icons.home_outlined, strings.tabHome),
+      (Icons.grid_view_rounded, strings.tabCategories),
+      (Icons.shopping_cart_outlined, strings.tabCart),
+      (Icons.inventory_2_outlined, strings.tabOrders),
+      (Icons.person_outline_rounded, strings.tabAccount),
+    ];
+    // A branch root has no route to pop. Keep Android Back inside the
+    // application; nested detail pages retain normal navigator pop behavior.
+    final branchRoot = const {
+      '/',
+      '/categories',
+      '/cart',
+      '/orders',
+      '/account',
+    }.contains(path);
+    return PopScope<Object?>(
+      canPop: !branchRoot,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && branchRoot && shell.currentIndex != 0) {
+          shell.goBranch(0, initialLocation: true);
+        }
+      },
+      child: Scaffold(
+        body: shell,
+        bottomNavigationBar: !showTabs
+            ? null
+            : SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                child: Align(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(36),
+                        border: Border.all(color: CustomerColors.border),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1026216a),
+                            blurRadius: 12,
+                            offset: Offset(0, 3),
+                          ),
+                        ],
                       ),
-                      onPressed: () => shell.goBranch(2),
-                      child: Text(strings.homeViewCart),
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: Row(
+                          children: [
+                            for (final (index, item) in items.indexed)
+                              Expanded(
+                                child: Semantics(
+                                  selected: shell.currentIndex == index,
+                                  button: true,
+                                  child: Material(
+                                    color: shell.currentIndex == index
+                                        ? CustomerColors.lavender
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(22),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(22),
+                                      onTap: () => shell.goBranch(
+                                        index,
+                                        initialLocation:
+                                            index == shell.currentIndex,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 55,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                            horizontal: 2,
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            spacing: 3,
+                                            children: [
+                                              Badge(
+                                                isLabelVisible:
+                                                    index == 2 && count > 0,
+                                                label: Text('$count'),
+                                                child: Icon(
+                                                  item.$1,
+                                                  size: 23,
+                                                  color:
+                                                      shell.currentIndex ==
+                                                          index
+                                                      ? CustomerColors.indigo
+                                                      : CustomerColors.muted,
+                                                ),
+                                              ),
+                                              Text(
+                                                item.$2,
+                                                textAlign: TextAlign.center,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  height: 1.1,
+                                                  color:
+                                                      shell.currentIndex ==
+                                                          index
+                                                      ? CustomerColors.indigo
+                                                      : CustomerColors.muted,
+                                                  fontWeight:
+                                                      shell.currentIndex ==
+                                                          index
+                                                      ? FontWeight.w800
+                                                      : FontWeight.w500,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          NavigationBar(
-            selectedIndex: shell.currentIndex,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            onDestinationSelected: (index) => shell.goBranch(
-              index,
-              initialLocation: index == shell.currentIndex,
-            ),
-            destinations: [
-              NavigationDestination(
-                icon: const Icon(Icons.home_outlined),
-                selectedIcon: const Icon(Icons.home_rounded),
-                label: strings.tabHome,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.grid_view_outlined),
-                label: strings.tabCategories,
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: count > 0,
-                  label: Text('$count'),
-                  child: const Icon(Icons.shopping_cart_outlined),
-                ),
-                label: strings.tabCart,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.receipt_long_outlined),
-                label: strings.tabOrders,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.person_outline_rounded),
-                label: strings.tabAccount,
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

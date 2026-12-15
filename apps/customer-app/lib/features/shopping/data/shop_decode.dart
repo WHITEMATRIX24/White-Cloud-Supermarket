@@ -71,6 +71,7 @@ Product decodeProduct(Json data) {
   return (
     id: string(data, 'sku_id'),
     version: string(data, 'product_version_id'),
+    storeId: data['store_id'] as String?,
     name: string(data, 'name'),
     brand: string(data, 'brand'),
     categoryId: string(data, 'category_id'),
@@ -91,6 +92,7 @@ Product decodeProduct(Json data) {
 }
 
 Cart decodeCart(Json data) => (
+  pendingOrderId: data['pending_order_id'] as String?,
   id: string(data, 'id'),
   addressId: string(data, 'address_id'),
   storeId: string(data, 'store_id'),
@@ -117,6 +119,7 @@ Tax _tax(Json data) => (
 );
 
 OrderLine _orderLine(Json data) => (
+  skuId: data['sku_id'] as String?,
   name: string(data, 'name'),
   quantity: integer(data, 'quantity'),
   unitPrice: integer(data, 'unit_price_paise'),
@@ -126,6 +129,9 @@ OrderLine _orderLine(Json data) => (
 );
 
 Quote decodeQuote(Json data) => (
+  paymentModes:
+      (data['payment_modes'] as List?)?.whereType<String>().toList() ??
+      const ['ONLINE'],
   id: string(data, 'id'),
   addressId: string(data, 'address_id'),
   storeId: string(data, 'store_id'),
@@ -226,10 +232,14 @@ SupportCase decodeSupport(Json data) => (
   orderId: string(data, 'order_id'),
   category: string(data, 'category'),
   state: string(data, 'state'),
+  returnStatus: data['return_status'] as String?,
   messages: rows(
     data['messages'] ?? const <Object?>[],
-    (message) =>
-        (text: string(message, 'message'), at: date(message, 'created_at')),
+    (message) => (
+      text: string(message, 'message'),
+      at: date(message, 'created_at'),
+      sender: message['sender'] as String?,
+    ),
   ),
 );
 

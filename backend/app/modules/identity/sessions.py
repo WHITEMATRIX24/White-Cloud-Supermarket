@@ -133,7 +133,9 @@ async def resolve_actor(
     )
     if session is None:
         return None
-    return ActorContext(session.user_id, mfa_verified=session.mfa_verified_at is not None)
+    return ActorContext(
+        session.user_id, mfa_verified=session.mfa_verified_at is not None, session_id=session.id
+    )
 
 
 async def revoke_session(db: AsyncSession, access_token: str, account_type: AccountType) -> None:

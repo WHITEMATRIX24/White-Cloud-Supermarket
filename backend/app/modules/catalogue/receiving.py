@@ -8,6 +8,7 @@ from app.core.decision_history import current_decisions
 from app.modules.catalogue.models import Category, Product, ProductVersion, Sku, Supplier
 from app.modules.catalogue.publication_models import ProductDataDecision
 from app.modules.taxation.models import TaxClassification
+from app.modules.ingestion.review import is_withdrawn_version, withdrawn_only_versions
 
 
 class ReceivingChoice(BaseModel):
@@ -58,7 +59,7 @@ async def receiving_versions(
         )
         .join(Sku, Sku.id == ProductVersion.sku_id)
         .join(Product, Product.id == Sku.product_id)
-        .where(Sku.is_active, Product.is_active)
+        .where(Sku.is_active, Product.is_active, ProductVersion.id.not_in(withdrawn_only_versions(store_id)))
     )
     if search:
         query = query.where(
@@ -100,6 +101,10 @@ async def receiving_classifications(
     ]
 
 
+async def is_receiving_version_withdrawn(db: AsyncSession, store_id: UUID, version_id: UUID) -> bool:
+    return await is_withdrawn_version(db, store_id, version_id)
+
+
 async def get_receiving_versions(
     session: AsyncSession, version_ids: set[UUID]
 ) -> dict[UUID, tuple[UUID, UUID]]:
@@ -118,3 +123,26 @@ async def is_active_supplier(session: AsyncSession, supplier_id: UUID) -> bool:
 
 async def supplier_exists(session: AsyncSession, supplier_id: UUID) -> bool:
     return await session.get(Supplier, supplier_id) is not None
+
+
+async def receiver_classification_labels(
+    db: AsyncSession, supplier_id: UUID | None, category_ids: set[UUID], tax_ids: set[UUID]
+) -> dict[str, str]:
+    """Resolve only identifiers belonging to the already authorized receiving draft."""
+    labels: dict[str, str] = {}
+    if supplier_id is not None:
+        name = await db.scalar(select(Supplier.name).where(Supplier.id == supplier_id))
+        if name is not None:
+            labels[str(supplier_id)] = name
+    if category_ids:
+        for identifier, name in await db.execute(
+            select(Category.id, Category.name).where(Category.id.in_(category_ids))
+        ):
+            labels[str(identifier)] = name
+    if tax_ids:
+        for identifier, name in await db.execute(
+            select(TaxClassification.id, TaxClassification.description)
+            .where(TaxClassification.id.in_(tax_ids))
+        ):
+            labels[str(identifier)] = name
+    return labels

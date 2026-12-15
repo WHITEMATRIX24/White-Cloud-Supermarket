@@ -1,4 +1,4 @@
-﻿/// Barrel file for the shared widget kit.
+/// Barrel file for the shared widget kit.
 ///
 /// Import everything with a single line:
 /// ```dart
@@ -18,3 +18,4 @@ export 'error_view.dart';
 export 'gap.dart';
 export 'loading_overlay.dart';
 export 'section_header.dart';
+export 'staff_design.dart';

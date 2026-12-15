@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.catalogue.locks import lock_sku
+from app.modules.catalogue.models import Sku
 from app.modules.ingestion.evidence import evidence_in_store
 from app.modules.inventory.custody import (
     RELEASABLE_CAUSES,
@@ -42,7 +43,7 @@ Cause = Literal[
     "OTHER",
     "UNCLASSIFIED",
 ]
-DisposalCause = Literal["DAMAGE", "EXPIRY", "SHORT_SHELF_LIFE"]
+DisposalCause = Literal["DAMAGE", "EXPIRY", "SHORT_SHELF_LIFE", "RETURNED"]
 
 
 class Body(BaseModel):
@@ -94,6 +95,11 @@ class CustodyRequest(Location):
 
 class DisposalCreate(CustodyRequest):
     cause: DisposalCause
+
+
+class DamageDisposalApproval(Body):
+    expected_revision: Revision
+    confirmed: Literal[True]
 
 
 class DamageCreate(CustodyRequest):
@@ -154,6 +160,14 @@ async def _count_inventory(
     return {row.id: await lock_custody(db, store_id, row.id, sku_locked=True) for row in rows}
 
 
+async def require_countable(db: AsyncSession, records: dict[UUID, Custody]) -> None:
+    for stock in records.values():
+        if stock.lot.physical_on_hand == 0 and not await db.scalar(
+            select(Sku.is_active).where(Sku.id == stock.lot.sku_id)
+        ):
+            raise CommandProblem(409, "RETIRED_STOCK_NOT_COUNTABLE")
+
+
 async def create_count(
     db: AsyncSession, store_id: UUID, actor_id: UUID, key: UUID, body: CountCreate
 ) -> CountSession:
@@ -172,6 +186,7 @@ async def create_count(
         if locations != {(x.lot_id, x.bin_id) for x in prior_lines}:
             raise CommandProblem(422, "COUNT_RECOUNT_SCOPE_MISMATCH")
     records = await _count_inventory(db, store_id, {lot_id for lot_id, _ in locations})
+    await require_countable(db, records)
     session = CountSession(store_id=store_id, counter_id=actor_id, recount_of_id=body.recount_of_id)
     db.add(session)
     await db.flush()
@@ -205,6 +220,7 @@ async def submit_count(
     if len(supplied) != len(body.observations) or supplied.keys() != {line.id for line in lines}:
         raise CommandProblem(422, "COUNT_OBSERVATION_SCOPE_MISMATCH")
     stocks = await _count_inventory(db, session.store_id, {line.lot_id for line in lines})
+    await require_countable(db, stocks)
     now = datetime.now(UTC)
     for line in lines:
         observation = supplied[line.id]
@@ -321,8 +337,21 @@ async def request_adjustment(
 async def request_disposal(
     db: AsyncSession, store_id: UUID, actor_id: UUID, key: UUID, body: DisposalCreate
 ) -> InventoryRequest:
+    if body.cause == "RETURNED":
+        raise CommandProblem(409, "USE_LINKED_CUSTOMER_RETURN_DISPOSAL")
     stock = await lock_custody(db, store_id, body.lot_id)
     stock.require_revision(body.expected_revision)
+    if body.cause == "DAMAGE" and await db.scalar(
+        select(DamageObservation.id)
+        .where(
+            DamageObservation.store_id == store_id,
+            DamageObservation.lot_id == body.lot_id,
+            DamageObservation.bin_id == body.bin_id,
+            DamageObservation.cause == "DAMAGE",
+        )
+        .limit(1)
+    ):
+        raise CommandProblem(409, "USE_LINKED_DAMAGE_DISPOSAL")
     _available_for_disposal(stock, body.bin_id, body.cause, body.quantity)
     return await _create_request(
         db,
@@ -338,6 +367,108 @@ async def request_disposal(
     )
 
 
+async def damage_record(db, store_id, observation_id, *, lock=False):
+    query = select(DamageObservation).where(
+        DamageObservation.id == observation_id, DamageObservation.store_id == store_id
+    )
+    report = await db.scalar(query.with_for_update() if lock else query)
+    if report is None:
+        raise CommandProblem(404, "DAMAGE_OBSERVATION_NOT_FOUND")
+    return report
+
+
+async def damage_disposal_status(db, report):
+    return await db.scalar(
+        select(InventoryRequest)
+        .where(InventoryRequest.damage_observation_id == report.id)
+        .order_by(InventoryRequest.created_at.desc(), InventoryRequest.id.desc())
+        .limit(1)
+    )
+
+
+async def damage_disposal_blocker(db, report):
+    if report.cause != "DAMAGE":
+        return "Only DAMAGE observations support this disposal workflow."
+    if report.deferred:
+        return "Reconcile the deferred safety hold before requesting disposal."
+    if await db.scalar(
+        select(InventoryRequest.id)
+        .where(
+            InventoryRequest.lot_id == report.lot_id,
+            InventoryRequest.state == "PENDING",
+            InventoryRequest.store_id == report.store_id,
+        )
+        .limit(1)
+    ):
+        return "Another inventory request for this batch is pending. Resolve it first."
+    if await db.scalar(
+        select(InventoryRequest.id)
+        .where(
+            InventoryRequest.lot_id == report.lot_id,
+            InventoryRequest.bin_id == report.bin_id,
+            InventoryRequest.cause == "DAMAGE",
+            InventoryRequest.damage_observation_id.is_(None),
+            InventoryRequest.state == "APPROVED",
+            InventoryRequest.decided_at >= report.created_at,
+        )
+        .limit(1)
+    ):
+        return "A previous unlinked disposal exists. Reconcile the stock before proceeding."
+    return None
+
+
+async def approve_damage_disposal(
+    db: AsyncSession,
+    store_id: UUID,
+    observation_id: UUID,
+    actor_id: UUID,
+    key: UUID,
+    body: DamageDisposalApproval,
+) -> InventoryRequest:
+    report = await damage_record(db, store_id, observation_id, lock=True)
+    if report.actor_id == actor_id:
+        raise CommandProblem(403, "MAKER_CHECKER_VIOLATION")
+    stock = await lock_custody(db, store_id, report.lot_id)
+    existing = await damage_disposal_status(db, report)
+    if existing and existing.state in ("PENDING", "APPROVED"):
+        raise CommandProblem(409, "DAMAGE_DISPOSAL_ALREADY_REQUESTED")
+    blocker = await damage_disposal_blocker(db, report)
+    if blocker:
+        raise CommandProblem(409, "DAMAGE_DISPOSAL_NOT_AVAILABLE")
+    stock.require_revision(body.expected_revision)
+    if stock.lot.safety_hold:
+        raise CommandProblem(409, "STOCK_RECONCILIATION_REQUIRED")
+    _available_for_disposal(stock, report.bin_id, "DAMAGE", report.quantity)
+    # The original damage observation is the maker's submission.
+    # The acting manager materializes and approves it in one transaction.
+    request = await _create_request(
+        db,
+        stock,
+        report.bin_id,
+        report.actor_id,
+        key,
+        "DISPOSAL",
+        report.quantity,
+        report.reason,
+        report.evidence_id,
+        cause="DAMAGE",
+        damage_observation_id=report.id,
+        audit_actor_id=actor_id,
+    )
+    await decide_request(
+        db,
+        request,
+        actor_id,
+        key,
+        Disposition(
+            action="approve",
+            expected_revision=request.revision,
+            reason="Reviewed original damage evidence and confirmed disposal.",
+        ),
+    )
+    return request
+
+
 async def _create_request(
     db: AsyncSession,
     stock: Custody,
@@ -351,6 +482,8 @@ async def _create_request(
     *,
     count_line_id: UUID | None = None,
     cause: str | None = None,
+    damage_observation_id: UUID | None = None,
+    audit_actor_id: UUID | None = None,
 ) -> InventoryRequest:
     await validate_evidence(db, stock.lot.store_id, evidence_id)
     request = InventoryRequest(
@@ -364,11 +497,12 @@ async def _create_request(
         revision=stock.summary.version,
         reason=reason,
         count_line_id=count_line_id,
+        damage_observation_id=damage_observation_id,
         cause=cause,
     )
     db.add(request)
     await db.flush()
-    _request_event(db, request, actor_id, key, "request")
+    _request_event(db, request, audit_actor_id or actor_id, key, "request")
     return request
 
 
@@ -397,6 +531,10 @@ async def decide_request(
 ) -> None:
     if request.maker_id == actor_id:
         raise CommandProblem(403, "MAKER_CHECKER_VIOLATION")
+    if request.damage_observation_id:
+        report = await damage_record(db, request.store_id, request.damage_observation_id)
+        if report.actor_id == actor_id:
+            raise CommandProblem(403, "MAKER_CHECKER_VIOLATION")
     if request.state != "PENDING" or request.revision != body.expected_revision:
         raise CommandProblem(409, "INVENTORY_REQUEST_REVISION_CONFLICT")
     if body.action == "approve":
@@ -454,7 +592,14 @@ def _request_event(
         actor_user_id=actor_id,
         store_id=request.store_id,
         request_id=key,
-        facts={"state": request.state, "quantity": str(request.quantity)},
+        facts={
+            "state": request.state,
+            "quantity": str(request.quantity),
+            "maker_id": str(request.maker_id),
+            "damage_observation_id": (
+                str(request.damage_observation_id) if request.damage_observation_id else None
+            ),
+        },
     )
 
 

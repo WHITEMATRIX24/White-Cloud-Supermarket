@@ -30,3 +30,45 @@ coverage/
 Thumbs.db
 vendor/*
 !vendor/README.md
+
+# Local Android test builds and runtime files
+/artifacts/uat/
+
+# Firebase private keys and local app configuration
+/secrets/
+**/google-services.json
+**/GoogleService-Info.plist
+**/firebase-service-account*.json
+
+# Local working artifacts and private test evidence
+/ui-review-captures/
+/receiver-update/
+/receiver-update-02/
+/receiver-update-03/
+/white-cloud-receiver-update-03/
+/white-cloud-git-history.txt
+/white-cloud-git-status.txt
+/white-cloud-structure.txt
+/*-update.py
+/*-fix.py
+/fix-*.py
+/restore-*.py
+/mobile-ui-first-pass.py
+/customer-visual-restore.py
+/picker-rider-dashboard.py
+/picker-rider-operations-ui.py
+/staff-availability-ui-polish.py
+/*-openapi.generated.json
+/sync-*-contract.py
+/backend/scripts/emulator_push_diagnostic.py
+/backend/scripts/emulator_staff_push_diagnostic.py
+**/config/wifi.json
+**/android/key.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+*.exe
+*.winmd
+!.env.prod.example
+/marketing-images-integration.py

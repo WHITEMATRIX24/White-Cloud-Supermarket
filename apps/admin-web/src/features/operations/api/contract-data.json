@@ -651,6 +651,71 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "display_name",
+                    "login_name",
+                    "employee_code",
+                    "status"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Status"
+            }
           }
         ]
       },
@@ -1356,6 +1421,23 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Id"
+            }
           }
         ]
       }
@@ -1674,6 +1756,23 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Id"
+            }
           }
         ]
       }
@@ -1752,9 +1851,177 @@
         }
       }
     },
+    "/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/cancel-delayed": {
+      "post": {
+        "summary": "Cancel Delayed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRevision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/cancellation": {
       "post": {
         "summary": "Approve Cancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRevision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/recovery": {
+      "get": {
+        "summary": "Recovery Options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/reschedule": {
+      "post": {
+        "summary": "Reschedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/revalidate": {
+      "post": {
+        "summary": "Revalidate",
         "parameters": [
           {
             "in": "path",
@@ -1883,6 +2150,63 @@
         }
       }
     },
+    "/v1/fulfilment/stores/{store_id}/pick-tasks/{task_id}/short-picks/{report_id}/retry": {
+      "post": {
+        "summary": "Retry Shortage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRevision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/ingestion/drafts": {
       "get": {
         "summary": "Manager Drafts",
@@ -1924,6 +2248,16 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_superseded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Superseded",
+              "type": "boolean"
             }
           }
         ]
@@ -2266,6 +2600,73 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_superseded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Superseded",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "name",
+                    "version"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ]
       }
@@ -2472,6 +2873,52 @@
         }
       }
     },
+    "/v1/manager/stores/{store_id}/cash-settlements/unsettled": {
+      "get": {
+        "summary": "Unsettled Cash Collections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/cash-settlements/{settlement_id}": {
       "get": {
         "summary": "Settlement Detail",
@@ -2602,6 +3049,198 @@
         ]
       }
     },
+    "/v1/manager/stores/{store_id}/categories": {
+      "get": {
+        "summary": "List Categories",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create Category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/categories/{category_id}": {
+      "put": {
+        "summary": "Update Category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Category Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/category-requests": {
+      "get": {
+        "summary": "Manager Requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/category-requests/{request_id}/decision": {
+      "post": {
+        "summary": "Review Category",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryDecision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/stores/{store_id}/closures": {
       "get": {
         "summary": "Closures",
@@ -2643,6 +3282,70 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/combo-images/render": {
+      "post": {
+        "summary": "Render Combo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComboImageRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/combo-images/sources": {
+      "get": {
+        "summary": "Combo Sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
             }
           }
         ]
@@ -3090,8 +3793,175 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "created_at",
+                    "quantity",
+                    "cause",
+                    "product_name"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cause",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cause"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_quantity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Quantity"
+            }
           }
         ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/inventory/damage-reports/{observation_id}/disposal": {
+      "get": {
+        "summary": "Damage Disposal Plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "observation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Observation Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/inventory/damage-reports/{observation_id}/disposal/approve": {
+      "post": {
+        "summary": "Approve Damage Disposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "observation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Observation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DamageDisposalApproval"
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/v1/manager/stores/{store_id}/inventory/exceptions": {
@@ -3347,6 +4217,122 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "created_at",
+                    "quantity",
+                    "cause",
+                    "product_name",
+                    "state",
+                    "kind"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cause",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cause"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_quantity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Quantity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request State"
+            }
           }
         ]
       }
@@ -3472,6 +4458,33 @@
           },
           "required": true
         }
+      }
+    },
+    "/v1/manager/stores/{store_id}/media/{media_id}/preview": {
+      "get": {
+        "summary": "Private Media Preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/v1/manager/stores/{store_id}/media/{media_id}/state": {
@@ -3784,6 +4797,109 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "created_at",
+                    "public_ref",
+                    "payable_paise",
+                    "status",
+                    "window_start"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "through_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Through Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "APP",
+                    "PHONE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
             }
           }
         ]
@@ -4363,6 +5479,218 @@
         ]
       }
     },
+    "/v1/manager/stores/{store_id}/products/{version_id}/image-discovery": {
+      "get": {
+        "summary": "Discover Images",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/products/{version_id}/image-discovery/compare": {
+      "post": {
+        "summary": "Compare Image",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageChoice"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/products/{version_id}/image-discovery/import": {
+      "post": {
+        "summary": "Import Marketing Image",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportMarketingImage"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/products/{version_id}/image-discovery/preview": {
+      "get": {
+        "summary": "Suggested Preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "food",
+                "beauty",
+                "products",
+                "commons",
+                "receiver",
+                "web"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barcode",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Barcode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "evidence_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Evidence Id"
+            }
+          }
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/products/{version_id}/media": {
       "get": {
         "summary": "Review Media",
@@ -4435,6 +5763,52 @@
         }
       }
     },
+    "/v1/manager/stores/{store_id}/push-deliveries": {
+      "get": {
+        "summary": "Push Monitor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/push-status": {
+      "get": {
+        "summary": "Push Status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/reports/{kind}/print": {
       "get": {
         "summary": "Operational Report",
@@ -4462,7 +5836,8 @@
                 "cash-settlements",
                 "delivery-exceptions",
                 "reconciliation",
-                "payments"
+                "payments",
+                "wastage"
               ],
               "title": "Kind",
               "type": "string"
@@ -4500,6 +5875,20 @@
                 }
               ],
               "title": "Through Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "output",
+            "required": false,
+            "schema": {
+              "default": "print",
+              "enum": [
+                "print",
+                "csv"
+              ],
+              "title": "Output",
+              "type": "string"
             }
           }
         ]
@@ -4558,6 +5947,120 @@
         ]
       }
     },
+    "/v1/manager/stores/{store_id}/supplier-requests": {
+      "get": {
+        "summary": "Manager Supplier Requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/supplier-requests/{request_id}/decision": {
+      "post": {
+        "summary": "Review Supplier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierDecision"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/stores/{store_id}/support-cases": {
       "get": {
         "summary": "Store Queue",
@@ -4599,6 +6102,23 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Id"
             }
           }
         ]
@@ -4782,6 +6302,135 @@
         }
       }
     },
+    "/v1/manager/stores/{store_id}/support-cases/{case_id}/return": {
+      "get": {
+        "summary": "Customer Return Plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Customer Return Command",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnCommand"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/support-cases/{case_id}/return/disposal/{scan_id}": {
+      "post": {
+        "summary": "Return Disposal Request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Scan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_return_disposal_request_v1_manager_stores__store_id__support_cases__case_id__return_disposal__scan_id__post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/stores/{store_id}/support-cases/{case_id}/state": {
       "post": {
         "summary": "Change State",
@@ -4947,6 +6596,33 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/StateAction"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/staff/ingestion/evidence": {
+      "post": {
+        "summary": "Add Evidence",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_evidence_v1_staff_ingestion_evidence_post"
               }
             }
           },
@@ -5153,6 +6829,156 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "product_name",
+                    "physical_on_hand",
+                    "available",
+                    "blocked_on_hand",
+                    "batch_no",
+                    "expires_on"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stock_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "AVAILABLE",
+                    "OUT_OF_STOCK",
+                    "BLOCKED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stock State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_available",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Available"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_available",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Available"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expires_before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expires Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shelf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shelf"
+            }
           }
         ]
       }
@@ -5225,6 +7051,121 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "product_name",
+                    "physical_on_hand",
+                    "available",
+                    "blocked_on_hand",
+                    "sku_code"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stock_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "AVAILABLE",
+                    "OUT_OF_STOCK",
+                    "BLOCKED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stock State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_available",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Available"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_available",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Available"
             }
           }
         ]
@@ -6320,6 +8261,40 @@
         "title": "EditRevision",
         "type": "object"
       },
+      "RescheduleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_agreed": {
+            "title": "Customer Agreed",
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "maximum": 2147483646,
+            "minimum": 1,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 240,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "starts_at",
+          "customer_agreed",
+          "reason"
+        ],
+        "title": "RescheduleInput",
+        "type": "object"
+      },
       "ListingBody": {
         "additionalProperties": false,
         "properties": {
@@ -6451,6 +8426,18 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "replace_price_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Price Id"
           },
           "starts_at": {
             "format": "date-time",
@@ -6625,6 +8612,165 @@
         "title": "CashVarianceReview",
         "type": "object"
       },
+      "CategoryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "additional_fields": {
+            "items": {
+              "enum": [
+                "manufacturer",
+                "importer",
+                "country_of_origin",
+                "storage_instructions",
+                "consumer_care",
+                "ingredients",
+                "nutrition",
+                "nutrition_basis",
+                "serving_size",
+                "allergens",
+                "may_contain",
+                "veg_non_veg",
+                "fssai"
+              ],
+              "type": "string"
+            },
+            "maxItems": 13,
+            "title": "Additional Fields",
+            "type": "array"
+          },
+          "expected_revision": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "expiry_required": {
+            "default": false,
+            "title": "Expiry Required",
+            "type": "boolean"
+          },
+          "food": {
+            "default": false,
+            "title": "Food",
+            "type": "boolean"
+          },
+          "min_shelf_life_days": {
+            "default": 0,
+            "maximum": 3650,
+            "minimum": 0,
+            "title": "Min Shelf Life Days",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reason"
+        ],
+        "title": "CategoryInput",
+        "type": "object"
+      },
+      "CategoryDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "expiry_required": {
+            "default": false,
+            "title": "Expiry Required",
+            "type": "boolean"
+          },
+          "food": {
+            "default": false,
+            "title": "Food",
+            "type": "boolean"
+          },
+          "min_shelf_life_days": {
+            "default": 0,
+            "maximum": 3650,
+            "minimum": 0,
+            "title": "Min Shelf Life Days",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "reason"
+        ],
+        "title": "CategoryDecision",
+        "type": "object"
+      },
+      "ComboImageRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "composition_rights_confirmed": {
+            "const": true,
+            "title": "Composition Rights Confirmed",
+            "type": "boolean"
+          },
+          "layout": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "row",
+              "grid"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
+          "media_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Media Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids",
+          "composition_rights_confirmed"
+        ],
+        "title": "ComboImageRequest",
+        "type": "object"
+      },
       "Review": {
         "additionalProperties": false,
         "properties": {
@@ -6648,6 +8794,28 @@
           "reason"
         ],
         "title": "Review",
+        "type": "object"
+      },
+      "DamageDisposalApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "maximum": 9223372036854776000,
+            "minimum": 1,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "confirmed"
+        ],
+        "title": "DamageDisposalApproval",
         "type": "object"
       },
       "Acknowledgement": {
@@ -6894,6 +9062,14 @@
               }
             ],
             "title": "Order Item Id"
+          },
+          "return_items": {
+            "items": {
+              "$ref": "#/components/schemas/RequestedItem"
+            },
+            "maxItems": 50,
+            "title": "Return Items",
+            "type": "array"
           }
         },
         "required": [
@@ -6901,6 +9077,28 @@
           "message"
         ],
         "title": "CaseInput",
+        "type": "object"
+      },
+      "RequestedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "quantity": {
+            "exclusiveMinimum": 0,
+            "maximum": 99,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku_id": {
+            "format": "uuid",
+            "title": "Sku Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku_id",
+          "quantity"
+        ],
+        "title": "RequestedItem",
         "type": "object"
       },
       "RefundInput": {
@@ -6975,6 +9173,117 @@
         "title": "CheckRequest",
         "type": "object"
       },
+      "ImageChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "barcode": {
+            "default": "",
+            "maxLength": 14,
+            "title": "Barcode",
+            "type": "string"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "provider": {
+            "enum": [
+              "food",
+              "beauty",
+              "products",
+              "commons",
+              "receiver",
+              "web"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "token": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "ImageChoice",
+        "type": "object"
+      },
+      "ImportMarketingImage": {
+        "additionalProperties": false,
+        "properties": {
+          "barcode": {
+            "default": "",
+            "maxLength": 14,
+            "title": "Barcode",
+            "type": "string"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "exact_match_confirmed": {
+            "const": true,
+            "title": "Exact Match Confirmed",
+            "type": "boolean"
+          },
+          "expected_checksum": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Expected Checksum",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "food",
+              "beauty",
+              "products",
+              "commons",
+              "receiver",
+              "web"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "rights_reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Rights Reason",
+            "type": "string"
+          },
+          "token": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "exact_match_confirmed",
+          "rights_reason",
+          "expected_checksum"
+        ],
+        "title": "ImportMarketingImage",
+        "type": "object"
+      },
       "Body_upload_v1_manager_stores__store_id__products__version_id__media_post": {
         "properties": {
           "alt_text": {
@@ -7002,6 +9311,31 @@
           "alt_text"
         ],
         "title": "Body_upload_v1_manager_stores__store_id__products__version_id__media_post",
+        "type": "object"
+      },
+      "SupplierDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "reason"
+        ],
+        "title": "SupplierDecision",
         "type": "object"
       },
       "StaffMessageInput": {
@@ -7075,6 +9409,158 @@
           "reason"
         ],
         "title": "Remedy",
+        "type": "object"
+      },
+      "ReturnCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "approve",
+              "collect",
+              "receive",
+              "review",
+              "cancel"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Id"
+          },
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "dispositions": {
+            "additionalProperties": {
+              "enum": [
+                "KEEP_BLOCKED",
+                "SELLABLE",
+                "DISPOSAL_REQUIRED"
+              ],
+              "type": "string"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Dispositions",
+            "type": "object"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "intact_packaging": {
+            "default": false,
+            "title": "Intact Packaging",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SelectedReturnLine"
+            },
+            "maxItems": 4950,
+            "title": "Lines",
+            "type": "array"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PICKUP",
+                  "DROPOFF",
+                  "NO_COLLECTION"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "reason": {
+            "maxLength": 240,
+            "minLength": 4,
+            "title": "Reason",
+            "type": "string"
+          },
+          "rider_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Id"
+          }
+        },
+        "required": [
+          "action",
+          "expected_revision",
+          "reason",
+          "confirmed"
+        ],
+        "title": "ReturnCommand",
+        "type": "object"
+      },
+      "SelectedReturnLine": {
+        "additionalProperties": false,
+        "properties": {
+          "quantity": {
+            "exclusiveMinimum": 0,
+            "maximum": 99,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "scan_id": {
+            "format": "uuid",
+            "title": "Scan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scan_id",
+          "quantity"
+        ],
+        "title": "SelectedReturnLine",
+        "type": "object"
+      },
+      "Body_return_disposal_request_v1_manager_stores__store_id__support_cases__case_id__return_disposal__scan_id__post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 240,
+            "minLength": 4,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "file"
+        ],
+        "title": "Body_return_disposal_request_v1_manager_stores__store_id__support_cases__case_id__return_disposal__scan_id__post",
         "type": "object"
       },
       "Transition": {
@@ -7405,6 +9891,52 @@
         ],
         "title": "StateAction",
         "type": "object"
+      },
+      "Body_add_evidence_v1_staff_ingestion_evidence_post": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/EvidenceCategory"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "category",
+          "file"
+        ],
+        "title": "Body_add_evidence_v1_staff_ingestion_evidence_post",
+        "type": "object"
+      },
+      "EvidenceCategory": {
+        "enum": [
+          "LABEL",
+          "PRODUCT_IMAGE",
+          "PRODUCT",
+          "LOT",
+          "INVOICE",
+          "FRONT",
+          "BACK",
+          "INGREDIENTS",
+          "NUTRITION",
+          "ALLERGEN",
+          "REGULATORY",
+          "BATCH_MANUFACTURE",
+          "EXPIRY",
+          "PRINTED_MRP",
+          "PURCHASE"
+        ],
+        "title": "EvidenceCategory",
+        "type": "string"
       }
     }
   }

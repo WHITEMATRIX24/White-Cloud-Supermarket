@@ -27,10 +27,12 @@ from app.modules.audit.service import record_event
 from app.modules.authenticity.service import lot_decision, product_decision
 from app.modules.catalogue.commands import authorize, claim
 from app.modules.catalogue.decisions import approval, decide_data, decide_lot, decide_product
+from app.modules.catalogue.media_models import ProductMedia
 from app.modules.catalogue.models import Category, ProductVersion, Sku, SkuBarcode
 from app.modules.catalogue.publication import (
     CatalogueItem,
     change_listing,
+    current_price,
     publication_status,
     schedule_price,
     store_listing,
@@ -54,6 +56,8 @@ from app.modules.catalogue.versions import (
     assess_version,
     create_revision,
     lock_sku,
+    missing_label_fields,
+    required_label_fields,
     scoped_version,
     version_contributors,
 )
@@ -68,14 +72,19 @@ from app.modules.ingestion.evidence import (
     evidence_for_store,
     upload,
 )
-from app.modules.ingestion.review import submitted_version_ids, submitted_versions
+from app.modules.ingestion.review import (
+    correction_in_progress,
+    submitted_versions,
+    superseded_correction_versions,
+    withdrawn_only_versions,
+)
 from app.modules.inventory.eligibility import (
     defer_authenticity_hold,
     lot_details,
     received_versions,
-    store_version_ids,
     version_lot_ids,
 )
+from app.modules.platform.models import Store
 from app.modules.platform.stores import is_active_store
 
 
@@ -180,6 +189,7 @@ class PriceBody(ListingBody):
     currency: Literal["INR"] = "INR"
     starts_at: AwareDatetime
     ends_at: AwareDatetime
+    replace_price_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_interval(self) -> Self:
@@ -249,6 +259,10 @@ class ReviewDecision(BaseModel):
 
 
 class ReviewItem(BaseModel):
+    review_status: str = "PENDING"
+    correction_in_progress: bool = False
+    version: int
+    superseded: bool = False
     product_version_id: UUID
     sku_id: UUID
     name: str
@@ -263,7 +277,17 @@ class ReviewPage(BaseModel):
     next_after: UUID | None
 
 
+class CurrentPriceView(BaseModel):
+    id: UUID
+    price_paise: int
+    starts_at: datetime
+    ends_at: datetime
+
+
 class ProductReview(ReviewItem):
+    missing_label_fields: list[str] = []
+    required_label_fields: dict[str, list[str]] = {}
+    current_price: CurrentPriceView | None = None
     label: LabelContent | None
     contributor_ids: list[UUID]
     lot_ids: list[UUID]
@@ -380,6 +404,7 @@ async def revise_version(
         return RevisionResult.model_validate(command.result)
     base = await scoped_version(db, body.store_id, base_id)
     await lock_sku(db, base.sku_id)
+    await scoped_version(db, body.store_id, base_id)
     version = await create_revision(db, base, body.store_id, actor.user_id, body.content)
     record_event(
         db,
@@ -418,6 +443,7 @@ async def product_data_decision(
         return DecisionResult.model_validate(command.result)
     version = await scoped_version(db, body.store_id, version_id)
     await lock_sku(db, version.sku_id)
+    await scoped_version(db, body.store_id, version_id)
     outcome = {
         "approve": "APPROVED",
         "reject": "REJECTED",
@@ -460,6 +486,7 @@ async def product_verification(
         return DecisionResult.model_validate(command.result)
     version = await scoped_version(db, body.store_id, version_id)
     await lock_sku(db, version.sku_id)
+    await scoped_version(db, body.store_id, version_id)
     outcome = {"verify": "VERIFIED", "hold": "HELD", "reject": "REJECTED"}[action]
     try:
         async with db.begin_nested():
@@ -570,6 +597,7 @@ async def set_listing(
         return ListingResult.model_validate(command.result)
     version = await scoped_version(db, body.store_id, version_id)
     await lock_sku(db, version.sku_id)
+    await scoped_version(db, body.store_id, version_id)
     listing = await change_listing(
         db,
         body.store_id,
@@ -600,13 +628,15 @@ async def set_price(
     db: Db,
 ) -> PriceResult:
     await authorize(db, actor, body.store_id, PermissionCode.STORE_PRICE)
-    command = await claim(
-        db, actor.user_id, key, f"price:{version_id}", body.model_dump(mode="json")
-    )
+    payload = body.model_dump(mode="json")
+    if body.replace_price_id is None:
+        payload.pop("replace_price_id", None)
+    command = await claim(db, actor.user_id, key, f"price:{version_id}", payload)
     if command.result is not None:
         return PriceResult.model_validate(command.result)
     version = await scoped_version(db, body.store_id, version_id)
     await lock_sku(db, version.sku_id)
+    await scoped_version(db, body.store_id, version_id)
     price, revision = await schedule_price(
         db,
         body.store_id,
@@ -618,6 +648,7 @@ async def set_price(
         price_paise=body.price_paise,
         starts_at=body.starts_at,
         ends_at=body.ends_at,
+        replace_price_id=body.replace_price_id,
     )
     return await _save(db, command, PriceResult(price_id=price.id, listing_revision=revision))
 
@@ -759,31 +790,82 @@ async def review_queue(
     db: Db,
     after: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    include_superseded: bool = False,
+    q: Annotated[str, Query(max_length=100)] = "",
+    sort_by: Literal["name", "version"] | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
 ) -> ReviewPage:
     await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
-    origin = select(ProductVersionOrigin.product_version_id).where(
-        ProductVersionOrigin.store_id == store_id
+    scoped = union(
+        select(ProductVersionOrigin.product_version_id).where(
+            ProductVersionOrigin.store_id == store_id,
+            ProductVersionOrigin.product_version_id.not_in(withdrawn_only_versions(store_id)),
+        ),
+        received_versions(store_id),
+        submitted_versions(store_id),
     )
-    if after is not None:
-        origin = origin.where(ProductVersionOrigin.product_version_id > after)
-    submitted = set(
-        await db.scalars(origin.order_by(ProductVersionOrigin.product_version_id).limit(limit + 1))
+    stmt = (
+        select(ProductVersion.id)
+        .join(Sku, Sku.id == ProductVersion.sku_id)
+        .where(ProductVersion.id.in_(scoped), Sku.is_active)
     )
-    received = await store_version_ids(db, store_id, after, limit + 1)
-    ingested = await submitted_version_ids(db, store_id, after, limit + 1)
-    ids = sorted(submitted.union(received, ingested))
+    superseded = superseded_correction_versions(store_id)
+    if not include_superseded:
+        stmt = stmt.where(ProductVersion.id.not_in(superseded))
+    if q.strip():
+        term = q.strip()
+        stmt = stmt.where(
+            or_(
+                ProductVersion.name.icontains(term, autoescape=True),
+                ProductVersion.brand.icontains(term, autoescape=True),
+                Sku.sku_code.icontains(term, autoescape=True),
+                select(SkuBarcode.id)
+                .where(
+                    SkuBarcode.sku_id == ProductVersion.sku_id,
+                    SkuBarcode.retired_at.is_(None),
+                    SkuBarcode.normalized_code.icontains(term, autoescape=True),
+                )
+                .exists(),
+            )
+        )
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = ProductVersion.version if sort_by == "version" else ProductVersion.name
+        stmt = stmt.order_by(
+            (col.asc() if direction == "asc" else col.desc()).nulls_last(), ProductVersion.id
+        ).offset(offset)
+    else:
+        if after is not None:
+            stmt = stmt.where(ProductVersion.id > after)
+        stmt = stmt.order_by(ProductVersion.id)
+    ids = list(await db.scalars(stmt.limit(limit + 1)))
+    historical = set(await db.scalars(superseded)) if include_superseded else set()
     entries = []
     now = datetime.now(UTC)
     for version_id in ids[:limit]:
         version = await db.get(ProductVersion, version_id)
         listing = await store_listing(db, store_id, version.sku_id)
         issues, _ = await publication_status(db, store_id, version, listing, at=now)
+        decision = await approval(db, store_id, version_id)
+        correcting = await correction_in_progress(db, store_id, version_id)
         entries.append(
             ReviewItem(
+                correction_in_progress=correcting,
+                review_status="AWAITING_RECEIVER"
+                if correcting
+                else (
+                    decision.outcome
+                    if decision and decision.outcome != "CORRECTION_REQUESTED"
+                    else "PENDING"
+                ),
+                version=version.version,
+                superseded=version.id in historical,
                 product_version_id=version.id,
                 sku_id=version.sku_id,
                 name=version.name,
-                approval=await _decision_view(db, await approval(db, store_id, version_id)),
+                approval=await _decision_view(db, decision),
                 authenticity=await _decision_view(
                     db, await product_decision(db, store_id, version_id)
                 ),
@@ -800,11 +882,12 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
     version = await scoped_version(db, store_id, version_id)
     listing = await store_listing(db, store_id, version.sku_id)
     reasons, _ = await publication_status(db, store_id, version, listing, at=datetime.now(UTC))
-    _, _, label = await assess_version(db, version)
+    _, policy, label = await assess_version(db, version)
     lots = await version_lot_ids(db, store_id, version_id, limit=101)
     scoped = union(
         select(ProductVersionOrigin.product_version_id).where(
-            ProductVersionOrigin.store_id == store_id
+            ProductVersionOrigin.store_id == store_id,
+            ProductVersionOrigin.product_version_id.not_in(withdrawn_only_versions(store_id)),
         ),
         received_versions(store_id),
         submitted_versions(store_id),
@@ -822,7 +905,38 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
         .limit(50)
     )
     sku = await db.get(Sku, version.sku_id)
+    price = await current_price(db, listing, version.id, datetime.now(UTC)) if listing else None
+    superseded = superseded_correction_versions(store_id).subquery()
+    decision = await approval(db, store_id, version_id)
+    correcting = await correction_in_progress(db, store_id, version_id)
     return ProductReview(
+        correction_in_progress=correcting,
+        review_status="AWAITING_RECEIVER"
+        if correcting
+        else (
+            decision.outcome
+            if decision and decision.outcome != "CORRECTION_REQUESTED"
+            else "PENDING"
+        ),
+        superseded=bool(
+            await db.scalar(
+                select(superseded.c.submitted_version_id).where(
+                    superseded.c.submitted_version_id == version.id
+                )
+            )
+        ),
+        missing_label_fields=missing_label_fields(label, policy) if label else [],
+        required_label_fields=required_label_fields(label.is_packaged_food, policy)
+        if label
+        else {},
+        current_price=CurrentPriceView(
+            id=price.id,
+            price_paise=price.price_paise,
+            starts_at=price.starts_at,
+            ends_at=price.ends_at,
+        )
+        if price
+        else None,
         product_version_id=version_id,
         sku_id=version.sku_id,
         name=version.name,
@@ -862,7 +976,8 @@ async def catalogue_reference(
     if kind in {"versions", "skus"}:
         scope = union(
             select(ProductVersionOrigin.product_version_id).where(
-                ProductVersionOrigin.store_id == store_id
+                ProductVersionOrigin.store_id == store_id,
+                ProductVersionOrigin.product_version_id.not_in(withdrawn_only_versions(store_id)),
             ),
             received_versions(store_id),
             submitted_versions(store_id),
@@ -901,6 +1016,41 @@ async def _start_catalogue_read(db: AsyncSession, store_id: UUID) -> None:
         raise CommandProblem(404, "STORE_NOT_FOUND")
 
 
+async def _start_combined_read(db: AsyncSession) -> None:
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+
+
+async def _published_media_pairs(
+    db: AsyncSession, version_ids: set[UUID]
+) -> set[tuple[UUID, UUID]]:
+    if not version_ids:
+        return set()
+    rows = (
+        await db.execute(
+            select(ProductMedia.store_id, ProductMedia.version_id).where(
+                ProductMedia.version_id.in_(version_ids),
+                ProductMedia.state == "PUBLISHED",
+            )
+        )
+    ).all()
+    return {(store_id, version_id) for store_id, version_id in rows}
+
+
+def _merge_combined_offers(
+    offers: list[CatalogueItem], *, media_pairs: set[tuple[UUID, UUID]]
+) -> CatalogueItem:
+    representative = min(
+        offers,
+        key=lambda item: (
+            0 if (item.store_id, item.product_version_id) in media_pairs else 1,
+            item.price_paise,
+            str(item.store_id or ""),
+        ),
+    )
+    total_available = min(sum(item.available for item in offers), 2_147_483_647)
+    return representative.model_copy(update={"available": total_available})
+
+
 class PublicCategory(BaseModel):
     id: UUID
     name: str
@@ -921,30 +1071,42 @@ def _category_branch(category_id: UUID):
 
 
 @router.get("/catalogue/categories", tags=["customer catalogue"], responses={404: READ_ERRORS[404]})
-async def public_categories(store_id: UUID, db: Db) -> list[PublicCategory]:
-    await _start_catalogue_read(db, store_id)
+async def public_categories(db: Db, store_id: UUID | None = None) -> list[PublicCategory]:
+    if store_id is not None:
+        await _start_catalogue_read(db, store_id)
+    else:
+        await _start_combined_read(db)
     now = datetime.now(UTC)
     categories = {
         category.id: category
         for category in await db.scalars(select(Category).where(Category.is_active))
     }
     visible: set[UUID] = set()
-    after = None
+    after_sku: UUID | None = None
+    after_store: UUID | None = None
     while True:
         query = (
             select(StoreListing, ProductVersion)
             .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
-            .where(StoreListing.store_id == store_id, StoreListing.enabled)
-            .order_by(StoreListing.sku_id)
+            .join(Store, Store.id == StoreListing.store_id)
+            .where(Store.is_active, StoreListing.enabled)
+            .order_by(StoreListing.sku_id, StoreListing.store_id)
             .limit(100)
         )
-        if after:
-            query = query.where(StoreListing.sku_id > after)
+        if store_id is not None:
+            query = query.where(StoreListing.store_id == store_id)
+        if after_sku is not None and after_store is not None:
+            query = query.where(
+                or_(
+                    StoreListing.sku_id > after_sku,
+                    (StoreListing.sku_id == after_sku) & (StoreListing.store_id > after_store),
+                )
+            )
         batch = (await db.execute(query)).all()
         for listing, version in batch:
             if version.category_id in visible or version.category_id not in categories:
                 continue
-            _, item = await publication_status(db, store_id, version, listing, at=now)
+            _, item = await publication_status(db, listing.store_id, version, listing, at=now)
             if item:
                 parent = item.category_id
                 while parent in categories and parent not in visible:
@@ -952,7 +1114,8 @@ async def public_categories(store_id: UUID, db: Db) -> list[PublicCategory]:
                     parent = categories[parent].parent_id
         if len(batch) < 100:
             break
-        after = batch[-1][0].sku_id
+        after_sku = batch[-1][0].sku_id
+        after_store = batch[-1][0].store_id
     return [
         PublicCategory(
             id=row.id, name=row.name, parent_id=row.parent_id if row.parent_id in visible else None
@@ -965,58 +1128,162 @@ async def public_categories(store_id: UUID, db: Db) -> list[PublicCategory]:
 
 @router.get("/catalogue", tags=["customer catalogue"], responses={404: READ_ERRORS[404]})
 async def catalogue(
-    store_id: UUID,
     db: Db,
+    store_id: UUID | None = None,
     after: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     q: Annotated[str, Query(max_length=100)] = "",
     category_id: UUID | None = None,
 ) -> CataloguePage:
-    await _start_catalogue_read(db, store_id)
-    items = []
+    if store_id is not None:
+        await _start_catalogue_read(db, store_id)
+    else:
+        await _start_combined_read(db)
+    items: list[CatalogueItem] = []
     now = datetime.now(UTC)
+    if store_id is not None:
+        while len(items) <= limit:
+            query = (
+                select(StoreListing, ProductVersion)
+                .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+                .where(StoreListing.store_id == store_id, StoreListing.enabled)
+            )
+            if q.strip():
+                query = query.where(
+                    or_(
+                        ProductVersion.name.icontains(q.strip(), autoescape=True),
+                        ProductVersion.brand.icontains(q.strip(), autoescape=True),
+                        ProductVersion.variant.icontains(q.strip(), autoescape=True),
+                        select(SkuBarcode.id)
+                        .where(
+                            SkuBarcode.sku_id == ProductVersion.sku_id,
+                            SkuBarcode.retired_at.is_(None),
+                            SkuBarcode.normalized_code.icontains(q.strip(), autoescape=True),
+                        )
+                        .exists(),
+                    )
+                )
+            if category_id:
+                query = query.where(
+                    ProductVersion.category_id.in_(select(_category_branch(category_id).c.id))
+                )
+            if after is not None:
+                query = query.where(StoreListing.sku_id > after)
+            listings = (await db.execute(query.order_by(StoreListing.sku_id).limit(100))).all()
+            for listing, version in listings:
+                _, entry = await publication_status(db, store_id, version, listing, at=now)
+                if entry:
+                    items.append(entry)
+                    if len(items) > limit:
+                        return CataloguePage(
+                            items=items[:limit], next_after=items[limit - 1].sku_id
+                        )
+            if len(listings) < 100:
+                break
+            after = listings[-1][0].sku_id
+        return CataloguePage(items=items, next_after=None)
+
     while len(items) <= limit:
-        query = (
-            select(StoreListing, ProductVersion)
+        sku_query = (
+            select(StoreListing.sku_id)
+            .distinct()
             .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
-            .where(StoreListing.store_id == store_id, StoreListing.enabled)
+            .join(Store, Store.id == StoreListing.store_id)
+            .where(Store.is_active, StoreListing.enabled)
         )
         if q.strip():
-            query = query.where(
+            sku_query = sku_query.where(
                 or_(
                     ProductVersion.name.icontains(q.strip(), autoescape=True),
                     ProductVersion.brand.icontains(q.strip(), autoescape=True),
                     ProductVersion.variant.icontains(q.strip(), autoescape=True),
+                    select(SkuBarcode.id)
+                    .where(
+                        SkuBarcode.sku_id == ProductVersion.sku_id,
+                        SkuBarcode.retired_at.is_(None),
+                        SkuBarcode.normalized_code.icontains(q.strip(), autoescape=True),
+                    )
+                    .exists(),
                 )
             )
         if category_id:
-            query = query.where(
+            sku_query = sku_query.where(
                 ProductVersion.category_id.in_(select(_category_branch(category_id).c.id))
             )
         if after is not None:
-            query = query.where(StoreListing.sku_id > after)
-        listings = (await db.execute(query.order_by(StoreListing.sku_id).limit(100))).all()
-        for listing, version in listings:
-            _, entry = await publication_status(db, store_id, version, listing, at=now)
-            if entry:
-                items.append(entry)
-                if len(items) > limit:
-                    return CataloguePage(items=items[:limit], next_after=items[limit - 1].sku_id)
-        if len(listings) < 100:
+            sku_query = sku_query.where(StoreListing.sku_id > after)
+        batch_skus = list(await db.scalars(sku_query.order_by(StoreListing.sku_id).limit(50)))
+        if not batch_skus:
             break
-        after = listings[-1][0].sku_id
+        listings = (
+            await db.execute(
+                select(StoreListing, ProductVersion)
+                .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+                .join(Store, Store.id == StoreListing.store_id)
+                .where(
+                    StoreListing.sku_id.in_(batch_skus),
+                    Store.is_active,
+                    StoreListing.enabled,
+                )
+                .order_by(StoreListing.sku_id, StoreListing.store_id)
+            )
+        ).all()
+        media_pairs = await _published_media_pairs(db, {version.id for _, version in listings})
+        by_sku: dict[UUID, list[CatalogueItem]] = {}
+        for listing, version in listings:
+            _, entry = await publication_status(db, listing.store_id, version, listing, at=now)
+            if entry:
+                by_sku.setdefault(entry.sku_id, []).append(entry)
+        for sku_id in batch_skus:
+            offers = by_sku.get(sku_id)
+            if not offers:
+                continue
+            items.append(_merge_combined_offers(offers, media_pairs=media_pairs))
+            if len(items) > limit:
+                return CataloguePage(items=items[:limit], next_after=items[limit - 1].sku_id)
+        if len(batch_skus) < 50:
+            break
+        after = batch_skus[-1]
     return CataloguePage(items=items, next_after=None)
 
 
 @router.get(
     "/catalogue/products/{sku_id}", tags=["customer catalogue"], responses={404: READ_ERRORS[404]}
 )
-async def product_details(sku_id: UUID, store_id: UUID, db: Db) -> CatalogueItem:
-    await _start_catalogue_read(db, store_id)
-    listing = await store_listing(db, store_id, sku_id)
-    if listing and listing.enabled:
-        version = await db.get(ProductVersion, listing.product_version_id)
-        _, entry = await publication_status(db, store_id, version, listing, at=datetime.now(UTC))
+async def product_details(sku_id: UUID, db: Db, store_id: UUID | None = None) -> CatalogueItem:
+    if store_id is not None:
+        await _start_catalogue_read(db, store_id)
+        listing = await store_listing(db, store_id, sku_id)
+        if listing and listing.enabled:
+            version = await db.get(ProductVersion, listing.product_version_id)
+            _, entry = await publication_status(
+                db, store_id, version, listing, at=datetime.now(UTC)
+            )
+            if entry:
+                return entry
+        raise CommandProblem(404, "PRODUCT_NOT_AVAILABLE")
+
+    await _start_combined_read(db)
+    now = datetime.now(UTC)
+    listings = (
+        await db.execute(
+            select(StoreListing, ProductVersion)
+            .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+            .join(Store, Store.id == StoreListing.store_id)
+            .where(
+                StoreListing.sku_id == sku_id,
+                Store.is_active,
+                StoreListing.enabled,
+            )
+            .order_by(StoreListing.store_id)
+        )
+    ).all()
+    media_pairs = await _published_media_pairs(db, {version.id for _, version in listings})
+    offers: list[CatalogueItem] = []
+    for listing, version in listings:
+        _, entry = await publication_status(db, listing.store_id, version, listing, at=now)
         if entry:
-            return entry
+            offers.append(entry)
+    if offers:
+        return _merge_combined_offers(offers, media_pairs=media_pairs)
     raise CommandProblem(404, "PRODUCT_NOT_AVAILABLE")

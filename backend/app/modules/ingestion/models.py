@@ -96,7 +96,9 @@ class Draft(Base):
             "(state = 'SUBMITTED' AND submitted_version_id IS NOT NULL"
             " AND submitted_sku_id IS NOT NULL AND submitted_at IS NOT NULL)"
             " OR (state <> 'SUBMITTED' AND submitted_version_id IS NULL"
-            " AND submitted_sku_id IS NULL AND submitted_at IS NULL)",
+            " AND submitted_sku_id IS NULL AND submitted_at IS NULL)"
+            " OR (state = 'ABANDONED' AND submitted_version_id IS NOT NULL"
+            " AND submitted_sku_id IS NOT NULL AND submitted_at IS NOT NULL)",
             name="ck_ingestion_submission",
         ),
         Index("ix_ingestion_draft_review", "store_id", "state", "id"),
@@ -118,6 +120,11 @@ class Draft(Base):
     revision: Mapped[int] = mapped_column(server_default="1")
     trust_tier: Mapped[int] = mapped_column(server_default="4")
     trust_reasons: Mapped[list[str]] = mapped_column(JSONB)
+    correction_source_id: Mapped[UUID | None] = mapped_column(ForeignKey("ingestion_drafts.id"))
+    correction_decision_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("product_data_decisions.id"), unique=True
+    )
+    correction_reason: Mapped[str | None] = mapped_column(String(500))
     submitted_sku_id: Mapped[UUID | None]
     submitted_version_id: Mapped[UUID | None]
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

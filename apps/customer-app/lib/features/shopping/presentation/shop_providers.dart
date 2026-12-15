@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:white_cloud_customer/core/error/failure.dart';
@@ -24,7 +26,12 @@ final customerIdProvider = Provider<String?>(
 
 final cartProvider = FutureProvider.autoDispose<Cart?>((ref) async {
   if (ref.watch(customerIdProvider) == null) return null;
-  return requireResult(await ref.watch(shopProvider).cart());
+  final cart = requireResult(await ref.watch(shopProvider).cart());
+  if (ref.mounted && cart?.pendingOrderId != null) {
+    final timer = Timer(const Duration(seconds: 15), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
+  return cart;
 }, retry: (_, _) => null);
 
 final addressesProvider = FutureProvider.autoDispose<List<Address>>((
@@ -51,21 +58,45 @@ typedef DeliverySelection = ({
   Service service,
 });
 
+final browseAllStoresProvider = NotifierProvider<BrowseAllStores, bool>(
+  BrowseAllStores.new,
+);
+
+class BrowseAllStores extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen<String?>(customerIdProvider, (previous, next) {
+      if (previous != null && previous != next) state = false;
+    });
+    return false;
+  }
+
+  void setEnabled({required bool value}) => state = value;
+}
+
 class DeliveryContext extends Notifier<DeliverySelection?> {
   @override
   DeliverySelection? build() {
-    ref.watch(customerIdProvider);
+    ref.listen<String?>(customerIdProvider, (previous, next) {
+      if (previous != null && previous != next) state = null;
+    });
     return null;
   }
 
-  void select(DeliverySelection selection) => state = selection;
+  void select(DeliverySelection selection) {
+    ref.read(browseAllStoresProvider.notifier).setEnabled(value: false);
+    state = selection;
+  }
+
   void clear() => state = null;
 }
 
 final resolvedDeliveryProvider = FutureProvider.autoDispose<DeliverySelection?>(
   (ref) async {
     final chosen = ref.watch(deliveryContextProvider);
+    final browseAll = ref.watch(browseAllStoresProvider);
     final customer = ref.watch(customerIdProvider);
+    if (browseAll) return null;
     if (customer == null) return chosen;
     final apiBaseUrl = ref.watch(dioProvider).options.baseUrl;
     final storeScope = '$apiBaseUrl/$customer';
@@ -145,7 +176,7 @@ bool _isNetworkError(Object error) => switch (error) {
 };
 
 final productProvider = FutureProvider.autoDispose
-    .family<Product, (String, String)>((ref, key) async {
+    .family<Product, (String?, String)>((ref, key) async {
       final scope = ReadScope();
       ref.onDispose(scope.cancel);
       return requireResult(

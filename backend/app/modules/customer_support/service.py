@@ -12,6 +12,7 @@ from app.modules.audit.service import record_event
 from app.modules.customer_support.models import (
     CaseEvent,
     CaseMessage,
+    CustomerReturn,
     OfflineRefund,
     SupportCase,
     SupportDecision,
@@ -23,6 +24,11 @@ from app.modules.orders.lifecycle import lock_order, owner_order
 from app.modules.orders.models import Order, OrderItem
 from app.modules.payments.models import PaymentCapture, RefundRequest
 from app.modules.payments.refunds import request_refund
+
+
+class RequestedItem(Body):
+    sku_id: UUID
+    quantity: int = Field(strict=True, gt=0, le=99)
 
 
 class CaseInput(Body):
@@ -37,6 +43,7 @@ class CaseInput(Body):
         "RETURN",
     ]
     order_item_id: UUID | None = None
+    return_items: list[RequestedItem] = Field(default_factory=list, max_length=50)
     message: str = Field(min_length=3, max_length=2000)
 
 
@@ -78,10 +85,20 @@ class MessageView(BaseModel):
     visibility: str
     message: str
     created_at: datetime
+    sender: Literal["CUSTOMER", "SUPPORT"] | None = None
 
 
 class CaseDetail(CaseView):
     messages: list[MessageView]
+    order_reference: str | None = None
+    order_status: str | None = None
+    order_total_paise: int | None = None
+    return_status: str | None = None
+    return_refund_cap_paise: int | None = None
+    refund_status: str | None = None
+    refund_amount_paise: int | None = None
+    offline_refund_id: UUID | None = None
+    credit_note_number: str | None = None
 
 
 class DecisionView(BaseModel):
@@ -106,6 +123,23 @@ async def open_case(
         )
     ):
         raise CommandProblem(404, "SUPPORT_ORDER_ITEM_NOT_FOUND")
+    requested = {}
+    if body.return_items:
+        if body.category != "RETURN" or order.status != "DELIVERED" or body.order_item_id:
+            raise CommandProblem(409, "RETURN_SELECTION_NOT_AVAILABLE")
+        items = {
+            item.sku_id: item
+            for item in await db.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
+        }
+        for line in body.return_items:
+            item = items.get(line.sku_id)
+            if (
+                item is None
+                or str(line.sku_id) in requested
+                or line.quantity > item.fulfilled_quantity
+            ):
+                raise CommandProblem(409, "RETURN_QUANTITY_EXCEEDS_DELIVERED")
+            requested[str(line.sku_id)] = line.quantity
     row = SupportCase(
         id=uuid4(),
         order_id=order.id,
@@ -113,6 +147,7 @@ async def open_case(
         customer_id=customer,
         order_item_id=body.order_item_id,
         category=body.category,
+        requested_items=requested or None,
     )
     db.add(row)
     await db.flush()
@@ -150,11 +185,63 @@ async def detail(db: AsyncSession, row: SupportCase, *, staff: bool = False) -> 
     if not staff:
         query = query.where(CaseMessage.visibility == "CUSTOMER")
     messages = list(
-        await db.scalars(query.order_by(CaseMessage.created_at, CaseMessage.id).limit(100))
+        await db.scalars(
+            query.order_by(CaseMessage.created_at.desc(), CaseMessage.id.desc()).limit(100)
+        )
+    )
+    order = await db.get(Order, row.order_id)
+    returned = await db.get(CustomerReturn, row.id)
+    refund = await db.scalar(
+        select(RefundRequest)
+        .join(SupportDecision, SupportDecision.refund_id == RefundRequest.id)
+        .where(SupportDecision.case_id == row.id)
+        .order_by(RefundRequest.created_at.desc())
+        .limit(1)
+    )
+    offline = await db.scalar(
+        select(OfflineRefund)
+        .where(OfflineRefund.case_id == row.id)
+        .order_by(OfflineRefund.requested_at.desc())
+        .limit(1)
+    )
+    from app.modules.invoicing.models import CreditNote
+
+    credit = (
+        await db.scalar(
+            select(CreditNote.number).where(
+                CreditNote.refund_id == refund.id
+                if refund
+                else CreditNote.offline_refund_id == offline.id
+            )
+        )
+        if refund or offline
+        else None
     )
     return CaseDetail(
         **CaseView.model_validate(row).model_dump(),
-        messages=[MessageView.model_validate(message) for message in messages],
+        messages=[
+            MessageView.model_validate(message).model_copy(
+                update={"sender": "CUSTOMER" if message.author_id == row.customer_id else "SUPPORT"}
+            )
+            for message in reversed(messages)
+        ],
+        order_reference=order.public_ref,
+        order_status=order.status,
+        order_total_paise=order.payable_paise,
+        return_status=returned.state if returned else None,
+        return_refund_cap_paise=returned.refund_cap_paise if returned else None,
+        refund_status=refund.state
+        if refund
+        else ("SETTLED" if offline.confirmed_at else "PAYOUT_REQUIRED")
+        if offline
+        else None,
+        refund_amount_paise=refund.amount_paise
+        if refund
+        else offline.amount_paise
+        if offline
+        else None,
+        offline_refund_id=offline.id if staff and offline else None,
+        credit_note_number=credit,
     )
 
 
@@ -186,7 +273,9 @@ async def message(
         notify=not internal and actor != row.customer_id,
     )
     await db.flush()
-    return MessageView.model_validate(entry)
+    return MessageView.model_validate(entry).model_copy(
+        update={"sender": "CUSTOMER" if actor == row.customer_id else "SUPPORT"}
+    )
 
 
 def require_revision(row: SupportCase, expected: int) -> None:
@@ -217,7 +306,14 @@ async def transition(
     if row.handler_id not in {None, actor} and not admin:
         raise CommandProblem(403, "SUPPORT_HANDLER_SCOPE_DENIED")
     if body.state == "RESOLVED":
+        returned = await db.get(CustomerReturn, row.id)
+        if returned and returned.state not in {"REVIEWED", "CANCELLED"}:
+            raise CommandProblem(409, "RETURN_REVIEW_REQUIRED")
         await _require_settled_remedies(db, row.id)
+        if returned and returned.state == "REVIEWED":
+            from app.modules.customer_support.return_credit import ensure_credit
+
+            await ensure_credit(db, row, actor, key)
         db.add(
             SupportDecision(
                 case_id=row.id,
@@ -270,6 +366,21 @@ async def approve_remedy(
         raise CommandProblem(409, "SUPPORT_CASE_NOT_UNDER_REVIEW")
     if row.handler_id not in {None, actor} and not admin:
         raise CommandProblem(403, "SUPPORT_HANDLER_SCOPE_DENIED")
+    if row.category == "RETURN" and order.status == "DELIVERED":
+        returned = await db.get(CustomerReturn, row.id)
+        if returned is None or returned.state != "REVIEWED":
+            raise CommandProblem(409, "RETURN_REVIEW_REQUIRED")
+        if body.amount_paise > returned.refund_cap_paise:
+            raise CommandProblem(409, "REFUND_EXCEEDS_RETURN_VALUE")
+        if await db.scalar(
+            select(SupportDecision.id)
+            .where(
+                SupportDecision.case_id == row.id,
+                SupportDecision.kind.in_(("REFUND", "OFFLINE_REFUND")),
+            )
+            .limit(1)
+        ):
+            raise CommandProblem(409, "RETURN_REFUND_ALREADY_APPROVED")
     cap = None if admin else settings.payment_manager_refund_limit_paise
     if cap is not None and body.amount_paise > cap:
         raise CommandProblem(403, "REFUND_REQUIRES_SUPER_ADMIN")

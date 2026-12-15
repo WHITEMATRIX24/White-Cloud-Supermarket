@@ -49,7 +49,12 @@ async def grant_role(
 
     active = select(UserRole.id).where(UserRole.user_id == user_id, UserRole.revoked_at.is_(None))
     if store_id is not None:
-        active = active.where(or_(UserRole.store_id.is_(None), UserRole.store_id == store_id))
+        active = active.where(
+            or_(
+                UserRole.store_id.is_(None),
+                (UserRole.store_id == store_id) & (UserRole.role_code == role),
+            )
+        )
     if await session.scalar(active.limit(1)) is not None:
         raise ValueError("An active role conflicts with this assignment")
 

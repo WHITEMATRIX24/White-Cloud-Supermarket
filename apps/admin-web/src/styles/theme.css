@@ -33,7 +33,10 @@
   --sidebar-accent-foreground: var(--secondary-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --header-height: calc(var(--wc-touch-target) + 1px);
+  --header-height: 4rem;
+  --success: var(--wc-success);
+  --warning: var(--wc-warning-foreground);
+  --info: var(--wc-info);
 }
 
 .dark {
@@ -61,10 +64,16 @@
   --chart-3: var(--wc-dark-success);
   --chart-4: var(--wc-dark-warning);
   --chart-5: var(--wc-dark-info);
+  --success: var(--wc-dark-success);
+  --warning: var(--wc-dark-warning);
+  --info: var(--wc-dark-info);
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -102,8 +111,8 @@
   --text-brand-heading: var(--wc-type-heading);
   --font-weight-brand-normal: var(--wc-weight-normal);
   --font-weight-brand-strong: var(--wc-weight-strong);
-  --radius-sm: calc(var(--wc-radius-control) - var(--wc-spacing-sm));
-  --radius-md: calc(var(--wc-radius-control) - var(--wc-spacing-xs));
-  --radius-lg: var(--wc-radius-control);
-  --radius-xl: var(--wc-radius-card);
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
 }

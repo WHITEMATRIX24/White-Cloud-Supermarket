@@ -14,6 +14,53 @@ class HttpAssisted implements CallRepository {
   String get _path => '/v1/call-desk/stores/$_store/assisted';
 
   @override
+  Future<Result<ManagedOrder>> manage(String session) =>
+      _api.request('GET', '$_path/sessions/$session/order', (body) {
+        final row = jsonObject(body);
+        final order = jsonObject(row['order']);
+        return (
+          reference: order['public_ref'] as String,
+          state: order['status'] as String,
+          revision: order['revision'] as int,
+          total: row['payable_paise'] as int,
+          payment: row['payment_mode'] as String,
+          canEdit: row['can_edit'] as bool,
+          canCancel: row['can_cancel'] as bool,
+          canResend: row['can_resend'] as bool,
+          start: DateTime.parse(row['window_start'] as String),
+          end: DateTime.parse(row['window_end'] as String),
+          items: jsonList(row['items'])
+              .map((raw) {
+                final i = jsonObject(raw);
+                return (
+                  name: i['name'] as String,
+                  quantity: i['quantity'] as int,
+                  gross: i['gross_paise'] as int,
+                );
+              })
+              .toList(growable: false),
+        );
+      }, cancelToken: _reads);
+
+  @override
+  Future<Result<CallSession?>> manageAction(
+    String session,
+    int revision,
+    ManageAction action,
+    String call,
+  ) => _commands.send(
+    '$_path/sessions/$session/order/${action.name}',
+    (body) => action == ManageAction.revise
+        ? _session(jsonObject(body)['session'])
+        : null,
+    body: {
+      'expected_revision': revision,
+      'customer_confirmed': true,
+      'call_ref': call,
+    },
+  );
+
+  @override
   Future<Result<CallPolicy>> policy() =>
       _api.request('GET', '$_path/policy', (body) {
         final row = jsonObject(body);

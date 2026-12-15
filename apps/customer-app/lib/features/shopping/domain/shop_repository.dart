@@ -16,17 +16,21 @@ abstract interface class ShopRepository {
   Future<Result<Service>> service(String postalCode);
   Future<Result<Service>> estimate(String addressId, {int? units});
   Future<Result<ShopPageData<Product>>> catalogue(
-    String store, {
+    String? store, {
     String? after,
     String? search,
     String? category,
     ReadScope? scope,
   });
   Future<Result<List<ProductCategory>>> categories(
-    String store, {
+    String? store, {
     ReadScope? scope,
   });
-  Future<Result<Product>> product(String store, String sku, {ReadScope? scope});
+  Future<Result<Product>> product(
+    String? store,
+    String sku, {
+    ReadScope? scope,
+  });
   Future<Result<List<ProductMedia>>> media(
     String store,
     String version, {
@@ -42,7 +46,11 @@ abstract interface class ShopRepository {
     String key,
   );
   Future<Result<Quote>> quote(Cart cart, String key);
-  Future<Result<OrderRef>> place(Quote quote, String key);
+  Future<Result<OrderRef>> place(
+    Quote quote,
+    String key, {
+    String paymentMode = 'ONLINE',
+  });
   Future<Result<ShopPageData<OrderSummary>>> orders({String? after});
   Future<Result<OrderDetail>> order(String id);
   Future<Result<OrderRef>> cancel(OrderRef order, String key);
@@ -57,8 +65,9 @@ abstract interface class ShopRepository {
     String orderId,
     String category,
     String message,
-    String key,
-  );
+    String key, {
+    Map<String, int> returnItems = const {},
+  });
   Future<Result<void>> reply(String caseId, String message, String key);
   Future<Result<bool>> setPreference(String channel, {required bool enabled});
   Future<Result<Map<String, bool>>> preferences();

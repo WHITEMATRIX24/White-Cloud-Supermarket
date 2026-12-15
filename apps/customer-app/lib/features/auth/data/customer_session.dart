@@ -7,6 +7,7 @@ import 'package:white_cloud_customer/core/network/customer_api.dart';
 import 'package:white_cloud_customer/core/storage/secure_store.dart';
 import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:white_cloud_customer/features/auth/domain/customer_auth.dart';
+import 'package:white_cloud_customer/features/notifications/push_client.dart';
 
 class CustomerSession extends Interceptor implements CustomerAuth {
   CustomerSession(this._api, this._store, this._origin);
@@ -230,6 +231,7 @@ class CustomerSession extends Interceptor implements CustomerAuth {
 
   @override
   Future<Result<void>> logout() async {
+    await clearPushRegistration();
     try {
       return await _api.request('POST', '/v1/customer/auth/logout', (_) {});
     } finally {

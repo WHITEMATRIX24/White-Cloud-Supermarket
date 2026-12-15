@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.audit.service import record_event
-from app.modules.catalogue.models import ProductLabelVersion
+from app.modules.catalogue.models import ProductLabelVersion, ProductVersion
 from app.modules.customer_support.models import OfflineRefund, SupportCase
 from app.modules.delivery.dispatch import locked_delivery
 from app.modules.delivery.models import DispatchLine
@@ -18,7 +18,7 @@ from app.modules.delivery.returns_models import ReturnDisposition, ReturnReceipt
 from app.modules.fulfilment.models import BagItem, OrderBag, PickScan, PickTask
 from app.modules.inventory.custody import BUCKET_FIELDS, lock_custody, record_movement
 from app.modules.inventory.integrity_models import LotBinBalance
-from app.modules.inventory.models import Bin
+from app.modules.inventory.models import Bin, Lot
 from app.modules.inventory.reservation_models import ReservationAllocation, ReservationLine
 from app.modules.inventory.reservations import lock_reservation_skus, unsafe_stock
 from app.modules.orders.carts import Body
@@ -54,6 +54,8 @@ class ReturnExpectedLine(BaseModel):
     sku_id: UUID
     lot_id: UUID
     expected: int
+    product_name: str | None = None
+    batch_no: str | None = None
 
 
 class ReturnBagWork(BaseModel):
@@ -137,7 +139,12 @@ async def return_bag_work(db: AsyncSession, store: UUID, label: str) -> ReturnBa
     if result is None:
         raise CommandProblem(404, "RETURN_BAG_NOT_FOUND")
     bag_id, task_id = result
-    rows = await db.execute(_expected_lines(bag_id))
+    rows = await db.execute(
+        _expected_lines(bag_id)
+        .add_columns(ProductVersion.name, Lot.batch_no)
+        .join(ProductVersion, ProductVersion.id == ReservationAllocation.product_version_id)
+        .join(Lot, (Lot.id == ReservationAllocation.lot_id) & (Lot.store_id == store))
+    )
     return ReturnBagWork(
         task_id=task_id,
         label_code=label,
@@ -147,8 +154,10 @@ async def return_bag_work(db: AsyncSession, store: UUID, label: str) -> ReturnBa
                 sku_id=allocation.sku_id,
                 lot_id=allocation.lot_id,
                 expected=item.quantity,
+                product_name=name,
+                batch_no=batch,
             )
-            for item, allocation in rows
+            for item, allocation, name, batch in rows
         ],
     )
 
@@ -264,6 +273,7 @@ async def _receive_stock(
         )
         db.add(location)
         stock.bins[bin_id] = location
+        await db.flush()
     stock.change(location, "physical_on_hand", quantity)
     stock.change(location, "blocked_on_hand", quantity)
     stock.classify(db, location, "RETURNED", quantity)

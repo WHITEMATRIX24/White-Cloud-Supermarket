@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { ActionField } from '@/features/operations/api/contract';
 import { useId, useState } from 'react';
+import { isMoneyField, parseRupees, rupeeInput, moneyLabel } from '@/features/operations/api/money';
 import { hasLookup, LookupField } from './lookup-field';
 
 const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -19,11 +20,27 @@ function defaultValue(field: ActionField): unknown {
         .map((child) => [child.key, defaultValue(child)])
     );
   if (field.initial === undefined) return undefined;
+  if (isMoneyField(field.key)) return rupeeInput(Number(field.initial));
   if (field.type === 'boolean') return field.initial === 'true';
   if (['integer', 'number'].includes(field.type)) return Number(field.initial);
   return field.initial;
 }
 
+export function toWire(field: ActionField, value: unknown): unknown {
+  if (value === undefined || value === null) return value;
+  if (field.item && Array.isArray(value)) return value.map((v) => toWire(field.item!, v));
+  if (field.children && typeof value === 'object')
+    return Object.fromEntries(
+      field.children
+        .filter((f) => Object.hasOwn(value, f.key))
+        .map((f) => [f.key, toWire(f, (value as Record<string, unknown>)[f.key])])
+    );
+  if (isMoneyField(field.key)) {
+    const amount = parseRupees(String(value));
+    return amount === null ? 'INVALID_AMOUNT' : amount;
+  }
+  return value;
+}
 export function StructuredField({
   id,
   field,
@@ -40,7 +57,7 @@ export function StructuredField({
     <>
       <Editor id={id} field={field} store={store} value={value} onChange={setValue} />
       {value !== undefined && (
-        <input type='hidden' name={field.key} value={JSON.stringify(value)} />
+        <input type='hidden' name={field.key} value={JSON.stringify(toWire(field, value))} />
       )}
     </>
   );
@@ -138,7 +155,8 @@ function Editor({
     );
   }
 
-  const number = ['number', 'integer'].includes(field.type);
+  const money = isMoneyField(field.key);
+  const number = !money && ['number', 'integer'].includes(field.type);
   const clock = /^(opens|closes)_at$/.test(field.key);
   const text = value == null ? '' : String(value);
   const change = (raw: string) =>
@@ -154,7 +172,7 @@ function Editor({
   return (
     <div className='grid gap-2'>
       <Label className='capitalize' htmlFor={id}>
-        {field.label}
+        {money ? moneyLabel(field.key) : field.label}
       </Label>
       {options.length ? (
         <select
@@ -191,6 +209,7 @@ function Editor({
       ) : (
         <Input
           id={id}
+          inputMode={money ? 'decimal' : undefined}
           type={
             clock && field.key === 'opens_at'
               ? 'time'
@@ -201,7 +220,11 @@ function Editor({
                   : 'text'
           }
           pattern={
-            clock && field.key === 'closes_at' ? '([01][0-9]|2[0-3]):[0-5][0-9]|24:00' : undefined
+            money
+              ? '[0-9]+(?:[.][0-9]{1,2})?'
+              : clock && field.key === 'closes_at'
+                ? '([01][0-9]|2[0-3]):[0-5][0-9]|24:00'
+                : undefined
           }
           placeholder={clock && field.key === 'closes_at' ? 'HH:MM or 24:00' : undefined}
           step={field.type === 'number' ? 'any' : undefined}

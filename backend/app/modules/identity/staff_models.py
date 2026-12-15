@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     LargeBinary,
+    Index,
     String,
     func,
 )
@@ -77,3 +78,17 @@ class RefreshToken(Base):
     session_id: Mapped[UUID] = mapped_column(ForeignKey("auth_sessions.id"), index=True)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+class StaffAvailability(Base):
+    __tablename__ = "staff_availability"
+    __table_args__ = (
+        CheckConstraint("role_code IN ('PICKER_PACKER','RIDER')", name="ck_staff_availability_role"),
+        CheckConstraint("status IN ('AVAILABLE','ON_BREAK','OFFLINE')", name="ck_staff_availability_status"),
+        Index("ix_staff_availability_store", "store_id", "role_code"),
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    store_id: Mapped[UUID] = mapped_column(ForeignKey("stores.id"))
+    session_id: Mapped[UUID] = mapped_column(ForeignKey("auth_sessions.id"))
+    role_code: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(12))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

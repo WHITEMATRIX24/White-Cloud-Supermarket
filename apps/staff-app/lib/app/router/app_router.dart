@@ -5,6 +5,7 @@ import 'package:white_cloud_staff/app/router/app_routes.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/features/auth/presentation/login_page.dart';
 import 'package:white_cloud_staff/features/home/presentation/workspace_page.dart';
+import 'package:white_cloud_staff/features/notifications/notification_inbox_page.dart';
 import 'package:white_cloud_staff/features/profile/presentation/profile_page.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
 
@@ -33,6 +34,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/notifications',
+        builder: (_, _) => const NotificationInboxPage(),
+      ),
       GoRoute(path: '/', redirect: (_, _) => AppRoute.home.path),
       GoRoute(
         path: AppRoute.splash.path,

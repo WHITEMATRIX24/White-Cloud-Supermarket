@@ -23,7 +23,7 @@ from app.modules.catalogue.publication_models import (
     ProductVersionContributor,
     ProductVersionOrigin,
 )
-from app.modules.ingestion.review import has_submitted_version
+from app.modules.ingestion.review import has_submitted_version, is_withdrawn_version
 from app.modules.inventory.eligibility import has_version_lots
 from app.modules.taxation.classifications import classification_exists
 
@@ -115,10 +115,14 @@ class VersionContent(BaseModel):
 async def scoped_version(db: AsyncSession, store_id: UUID, version_id: UUID) -> ProductVersion:
     version = await db.get(ProductVersion, version_id)
     origin = await db.get(ProductVersionOrigin, version_id)
-    if version is None or not (
-        (origin is not None and origin.store_id == store_id)
-        or await has_version_lots(db, store_id, version_id)
-        or await has_submitted_version(db, store_id, version_id)
+    if (
+        version is None
+        or await is_withdrawn_version(db, store_id, version_id)
+        or not (
+            (origin is not None and origin.store_id == store_id)
+            or await has_version_lots(db, store_id, version_id)
+            or await has_submitted_version(db, store_id, version_id)
+        )
     ):
         raise CommandProblem(404, "VERSION_NOT_FOUND")
     return version
@@ -196,6 +200,36 @@ async def create_revision(
     return version
 
 
+def required_label_fields(
+    food: bool, policy: CategoryPublicationPolicy | None
+) -> dict[str, list[str]]:
+    required = dict(policy.declarations) if policy else {}
+    required["manufacturer"] = ["CAPTURED"]
+    if food:
+        for key in (
+            "ingredients",
+            "nutrition",
+            "nutrition_basis",
+            "allergens",
+            "veg_non_veg",
+            "fssai",
+        ):
+            required[key] = ["CAPTURED"]
+    return required
+
+
+def missing_label_fields(
+    label: LabelContent, policy: CategoryPublicationPolicy | None
+) -> list[str]:
+    return sorted(
+        key
+        for key, states in required_label_fields(label.is_packaged_food, policy).items()
+        if key not in label.declarations
+        or label.declarations[key].state not in states
+        or label.declarations[key].state == "UNCAPTURED"
+    )
+
+
 async def assess_version(
     db: AsyncSession, version: ProductVersion, *, lock_policy: bool = False
 ) -> tuple[list[str], CategoryPublicationPolicy | None, LabelContent | None]:
@@ -234,30 +268,7 @@ async def assess_version(
         label = LabelContent(is_packaged_food=row.is_packaged_food, declarations=row.declarations)
     except ValidationError:
         return [*issues, "LABEL_INVALID"], policy, None
-    required: dict[str, list[str]] = {"manufacturer": ["CAPTURED"]}
-    if label.is_packaged_food:
-        required.update(
-            {
-                key: ["CAPTURED"]
-                for key in (
-                    "ingredients",
-                    "nutrition",
-                    "nutrition_basis",
-                    "allergens",
-                    "veg_non_veg",
-                    "fssai",
-                )
-            }
-        )
-    if policy:
-        required.update(policy.declarations)
-    required["manufacturer"] = ["CAPTURED"]
-    if any(
-        key not in label.declarations
-        or label.declarations[key].state not in states
-        or label.declarations[key].state == "UNCAPTURED"
-        for key, states in required.items()
-    ):
+    if missing_label_fields(label, policy):
         issues.append("LABEL_FIELDS_MISSING")
     return issues, policy, label
 

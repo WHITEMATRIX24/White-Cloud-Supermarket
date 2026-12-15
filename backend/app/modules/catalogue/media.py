@@ -116,19 +116,30 @@ async def change_media(
     if row is None or row.store_id != store:
         raise CommandProblem(404, "PRODUCT_MEDIA_NOT_FOUND")
     if action == "approve":
-        if row.state != "UPLOADED" or row.uploaded_by == actor:
-            raise CommandProblem(409, "PRODUCT_MEDIA_REQUIRES_SEPARATE_APPROVAL")
+        if row.state != "UPLOADED":
+            raise CommandProblem(409, "PRODUCT_MEDIA_NOT_PENDING")
         row.approved_by = actor
         row.state = "APPROVED"
     elif action == "publish":
-        if row.state != "APPROVED":
-            raise CommandProblem(409, "PRODUCT_MEDIA_APPROVAL_REQUIRED")
-        await require_catalogue_media(db, row.store_id, row.version_id)
+        if row.state == "PUBLISHED":
+            return MediaStatus.model_validate(row)
+        if row.state not in {"UPLOADED", "APPROVED"}:
+            raise CommandProblem(409, "PRODUCT_MEDIA_NOT_PUBLISHABLE")
+        try:
+            await require_catalogue_media(db, row.store_id, row.version_id)
+        except CommandProblem as error:
+            if error.code == "PRODUCT_MEDIA_NOT_FOUND":
+                raise CommandProblem(409, "PRODUCT_MEDIA_PRODUCT_NOT_ELIGIBLE") from error
+            raise
+        if row.state == "UPLOADED":
+            row.approved_by = actor
         row.state = "PUBLISHED"
-    else:
-        if row.state not in {"APPROVED", "PUBLISHED"}:
+    elif action == "archive":
+        if row.state not in {"UPLOADED", "APPROVED", "PUBLISHED"}:
             raise CommandProblem(409, "PRODUCT_MEDIA_NOT_ARCHIVABLE")
         row.state = "ARCHIVED"
+    else:
+        raise CommandProblem(422, "PRODUCT_MEDIA_ACTION_INVALID")
     _event(db, row, actor, key, action)
     return MediaStatus.model_validate(row)
 

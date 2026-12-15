@@ -9,14 +9,18 @@ import type { ActionField, ActionForm } from '@/features/operations/api/contract
 import type { Store } from '@/features/operations/api/session';
 import {
   GatewayError,
+  formatValue,
+  label,
   operationUrl,
   operationsRequest,
   type RecordRow
 } from '@/features/operations/api/service';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
+import { isMoneyField, parseRupees, rupeeInput, moneyLabel } from '@/features/operations/api/money';
 import { StructuredField } from './structured-field';
 import { hasLookup, LookupField } from './lookup-field';
+import { ProductDecisionFields, decisionName, isProductDecision } from './product-decision-fields';
 
 function initial(field: ActionField, row: RecordRow | null, path: string) {
   if (!row) return field.initial ?? '';
@@ -24,7 +28,7 @@ function initial(field: ActionField, row: RecordRow | null, path: string) {
   if (field.key === 'expected_active' && typeof row.is_active === 'boolean')
     return String(row.is_active);
   if (field.key === 'status' && ['ACTIVE', 'SUSPENDED', 'DISABLED'].includes(String(row.status)))
-    return row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
+    return '';
   if (field.key === 'expected_decision_id') {
     const decision = path.includes('/approval/') ? row.approval : row.authenticity;
     if (decision && typeof decision === 'object' && 'decision_id' in decision)
@@ -37,7 +41,24 @@ function initial(field: ActionField, row: RecordRow | null, path: string) {
       ? row.product_version_id
       : field.key === 'expected_revision'
         ? (row.listing_revision ?? row.order_revision ?? row.revision)
-        : field.location === 'path' && !['action', 'assignment_id'].includes(field.key)
+        : field.location === 'path' &&
+            [
+              'order_id',
+              'task_id',
+              'case_id',
+              'attempt_id',
+              'user_id',
+              'lot_id',
+              'run_id',
+              'exception_id',
+              'request_id',
+              'session_id',
+              'draft_id',
+              'target_store_id',
+              'settlement_id',
+              'closure_id',
+              'event_id'
+            ].includes(field.key)
           ? row.id
           : undefined);
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
@@ -65,6 +86,12 @@ function structuredValue(field: ActionField, value: unknown): unknown {
         .map((child) => [child.key, structuredValue(child, byName[child.key])])
     );
   }
+  if (
+    isMoneyField(field.key) &&
+    value !== null &&
+    (!Number.isSafeInteger(value) || Number(value) < 0)
+  )
+    throw new Error(moneyLabel(field.key) + ' must be a valid rupee amount.');
   if (field.type === 'object' && typeof value === 'string') {
     try {
       const parsed: unknown = JSON.parse(value);
@@ -77,7 +104,16 @@ function structuredValue(field: ActionField, value: unknown): unknown {
   return value;
 }
 
-function commandFor(form: ActionForm, input: FormData, store?: string): Command {
+function reviewValue(key: string, value: unknown): string {
+  if (Array.isArray(value)) return value.map((v) => reviewValue(key, v)).join('; ');
+  if (value && typeof value === 'object')
+    return Object.entries(value)
+      .map(([k, v]) => (isMoneyField(k) ? moneyLabel(k) : label(k)) + ': ' + reviewValue(k, v))
+      .join(' / ');
+  return formatValue(key, value);
+}
+
+export function commandFor(form: ActionForm, input: FormData, store?: string): Command {
   const params: Record<string, string> = {};
   const payload: Record<string, unknown> = {};
   const files = new FormData();
@@ -101,7 +137,9 @@ function commandFor(form: ActionForm, input: FormData, store?: string): Command 
       continue;
     }
     if (['integer', 'number'].includes(field.type)) {
-      const number = Number(value);
+      const currency = isMoneyField(field.key);
+      const number = currency ? parseRupees(value) : Number(value);
+      if (number === null) throw new Error('Enter a rupee amount with up to two decimal places.');
       if (!Number.isFinite(number) || (field.type === 'integer' && !Number.isSafeInteger(number))) {
         throw new Error(field.label + ' requires a valid number.');
       }
@@ -158,6 +196,8 @@ export function ActionDialog({
   reloadRecord: () => Promise<RecordRow | null>;
 }) {
   const [command, setCommand] = useState<Command | null>(null);
+  const [priceAttested, setPriceAttested] = useState(false);
+  const pricing = form.path.includes('/manager/prices/');
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
   const [revisionConflict, setRevisionConflict] = useState('');
@@ -167,11 +207,13 @@ export function ActionDialog({
     expires_at: string;
   } | null>(null);
   const cache = useQueryClient();
+  const guided = isProductDecision(form.path) && !!record && !!store;
 
   function review(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setProblem('');
     try {
+      setPriceAttested(false);
       setCommand(commandFor(form, new FormData(event.currentTarget), store));
     } catch (error) {
       setProblem((error as Error).message);
@@ -179,7 +221,7 @@ export function ActionDialog({
   }
 
   async function confirm() {
-    if (!command || pending || revisionConflict) return;
+    if (!command || pending || revisionConflict || (pricing && !priceAttested)) return;
     setPending(true);
     setProblem('');
     try {
@@ -232,14 +274,26 @@ export function ActionDialog({
       }}
     >
       <DialogContent
-        className='max-h-[90dvh] overflow-y-auto sm:max-w-xl'
+        className={
+          guided
+            ? 'max-h-[90dvh] overflow-y-auto sm:max-w-3xl'
+            : 'max-h-[90dvh] overflow-y-auto sm:max-w-xl'
+        }
         showCloseButton={!pending}
       >
-        <DialogTitle>{form.title}</DialogTitle>
+        <DialogTitle>
+          {guided
+            ? form.path.includes('/approval/')
+              ? 'Review product data'
+              : 'Check product authenticity'
+            : form.title}
+        </DialogTitle>
         <DialogDescription>
           {command
-            ? 'Confirm the exact request below.'
-            : 'Complete the fields for this operation and review before submitting.'}
+            ? 'Step 2 of 2 ? Check the proposed change before confirming.'
+            : guided
+              ? 'Review the product, select supporting evidence and confirm your decision.'
+              : 'Step 1 of 2 ? Complete only the missing information. Known record references are filled automatically.'}
         </DialogDescription>
         {problem && (
           <p
@@ -271,8 +325,10 @@ export function ActionDialog({
                     .filter(([, value]) => typeof value !== 'object')
                     .map(([key, value]) => (
                       <div key={key}>
-                        <dt className='text-muted-foreground'>{key.replaceAll('_', ' ')}</dt>
-                        <dd>{String(value)}</dd>
+                        <dt className='text-muted-foreground'>
+                          {isMoneyField(key) ? moneyLabel(key) : label(key)}
+                        </dt>
+                        <dd>{formatValue(key, value)}</dd>
                       </div>
                     ))}
                 </dl>
@@ -293,27 +349,74 @@ export function ActionDialog({
         ) : command ? (
           <div className='grid gap-4'>
             <dl className='bg-muted/30 grid gap-3 rounded-lg border p-4 break-words sm:grid-cols-2'>
-              {Object.entries(command.values).map(([key, value]) => (
-                <div key={key}>
-                  <dt className='text-muted-foreground text-sm'>{key.replaceAll('_', ' ')}</dt>
-                  <dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd>
+              {record && (
+                <div className='sm:col-span-2 font-semibold'>
+                  {String(
+                    record.name ?? record.public_ref ?? record.display_name ?? 'Selected record'
+                  )}
                 </div>
-              ))}
+              )}
+              {Object.entries(command.values)
+                .filter(([key]) => !['expected_revision', 'expected_decision_id'].includes(key))
+                .map(([key, value]) => (
+                  <div key={key}>
+                    <dt className='text-muted-foreground text-sm'>
+                      {isMoneyField(key) ? moneyLabel(key) : label(key)}
+                    </dt>
+                    <dd>
+                      {guided && key === 'evidence_ids' && Array.isArray(value)
+                        ? value.length + ' selected photos'
+                        : key === 'action'
+                          ? decisionName(String(value))
+                          : reviewValue(key, value)}
+                    </dd>
+                  </div>
+                ))}
             </dl>
+            {pricing && (
+              <label className='rounded-lg border p-3 text-sm flex items-start gap-2'>
+                <input
+                  type='checkbox'
+                  checked={priceAttested}
+                  disabled={pending}
+                  onChange={(e) => setPriceAttested(e.target.checked)}
+                />
+                I verified that the selling price is exactly{' '}
+                {formatValue('price_paise', command.values.price_paise)} in rupees, and I intend any
+                resulting discount.
+              </label>
+            )}
             <Button
               onClick={confirm}
-              disabled={pending}
+              disabled={pending || (pricing && !priceAttested)}
               className='w-full sm:w-auto sm:justify-self-end'
             >
-              {pending ? 'Submitting…' : problem ? 'Retry same request' : 'Confirm operation'}
+              {pending
+                ? 'Submitting…'
+                : problem
+                  ? 'Retry same request'
+                  : guided
+                    ? 'Confirm ' + decisionName(String(command.values.action)).toLowerCase()
+                    : 'Confirm operation'}
             </Button>
           </div>
+        ) : guided && record && store ? (
+          <ProductDecisionFields
+            form={form}
+            record={freshRecord ?? record}
+            store={store}
+            onReview={review}
+          />
         ) : (
           <form className='grid gap-4' onSubmit={review}>
             {form.fields.map((field) => {
               const id = 'operation-' + field.location + '-' + field.key;
+              if (field.key === 'replace_price_id') return null;
               const original = initial(field, freshRecord ?? record, form.path);
-              let value = original;
+              let value =
+                isMoneyField(field.key) && original !== ''
+                  ? rupeeInput(Number(original))
+                  : original;
               if (field.type === 'date-time' && original) {
                 const timestamp = new Date(original);
                 if (!Number.isNaN(timestamp.getTime()))
@@ -321,6 +424,24 @@ export function ActionDialog({
                     .toISOString()
                     .slice(0, 16);
               }
+              if (
+                record &&
+                original &&
+                ((field.location === 'path' && field.key !== 'action') ||
+                  field.key === 'expected_revision' ||
+                  field.key === 'expected_decision_id')
+              ) {
+                return <input key={id} type='hidden' name={field.key} value={original} />;
+              }
+              if (field.key === 'action' && (form.fixedAction || field.choices?.length === 1))
+                return (
+                  <input
+                    key={id}
+                    type='hidden'
+                    name={field.key}
+                    value={form.fixedAction ?? String(field.choices?.[0])}
+                  />
+                );
               const required = field.required && !field.nullable;
               const choices =
                 field.choices ?? (field.type === 'boolean' ? ['true', 'false'] : undefined);
@@ -341,12 +462,18 @@ export function ActionDialog({
                             grant.store_id ??
                             'Global')
                       }))
-                    : choices?.map((option) => ({ value: String(option), label: String(option) }));
+                    : choices?.map((option) => ({
+                        value: String(option),
+                        label:
+                          field.key === 'action'
+                            ? decisionName(String(option))
+                            : formatValue(field.key, option)
+                      }));
               return (
                 <div key={id} className='grid gap-2'>
                   {!field.children && !field.item && (
                     <Label htmlFor={id} className='capitalize'>
-                      {field.label}
+                      {isMoneyField(field.key) ? moneyLabel(field.key) : label(field.key)}
                     </Label>
                   )}
                   {field.children || field.item ? (
@@ -374,6 +501,19 @@ export function ActionDialog({
                       value={value}
                       required={required}
                     />
+                  ) : ['reason', 'message', 'review_reason', 'decision_reason'].includes(
+                      field.key
+                    ) ? (
+                    <Textarea
+                      id={id}
+                      name={field.key}
+                      defaultValue={value}
+                      required={required}
+                      rows={4}
+                      placeholder={
+                        field.key === 'message' ? 'Write the message' : 'Explain the decision'
+                      }
+                    />
                   ) : field.type === 'binary' ? (
                     <Input
                       id={id}
@@ -397,16 +537,25 @@ export function ActionDialog({
                       name={field.key}
                       defaultValue={value}
                       required={required}
+                      inputMode={isMoneyField(field.key) ? 'decimal' : undefined}
                       type={
-                        field.type === 'date'
-                          ? 'date'
-                          : field.type === 'date-time'
-                            ? 'datetime-local'
-                            : ['integer', 'number'].includes(field.type)
-                              ? 'number'
-                              : 'text'
+                        isMoneyField(field.key)
+                          ? 'text'
+                          : field.type === 'date'
+                            ? 'date'
+                            : field.type === 'date-time'
+                              ? 'datetime-local'
+                              : ['integer', 'number'].includes(field.type)
+                                ? 'number'
+                                : 'text'
                       }
-                      step={field.type === 'number' ? 'any' : undefined}
+                      step={
+                        field.key.endsWith('_paise')
+                          ? '0.01'
+                          : field.type === 'number'
+                            ? 'any'
+                            : undefined
+                      }
                     />
                   )}
                 </div>

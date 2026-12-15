@@ -40,7 +40,11 @@ async def maintain_assisted_due(session_factory, at: datetime, key: UUID) -> Non
             await db.execute(
                 select(DoorCollection.order_id, Order.store_id)
                 .join(Order, Order.id == DoorCollection.order_id)
-                .where(DoorCollection.state == "COLLECTION_DUE", DoorCollection.due_at <= at)
+                .where(
+                    DoorCollection.state == "COLLECTION_DUE",
+                    DoorCollection.due_at <= at,
+                    Order.status.in_(("DELIVERED", "DELIVERY_FAILED")),
+                )
                 .order_by(DoorCollection.order_id)
             )
         )
@@ -48,7 +52,15 @@ async def maintain_assisted_due(session_factory, at: datetime, key: UUID) -> Non
         async with session_factory.begin() as db:
             order = await lock_order(db, order_id, store_id)
             collection = await db.get(DoorCollection, order_id)
-            if collection.state == "COLLECTION_DUE" and collection.due_at <= at:
+            from app.modules.delivery_capacity.allocations import assigned_window
+
+            window = await assigned_window(db, order_id)
+            due = window.ends_at if window else collection.due_at
+            if (
+                collection.state == "COLLECTION_DUE"
+                and due <= at
+                and order.status in {"DELIVERED", "DELIVERY_FAILED"}
+            ):
                 await _exception(db, order, "PAY_AT_DOOR_COLLECTION_OVERDUE", order_id, key)
 
 

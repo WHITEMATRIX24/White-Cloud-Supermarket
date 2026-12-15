@@ -22,6 +22,7 @@ from app.modules.identity.staff_secrets import (
     hash_password,
     normalize_login,
 )
+from app.modules.platform import models as _platform_models  # noqa: F401
 
 
 @dataclass(frozen=True)

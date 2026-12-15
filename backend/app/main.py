@@ -1,3 +1,4 @@
+from asyncio import to_thread
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -10,10 +11,12 @@ from app.core.config import settings
 from app.core.request_limits import RequestBodyLimit
 from app.db.session import engine
 from app.modules.identity.login_limits import login_redis
+from app.modules.ingestion.evidence import ensure_local_bucket
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    await to_thread(ensure_local_bucket)
     try:
         yield
     finally:

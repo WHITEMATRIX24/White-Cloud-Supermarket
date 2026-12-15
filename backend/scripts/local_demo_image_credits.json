@@ -1,0 +1,252 @@
+{
+  "DEMO-20261211-1": {
+    "product": "Royal Gala Apples",
+    "source": "https://www.themealdb.com/images/ingredients/Apple.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-2": {
+    "product": "Alphonso Mangoes",
+    "source": "https://www.themealdb.com/images/ingredients/Mango.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-3": {
+    "product": "Green Seedless Grapes",
+    "source": "https://commons.wikimedia.org/wiki/File:Grapes_bunch_green.png",
+    "author": "Χρήστης:Andrikkos",
+    "license": "Public domain",
+    "license_url": "",
+    "changes": "Resized and converted to WebP; white background"
+  },
+  "DEMO-20261211-4": {
+    "product": "Pomegranate",
+    "source": "https://www.themealdb.com/images/ingredients/Pomegranate.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-5": {
+    "product": "Nagpur Oranges",
+    "source": "https://www.themealdb.com/images/ingredients/Orange.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-6": {
+    "product": "Guava",
+    "source": "https://commons.wikimedia.org/wiki/File:Guava_pink_fruit.jpg",
+    "author": "Ivar Leidus",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "Resized and converted to WebP; white background"
+  },
+  "DEMO-20261211-7": {
+    "product": "Papaya",
+    "source": "https://www.themealdb.com/images/ingredients/Papaya.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-8": {
+    "product": "Watermelon",
+    "source": "https://commons.wikimedia.org/wiki/File:Watermelon_seedless.jpg",
+    "author": "Scott Ehardt",
+    "license": "Public domain",
+    "license_url": "",
+    "changes": "Resized and converted to WebP; white background"
+  },
+  "DEMO-20261211-9": {
+    "product": "Pineapple",
+    "source": "https://www.themealdb.com/images/ingredients/Pineapple.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-10": {
+    "product": "Mosambi Sweet Lime",
+    "source": "https://commons.wikimedia.org/wiki/File:%22Sweet_lime_of_Salem%22.jpg",
+    "author": "Thamizhpparithi Maari",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "changes": "Resized and converted to WebP; white background"
+  },
+  "DEMO-20261211-11": {
+    "product": "Red Tomatoes",
+    "source": "https://www.themealdb.com/images/ingredients/Tomatoes.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-12": {
+    "product": "Red Onions",
+    "source": "https://www.themealdb.com/images/ingredients/Red%20Onions.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-13": {
+    "product": "Potatoes",
+    "source": "https://www.themealdb.com/images/ingredients/Potatoes.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-14": {
+    "product": "Carrots",
+    "source": "https://www.themealdb.com/images/ingredients/Carrots.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-15": {
+    "product": "Green Capsicum",
+    "source": "https://www.themealdb.com/images/ingredients/Green%20Pepper.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-16": {
+    "product": "Cucumber",
+    "source": "https://www.themealdb.com/images/ingredients/Cucumber.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-17": {
+    "product": "Cauliflower",
+    "source": "https://commons.wikimedia.org/wiki/File:Cauliflower_(20240215).jpg",
+    "author": "Fumikas Sagisavas",
+    "license": "CC0",
+    "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "changes": "Resized and converted to WebP; white background"
+  },
+  "DEMO-20261211-18": {
+    "product": "Green Beans",
+    "source": "https://www.themealdb.com/images/ingredients/Green%20Beans.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-19": {
+    "product": "Beetroot",
+    "source": "https://www.themealdb.com/images/ingredients/Beetroot.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-20": {
+    "product": "Ginger",
+    "source": "https://www.themealdb.com/images/ingredients/Ginger.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-21": {
+    "product": "Fresh Milk",
+    "source": "https://www.themealdb.com/images/ingredients/Milk.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-22": {
+    "product": "Unsalted Butter",
+    "source": "https://www.themealdb.com/images/ingredients/Butter.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-23": {
+    "product": "Cheddar Cheese",
+    "source": "https://www.themealdb.com/images/ingredients/Cheddar%20Cheese.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-24": {
+    "product": "Plain Yogurt",
+    "source": "https://www.themealdb.com/images/ingredients/Yogurt.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-25": {
+    "product": "White Rice",
+    "source": "https://www.themealdb.com/images/ingredients/Rice.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-26": {
+    "product": "Wheat Flour",
+    "source": "https://www.themealdb.com/images/ingredients/Flour.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-27": {
+    "product": "Lentils",
+    "source": "https://www.themealdb.com/images/ingredients/Lentils.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-28": {
+    "product": "Chickpeas",
+    "source": "https://www.themealdb.com/images/ingredients/Chickpeas.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-29": {
+    "product": "Rolled Oats",
+    "source": "https://www.themealdb.com/images/ingredients/Oats.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-30": {
+    "product": "Honey",
+    "source": "https://www.themealdb.com/images/ingredients/Honey.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-31": {
+    "product": "Peanut Butter",
+    "source": "https://www.themealdb.com/images/ingredients/Peanut%20Butter.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-32": {
+    "product": "Coffee",
+    "source": "https://www.themealdb.com/images/ingredients/Coffee.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-33": {
+    "product": "Orange Juice",
+    "source": "https://www.themealdb.com/images/ingredients/Orange%20Juice.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-34": {
+    "product": "Almonds",
+    "source": "https://www.themealdb.com/images/ingredients/Almonds.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-35": {
+    "product": "Cashew Nuts",
+    "source": "https://www.themealdb.com/images/ingredients/Cashew%20Nuts.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-36": {
+    "product": "Raisins",
+    "source": "https://www.themealdb.com/images/ingredients/Raisins.png",
+    "author": "TheMealDB",
+    "license": "Free development use only; https://www.themealdb.com/terms_of_use.php"
+  },
+  "DEMO-20261211-37": {
+    "product": "Tissue Paper Box",
+    "source": "https://cdn.dummyjson.com/product-images/groceries/tissue-paper-box/thumbnail.webp",
+    "author": "DummyJSON sample dataset",
+    "license": "Local development sample only; production rights not verified"
+  },
+  "DEMO-20261211-38": {
+    "product": "Bamboo Spatula",
+    "source": "https://cdn.dummyjson.com/product-images/kitchen-accessories/bamboo-spatula/thumbnail.webp",
+    "author": "DummyJSON sample dataset",
+    "license": "Local development sample only; production rights not verified"
+  },
+  "DEMO-20261211-39": {
+    "product": "Attitude Super Leaves Hand Soap",
+    "source": "https://cdn.dummyjson.com/product-images/skin-care/attitude-super-leaves-hand-soap/thumbnail.webp",
+    "author": "DummyJSON sample dataset",
+    "license": "Local development sample only; production rights not verified"
+  },
+  "DEMO-20261211-40": {
+    "product": "Olay Ultra Moisture Shea Butter Body Wash",
+    "source": "https://cdn.dummyjson.com/product-images/skin-care/olay-ultra-moisture-shea-butter-body-wash/thumbnail.webp",
+    "author": "DummyJSON sample dataset",
+    "license": "Local development sample only; production rights not verified"
+  }
+}

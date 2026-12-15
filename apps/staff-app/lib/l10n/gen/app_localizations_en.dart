@@ -109,12 +109,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logoutConfirmMessage => 'You will need to sign in again.';
 
   @override
-  String get guestName => 'Demo User';
-
-  @override
-  String get guestEmail => 'demo@example.com';
-
-  @override
   String get profileAccountSection => 'Account';
 
   @override
@@ -210,7 +204,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get staffCredentialsRejected =>
-      'Sign-in failed. Check your credentials and enter an authenticator code if your role requires one.';
+      'Sign-in failed. Check your credentials or authenticator code.';
 
   @override
   String get staffThrottled =>
@@ -325,7 +319,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffTaxClassification => 'Tax classification';
 
   @override
-  String get staffRequestDraftReview => 'Send draft to review';
+  String get staffRequestDraftReview => 'Prepare for submission';
 
   @override
   String get staffYes => 'Yes';
@@ -385,7 +379,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get staffAssistedMonitoring => 'Load assisted sessions and orders';
+  String get staffAssistedMonitoring => 'Recent sessions';
 
   @override
   String staffAssistedLimits(int minutes, Object amount, Object door) {
@@ -629,7 +623,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffSealBag => 'Seal bag';
 
   @override
-  String get staffUnpick => 'Unpick work';
+  String get staffUnpick => 'Return to stock';
 
   @override
   String get staffAssignedStock => 'Assigned stock';
@@ -708,7 +702,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'New received stock is held for authorized verification.';
 
   @override
-  String get staffSupplier => 'Supplier reference';
+  String get staffSupplier => 'Supplier';
 
   @override
   String get staffVersion => 'Approved product version reference';
@@ -717,7 +711,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffBatch => 'Batch or lot number';
 
   @override
-  String get staffPrintedMrp => 'Printed MRP in paise';
+  String get staffPrintedMrp => 'Printed MRP (?)';
 
   @override
   String get staffExpiry => 'Expiry date (YYYY-MM-DD)';
@@ -784,7 +778,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffEditDraft => 'Edit draft';
 
   @override
-  String get staffSubmitDraft => 'Submit for review';
+  String get staffSubmitDraft => 'Send to manager';
 
   @override
   String get staffUseCamera => 'Use camera';
@@ -834,4 +828,1426 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get staffEvidenceTooLarge => 'Choose a JPEG or PNG up to 8 MB.';
+
+  @override
+  String get staffBadgeLabel => 'STAFF APP';
+
+  @override
+  String get staffAppTagline => 'Staff app';
+
+  @override
+  String get staffSignInHeadline => 'Staff';
+
+  @override
+  String get staffSignInHighlight => 'sign in';
+
+  @override
+  String get staffSignInBody => 'Use your assigned staff credentials.';
+
+  @override
+  String get staffCredentialLabel => 'Staff ID or work email';
+
+  @override
+  String get staffPasswordShow => 'Show';
+
+  @override
+  String get staffPasswordHide => 'Hide';
+
+  @override
+  String get staffSignInSecurely => 'Sign in securely';
+
+  @override
+  String get staffRoleAccessNote =>
+      'Access follows your role and assigned store.';
+
+  @override
+  String get staffNeedHelpSignIn => 'Need help signing in?';
+
+  @override
+  String get staffHelpSignInBody =>
+      'Contact your store manager or platform administrator to reset your password or authenticator.';
+
+  @override
+  String get staffVerificationTitle => 'Verification';
+
+  @override
+  String get staffAuthStepSubtitle =>
+      'Your role requires a second step. Enter the six-digit code from your authenticator app.';
+
+  @override
+  String get staffCodesRefreshHint => 'Codes refresh every 30 seconds.';
+
+  @override
+  String get staffVerifyContinue => 'Verify & continue';
+
+  @override
+  String get staffBackToSignIn => 'Back to sign in';
+
+  @override
+  String get staffWorkspaceHeading => 'Where are you working today?';
+
+  @override
+  String get staffWorkspaceSubheading =>
+      'Only assignments you are authorized for are shown.';
+
+  @override
+  String get staffContinueWorkspace => 'Continue to workspace';
+
+  @override
+  String get staffOnline => 'Online';
+
+  @override
+  String get staffOffline => 'Offline';
+
+  @override
+  String get staffSessionExpiredTitle => 'Session expired';
+
+  @override
+  String get staffSessionExpiredBody =>
+      'For your security, please sign in again. Unsent work stays protected on this device.';
+
+  @override
+  String get staffSignInAgain => 'Sign in again';
+
+  @override
+  String get staffNavHome => 'Home';
+
+  @override
+  String get staffNavScan => 'Scan';
+
+  @override
+  String get staffNavActivity => 'Activity';
+
+  @override
+  String get staffNavTasks => 'Tasks';
+
+  @override
+  String get staffNavDeliveries => 'Deliveries';
+
+  @override
+  String get staffNavCash => 'Cash';
+
+  @override
+  String get staffNavSessions => 'Sessions';
+
+  @override
+  String get staffNavExceptions => 'Exceptions';
+
+  @override
+  String get staffNavReviews => 'Reviews';
+
+  @override
+  String get staffNavAccount => 'Account';
+
+  @override
+  String get staffProductIntake => 'PRODUCT INTAKE';
+
+  @override
+  String get staffScanToReceive => 'Scan to receive';
+
+  @override
+  String get staffReceiverHeroBody =>
+      'Identify a product or start a new draft.';
+
+  @override
+  String get staffOpenScanner => 'Open scanner';
+
+  @override
+  String get staffPendingSync => 'Pending sync';
+
+  @override
+  String get staffYourOperations => 'Your operations';
+
+  @override
+  String get staffReceiveStock => 'Receive stock';
+
+  @override
+  String get staffApprovedVersions => 'Approved versions';
+
+  @override
+  String get staffCountByBin => 'Count by bin';
+
+  @override
+  String staffItemsAwaitingSync(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items awaiting sync',
+      one: '1 item awaiting sync',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get staffReviewQueueHint =>
+      'Review the protected queue before switching stores.';
+
+  @override
+  String get staffIdentifyProduct => 'Identify product';
+
+  @override
+  String get staffIdentifySubtitle => 'Scan a product or enter its barcode.';
+
+  @override
+  String get staffScanProductBarcode => 'Scan product barcode';
+
+  @override
+  String get staffCenterCodeHint => 'Center the code inside the frame';
+
+  @override
+  String get staffManualBarcode => 'Manual barcode';
+
+  @override
+  String get staffCameraFallbackTitle => 'Camera unavailable?';
+
+  @override
+  String get staffCameraFallbackBody => 'You can enter the barcode manually.';
+
+  @override
+  String get staffLookupResultTitle => 'Lookup result';
+
+  @override
+  String get staffBarcodeMatch => 'Barcode match';
+
+  @override
+  String get staffConfirmProductMatch =>
+      'Confirm this is the product in front of you.';
+
+  @override
+  String get staffUseApprovedVersion => 'Use approved version';
+
+  @override
+  String get staffNewProductDraft => 'New product draft';
+
+  @override
+  String get staffOfflineQueue => 'Offline queue';
+
+  @override
+  String get staffWaitingToSync => 'Waiting to sync';
+
+  @override
+  String get staffSavedSecurelyHint =>
+      'Your work is saved securely on this device.';
+
+  @override
+  String get staffProtectedQueueTitle => 'Protected queue';
+
+  @override
+  String get staffTrySyncNow => 'Try sync now';
+
+  @override
+  String get staffRecordObservation => 'Record an observation';
+
+  @override
+  String get staffCountBinSubtitle => 'Count what is physically in the bin.';
+
+  @override
+  String get staffUnitsCounted => 'Units counted';
+
+  @override
+  String get staffObservationNote => 'Observation note';
+
+  @override
+  String get staffObservationOnlyTitle => 'Observation only';
+
+  @override
+  String get staffObservationOnlyBody =>
+      'Any adjustment needs an independent review.';
+
+  @override
+  String get staffSubmitObservation => 'Submit observation';
+
+  @override
+  String get staffFulfilment => 'FULFILMENT';
+
+  @override
+  String get staffReadyToPick => 'Ready to pick';
+
+  @override
+  String get staffPickerHeroBody =>
+      'Claim a confirmed order from your store queue.';
+
+  @override
+  String get staffViewTasks => 'View tasks';
+
+  @override
+  String get staffAvailableTasks => 'Available tasks';
+
+  @override
+  String get staffActiveTask => 'Active task';
+
+  @override
+  String get staffContinueWorking => 'Continue working';
+
+  @override
+  String get staffPackBags => 'Pack bags';
+
+  @override
+  String get staffCurrentOrder => 'Current order';
+
+  @override
+  String get staffExceptionsTitle => 'Exceptions';
+
+  @override
+  String get staffShortageSafety => 'Shortage, safety';
+
+  @override
+  String get staffFilterAvailable => 'Available';
+
+  @override
+  String get staffFilterMyTasks => 'My tasks';
+
+  @override
+  String get staffFilterPacked => 'Packed';
+
+  @override
+  String get staffGoToBin => 'GO TO BIN';
+
+  @override
+  String get staffDeliveryWorkspace => 'DELIVERY WORKSPACE';
+
+  @override
+  String get staffNextDelivery => 'Your next delivery';
+
+  @override
+  String get staffRiderHeroBody =>
+      'Accept assigned deliveries and complete proof.';
+
+  @override
+  String get staffViewDeliveries => 'View deliveries';
+
+  @override
+  String get staffAssignedCount => 'Assigned';
+
+  @override
+  String get staffInProgressCount => 'In progress';
+
+  @override
+  String get staffTodaysCollection => 'Today\'s collection';
+
+  @override
+  String get staffPhysicalCashLabel => 'PHYSICAL CASH';
+
+  @override
+  String get staffViewSettlement => 'View settlement';
+
+  @override
+  String get staffActiveAssignment => 'Active assignment';
+
+  @override
+  String get staffPhoneAssistedEyebrow => 'PHONE-ASSISTED ORDERING';
+
+  @override
+  String get staffTakeCallOrder => 'Take a call order';
+
+  @override
+  String get staffStartNewSession => 'Start new session';
+
+  @override
+  String get staffOrdersToday => 'Orders today';
+
+  @override
+  String get staffConsentFirst => 'Consent first';
+
+  @override
+  String get staffConsentFirstBody =>
+      'Capture customer consent before placing an order.';
+
+  @override
+  String get staffExactNumbersOnly => 'Exact numbers only';
+
+  @override
+  String get staffExactNumbersBody =>
+      'Searching by name or partial number is not available.';
+
+  @override
+  String get staffReadItBack => 'Read it back';
+
+  @override
+  String get staffStoreOpsEyebrow => 'STORE OPERATIONS';
+
+  @override
+  String get staffKeepOpsMoving => 'Keep operations moving';
+
+  @override
+  String get staffViewExceptions => 'View exceptions';
+
+  @override
+  String get staffPickExceptions => 'Pick exceptions';
+
+  @override
+  String get staffDeliveryFailures => 'Delivery failures';
+
+  @override
+  String get staffNeedsDecision => 'Needs a decision';
+
+  @override
+  String get staffIndependentDecisions => 'Independent decisions';
+
+  @override
+  String get staffIndependentDecisionsBody =>
+      'You cannot review your own submitted request.';
+
+  @override
+  String get staffSafetyHoldTitle => 'Inventory safety hold';
+
+  @override
+  String get staffDispatchBlockedTitle => 'Dispatch blocked';
+
+  @override
+  String get staffDispatchBlockedBody =>
+      'Affected picked units must be physically unpicked.';
+
+  @override
+  String get staffNoRepeatDeductionTitle => 'No repeated deduction';
+
+  @override
+  String get staffNoRepeatDeductionBody =>
+      'A reattempt does not dispatch the same stock again.';
+
+  @override
+  String get staffPickTaskTitle => 'Pick';
+
+  @override
+  String get staffDeliveryTaskTitle => 'Delivery';
+
+  @override
+  String get staffResumePicking => 'Resume picking';
+
+  @override
+  String get staffDeliveryCashConfirmNote =>
+      'After recording the cash, verify the customer\'s delivery code.';
+
+  @override
+  String get staffConsentedLabel => 'Consented';
+
+  @override
+  String get staffDecisionRequestsSubtitle => 'Adjustment requests';
+
+  @override
+  String get staffConnectionErrorTitle => 'Connection unavailable';
+
+  @override
+  String get staffChangedLabel => 'The package label changed';
+
+  @override
+  String get staffChooseReceiptOption => 'Tap to select';
+
+  @override
+  String staffLabelPhoto(int number) {
+    return 'Label photo $number';
+  }
+
+  @override
+  String get staffNoSupplierMatch =>
+      'No supplier found. Check the name or ask the person who sets up suppliers.';
+
+  @override
+  String get staffPickAccepted => 'Pick recorded';
+
+  @override
+  String get staffNextPick => 'Next item to pick';
+
+  @override
+  String get staffReadyForRider => 'Packed and ready for rider assignment';
+
+  @override
+  String staffBagsLeft(int count) {
+    return 'Bags left to scan: $count';
+  }
+
+  @override
+  String get staffWaitingForReattempt =>
+      'Waiting for the manager to review this delivery';
+
+  @override
+  String get staffReturnToReceiving => 'Bring the bags back to Receiving';
+
+  @override
+  String get staffDeliveryVerified => 'Delivery verified';
+
+  @override
+  String get staffOpenDelivery => 'Open delivery';
+
+  @override
+  String get staffAdminWeb => 'Platform work in Admin Web';
+
+  @override
+  String get staffAdminHandoff =>
+      'Use Admin Web to manage stores, staff access and policies.';
+
+  @override
+  String get staffUpiPending =>
+      'Payment is still pending. Check again after the customer pays.';
+
+  @override
+  String get staffRefreshExpiredQuote =>
+      'The quote expired. Get a fresh quote and read it back to the customer.';
+
+  @override
+  String get staffScanPackage => 'Scan package';
+
+  @override
+  String get staffPackagePhotoHelp =>
+      'Add clear photos of the packaging and printed label. Read the label with the available extraction service or enter details manually.';
+
+  @override
+  String get staffCheckProduct => 'Check product details';
+
+  @override
+  String get staffEnterStock => 'Enter stock quantity';
+
+  @override
+  String get staffSendToManager => 'Send to manager';
+
+  @override
+  String get staffLabelRead => 'Label scanned. Check the suggested details.';
+
+  @override
+  String get staffLabelReadUnavailable =>
+      'The app could not read this label. Enter the details manually.';
+
+  @override
+  String get staffNeedsValue => 'Missing';
+
+  @override
+  String get staffMoreProductDetails => 'More product details';
+
+  @override
+  String get staffResolveProductConflicts =>
+      'Some label values differ. Check the details against the package.';
+
+  @override
+  String get staffStockReviewHelp =>
+      'Check the details against the package, then enter the stock quantity and send everything to the manager.';
+
+  @override
+  String get staffCheckedAgainstPackage =>
+      'Receiver checked the details against the package before entering stock.';
+
+  @override
+  String get staffNeedPackagePhoto =>
+      'Scan or upload a clear label photo first.';
+
+  @override
+  String get staffNeedProductBasics =>
+      'Open Check product details and enter the product name and whether it is packaged food.';
+
+  @override
+  String get staffDraftStockInvalid =>
+      'Check the supplier, storage bin, and purchase reference before sending.';
+
+  @override
+  String get staffFieldPhotoMismatch =>
+      'Use a clear label or back-of-pack photo to confirm the product details.';
+
+  @override
+  String get staffDraftValuesInvalid =>
+      'Check the product details. A pack size needs both an amount and a unit.';
+
+  @override
+  String get staffPurchaseDoesNotMatch =>
+      'Check that the purchase reference matches the supplier and product.';
+
+  @override
+  String get receiverNavReceive => 'Receive';
+
+  @override
+  String get receiverReceiveProducts => 'Receive products';
+
+  @override
+  String get receiverReceiveHint =>
+      'Scan incoming products and record each batch.';
+
+  @override
+  String get receiverStartDelivery => 'Start receiving';
+
+  @override
+  String get receiverContinueDelivery => 'Continue receiving';
+
+  @override
+  String get receiverFinishDelivery => 'Finish receiving';
+
+  @override
+  String get receiverReceiptsRecorded => 'Accepted receipts';
+
+  @override
+  String get receiverSavedWorkRemains =>
+      'Saved registrations remain available in Activity.';
+
+  @override
+  String get receiverAddPhoto => 'Add photo';
+
+  @override
+  String get receiverCameraLabel => 'Camera — label photo (saved securely)';
+
+  @override
+  String get receiverGalleryOnline => 'Gallery — upload online';
+
+  @override
+  String get receiverSubmissionWarning =>
+      'Confirm the printed product information and evidence before submitting. Submission is not approval or release for sale.';
+
+  @override
+  String get receiverInventory => 'Inventory';
+
+  @override
+  String get receiverInventoryHint => 'View batches and stock quantities';
+
+  @override
+  String get receiverMySubmissions => 'Product submissions';
+
+  @override
+  String get receiverSubmissionsHint => 'Resume work or check review results';
+
+  @override
+  String get receiverSync => 'Synchronization';
+
+  @override
+  String get receiverReceiptSuccess => 'Stock received';
+
+  @override
+  String get receiverBarcodeOptions => 'Barcode type / manual options';
+
+  @override
+  String get receiverManufacturerCode => 'Manufacturer barcode (GTIN)';
+
+  @override
+  String get receiverStoreCode => 'Store barcode';
+
+  @override
+  String get receiverFindProduct => 'Find a product manually';
+
+  @override
+  String get receiverMatchAndReceive => 'Product matches — receive stock';
+
+  @override
+  String get receiverRegisterProduct => 'Register product';
+
+  @override
+  String get receiverVerifyDetails => 'Verify printed details';
+
+  @override
+  String get receiverVerifyHint =>
+      'Select each observed value and confirm it against the actual packaging.';
+
+  @override
+  String get receiverSubmitted => 'Submitted for approval';
+
+  @override
+  String get receiverSubmittedHint =>
+      'The registration is submitted. If stock is received, it remains on hold until independent verification and release.';
+
+  @override
+  String get receiverReceiveOnHold => 'Receive stock on hold';
+
+  @override
+  String get receiverScanNext => 'Scan next product';
+
+  @override
+  String get receiverNoPendingUploads => 'No uploads waiting';
+
+  @override
+  String get receiverRecentUploads => 'Accepted uploads';
+
+  @override
+  String get receiverNeedsAttention => 'Needs attention';
+
+  @override
+  String get receiverUnfinished => 'Unfinished';
+
+  @override
+  String get receiverNeedsChanges => 'Needs changes';
+
+  @override
+  String get receiverReadyToSubmit => 'Ready for submission';
+
+  @override
+  String get receiverApproved => 'Approved';
+
+  @override
+  String get receiverRejected => 'Rejected';
+
+  @override
+  String get receiverClosedDraft => 'Closed registration';
+
+  @override
+  String get receiverInventoryLimited =>
+      'Showing up to 200 matching batches. Refine your search to find a specific product or location.';
+
+  @override
+  String get receiverAvailable => 'Available';
+
+  @override
+  String get receiverOnHold => 'On hold';
+
+  @override
+  String get receiverExpiry => 'Expiry';
+
+  @override
+  String get receiverSynced => 'Synced';
+
+  @override
+  String get receiverConfirmBeforeReview =>
+      'Confirm the product name and whether it is packaged food, and resolve any conflicting label values before continuing.';
+
+  @override
+  String get receiverMrpRupees => 'Printed MRP per pack (₹)';
+
+  @override
+  String get receiverSelectBatch => 'Find product or batch';
+
+  @override
+  String get receiverAdvanced => 'Advanced options';
+
+  @override
+  String get receiverUnknownLocation => 'Location unavailable';
+
+  @override
+  String get receiverDamageHint =>
+      'Choose the affected batch and bin, enter the quantity and attach a photo.';
+
+  @override
+  String get receiverRetryDamage => 'Retry same damage report';
+
+  @override
+  String get receiverRetryDamageHint =>
+      'The report is saved securely before submission. Retry the same report if the response is interrupted; do not create a duplicate.';
+
+  @override
+  String get receiverDamageRecorded => 'Damage report recorded';
+
+  @override
+  String get receiverDamageRecordedHint =>
+      'The server accepted the report. Follow the stock safety and review instructions.';
+
+  @override
+  String get receiverStartCount => 'Start stock count';
+
+  @override
+  String get receiverResumeCount => 'View or resume last count';
+
+  @override
+  String get receiverPhysical => 'Physical';
+
+  @override
+  String get receiverSellable => 'Sellable';
+
+  @override
+  String get receiverReserved => 'Reserved';
+
+  @override
+  String get receiverPicked => 'Picked';
+
+  @override
+  String get receiverOriginalBin => 'Original receiving bin';
+
+  @override
+  String get receiverViewBins => 'View current bins';
+
+  @override
+  String get receiverSearchInventory => 'Search product, batch or bin';
+
+  @override
+  String get receiverAllBatches => 'All results';
+
+  @override
+  String get receiverHeldBatches => 'On hold';
+
+  @override
+  String get receiverExpiryBatches => 'With expiry date';
+
+  @override
+  String get receiverBack => 'Back';
+
+  @override
+  String get receiverContinue => 'Continue';
+
+  @override
+  String get receiverStepPhotos => 'Photos';
+
+  @override
+  String get receiverStepDetails => 'Details';
+
+  @override
+  String get receiverStepVerify => 'Verify';
+
+  @override
+  String get receiverStepSubmit => 'Submit';
+
+  @override
+  String get receiverSessionRestored => 'Continue the saved delivery';
+
+  @override
+  String get receiverCountQuantityRequired =>
+      'Enter the physical quantity counted before submitting.';
+
+  @override
+  String get receiverCountNeedsReview =>
+      'This saved count needs attention. Review the last count before starting another.';
+
+  @override
+  String get receiverBatchStatus => 'Batch status';
+
+  @override
+  String get receiverHeld => 'Safety hold';
+
+  @override
+  String get receiverLive => 'Released batch';
+
+  @override
+  String get receiverExpired => 'Expired';
+
+  @override
+  String get receiverPending => 'Awaiting verification';
+
+  @override
+  String get receiverRejectedLot => 'Rejected';
+
+  @override
+  String get receiverNewPhoto => 'Take a photo';
+
+  @override
+  String get receiverSyncCaution =>
+      'Only saved drafts and evidence are retried automatically. Stock receipts and damage reports require confirmation.';
+
+  @override
+  String get receiverGalleryPhoto => 'Choose a photo';
+
+  @override
+  String get receiverReturnConfirm => 'Confirm physical return';
+
+  @override
+  String get receiverReviewedCount => 'Reviewed';
+
+  @override
+  String get receiverDiscardRejected => 'Clear rejected report';
+
+  @override
+  String get receiverDiscardRejectedHint =>
+      'Clear this saved report only after checking the rejected result. This does not change any server inventory.';
+
+  @override
+  String get receiver3Review => 'Review product information';
+
+  @override
+  String get receiver3ReviewHint =>
+      'Check each value against its packaging photo. Edit anything incorrect before confirming.';
+
+  @override
+  String get receiver3Food => 'Packaged food';
+
+  @override
+  String get receiver3NonFood => 'Non-food product';
+
+  @override
+  String get receiver3Classify => 'Choose the product type';
+
+  @override
+  String get receiver3FoodHint => 'Ingredients, nutrition and allergens';
+
+  @override
+  String get receiver3NonFoodHint =>
+      'Personal care, cleaning and household products';
+
+  @override
+  String get receiver3SelectReviewed => 'Select all reviewable values';
+
+  @override
+  String get receiver3Attest =>
+      'I checked the selected values against their indicated packaging photos.';
+
+  @override
+  String get receiver3ConfirmSelected => 'Confirm selected fields';
+
+  @override
+  String get receiver3Conflict => 'Conflicting values — choose the correct one';
+
+  @override
+  String get receiver3PickEvidence => 'Choose the photo that proves this value';
+
+  @override
+  String get receiver3EvidenceMissing =>
+      'Add the appropriate packaging or batch photo before confirming.';
+
+  @override
+  String get receiver3Verified => 'Verified';
+
+  @override
+  String get receiver3Unverified => 'Needs verification';
+
+  @override
+  String get receiver3AuditReason => 'Verified against product packaging';
+
+  @override
+  String get receiver3ReviewReason =>
+      'Receiver reviewed and confirmed the product label.';
+
+  @override
+  String get receiver3ReviewRequired =>
+      'Review these fields before continuing:';
+
+  @override
+  String get receiver3Photos => 'Packaging photos';
+
+  @override
+  String get receiver3Front => 'Front packaging';
+
+  @override
+  String get receiver3Back => 'Back / product label';
+
+  @override
+  String get receiver3LotPhoto => 'Batch, dates and stamped MRP';
+
+  @override
+  String get receiver3OtherPhoto => 'Other label photo';
+
+  @override
+  String get receiver3PhotoAttached => 'Attached — not yet extracted';
+
+  @override
+  String get receiver3PhotoSuccess => 'Extraction completed';
+
+  @override
+  String get receiver3PhotoEmpty =>
+      'No readable fields — use a clearer photo or enter manually.';
+
+  @override
+  String get receiver3PhotoTimeout => 'Extraction timed out — retry';
+
+  @override
+  String get receiver3PhotoDisabled => 'OCR service is not configured';
+
+  @override
+  String get receiver3PhotoFailed =>
+      'Extraction failed — retry or check server logs';
+
+  @override
+  String get receiver3ExtractAll => 'Read all pending / failed photos';
+
+  @override
+  String get receiver3Processing => 'Reading label…';
+
+  @override
+  String get receiver3PhotoRetention =>
+      'Attached evidence is retained for audit. Add a clearer photo to correct it.';
+
+  @override
+  String get receiver3Required => 'Required';
+
+  @override
+  String get receiver3Optional => 'Additional details';
+
+  @override
+  String get receiver3SupplierNeeded => 'Supplier not listed?';
+
+  @override
+  String get receiver3SupplierHandoff =>
+      'Prepare supplier registration request';
+
+  @override
+  String get receiver3SupplierNote =>
+      'New suppliers must be registered and approved by a Manager before stock can be received. This prepares a request to share with your Manager; it does not create a supplier record.';
+
+  @override
+  String get receiver3SupplierName => 'Supplier company name';
+
+  @override
+  String get receiver3SupplierPhone => 'Contact number';
+
+  @override
+  String get receiver3SupplierGst => 'GSTIN (if applicable)';
+
+  @override
+  String get receiver3SupplierAddress => 'Business address';
+
+  @override
+  String get receiver3SupplierCopy => 'Copy request for Manager';
+
+  @override
+  String get receiver3SupplierCopied =>
+      'Request copied. Send it to your Manager with the supporting invoice.';
+
+  @override
+  String get receiver3Quantity => 'Received units';
+
+  @override
+  String get receiver3DamagePackaging => 'Packaging damaged';
+
+  @override
+  String get receiver3DamageLeak => 'Leakage';
+
+  @override
+  String get receiver3DamageExpired => 'Expired';
+
+  @override
+  String get receiver3DamageBroken => 'Broken product';
+
+  @override
+  String get receiver3DamageSeal => 'Seal broken';
+
+  @override
+  String get receiver3Other => 'Other';
+
+  @override
+  String get receiver3PrintedDate => 'Printed date (as shown on packaging)';
+
+  @override
+  String get receiver3Category => 'Category';
+
+  @override
+  String get receiver3Tax => 'Tax classification';
+
+  @override
+  String get receiver3Change => 'Change';
+
+  @override
+  String get receiver3PickSupplier => 'Choose supplier';
+
+  @override
+  String get receiver3Set => 'Assigned — tap to view or change';
+
+  @override
+  String get receiver3Source => 'Source';
+
+  @override
+  String get receiver3NoValue => 'Not captured';
+
+  @override
+  String get receiver3ContinueReview => 'Continue to submission';
+
+  @override
+  String get receiver3Submit => 'Send for manager approval';
+
+  @override
+  String get receiver3FinishReview =>
+      'Confirm the required fields and resolve conflicts first.';
+
+  @override
+  String get receiver3Correction => 'Correct value';
+
+  @override
+  String get receiver3CorrectionReason =>
+      'Reason for correction or conflict resolution';
+
+  @override
+  String get receiver3Manual => 'Enter or edit missing values';
+
+  @override
+  String get receiver3EvidenceType => 'Photo type';
+
+  @override
+  String get receiver3SelectBin => 'Select a storage bin';
+
+  @override
+  String get receiver3DamageReason => 'Select damage reason';
+
+  @override
+  String get receiver3FoodOnly => 'Food-specific declarations';
+
+  @override
+  String get receiver3NotApplicable => 'Not applicable';
+
+  @override
+  String get receiver3MissingEvidence => 'No matching evidence';
+
+  @override
+  String get receiver3ImageSource => 'Choose camera or gallery';
+
+  @override
+  String get receiver3PendingUpload =>
+      'Photo queued for secure upload. Retry from Sync if offline.';
+
+  @override
+  String get receiver3ChooseUnit => 'Choose quantity unit';
+
+  @override
+  String get receiver3ManualConflict =>
+      'A correction creates a new observation. Select it in the conflict section and record the reason.';
+
+  @override
+  String get receiver3ViewPhoto => 'View evidence photo';
+
+  @override
+  String get receiver3PackMrp => 'Lot-stamped MRP (₹)';
+
+  @override
+  String get receiverDeleteEntry => 'Delete entry';
+
+  @override
+  String receiverDeleteEntryConfirm(String product) {
+    return 'Remove $product from your active submissions? Its audit history and photos will be retained. Entries with received stock or Manager decisions cannot be deleted.';
+  }
+
+  @override
+  String get receiverEntryDeleted => 'Entry removed.';
+
+  @override
+  String get receiverDeleteSyncFirst =>
+      'Sync pending photos before deleting an entry.';
+
+  @override
+  String get receiverDeleteManagerDecision =>
+      'This product already has a Manager decision or listing. Ask your Manager to handle changes.';
+
+  @override
+  String get receiverDeleteStockReceived =>
+      'Stock has already been received for this product. Ask your Manager to resolve it through inventory.';
+
+  @override
+  String get staffDeleteBag => 'Delete bag';
+
+  @override
+  String get staffDeleteBagConfirm =>
+      'Remove this unsealed bag? Take any products out of it. They will remain picked and can be packed into another bag. The old label cannot be reused.';
+
+  @override
+  String get staffKeepBag => 'Keep bag';
+
+  @override
+  String get staffOrderProgress => 'Order progress';
+
+  @override
+  String get staffAwaitManager =>
+      'Unresolved items ? awaiting Manager resolution';
+
+  @override
+  String get staffSealAllBags =>
+      'Seal every active bag before completing packing.';
+
+  @override
+  String get staffBagContentsIncomplete =>
+      'Pack all collected products before completing packing.';
+
+  @override
+  String get staffDeliveryDelayTitle => 'Delivery window unavailable';
+
+  @override
+  String get staffDeliveryDelayBody =>
+      'Awaiting Manager resolution. Your Manager can reschedule or cancel this order. Refresh after the decision.';
+
+  @override
+  String get staffReturnCancellation => 'Cancellation requested';
+
+  @override
+  String get staffReturnCancellationBody =>
+      'Return the listed products before the Manager finalizes cancellation.';
+
+  @override
+  String get staffReturnAwaitManager =>
+      'Awaiting Manager review. Refresh to see the latest status.';
+
+  @override
+  String get staffReturnReasonSafety => 'Stock safety return';
+
+  @override
+  String get staffReturnReasonCancel => 'Order cancellation';
+
+  @override
+  String get staffReturnQuantity => 'Quantity to return';
+
+  @override
+  String get staffReturnShelf => 'Original inventory location';
+
+  @override
+  String get staffReturnBatch => 'Batch';
+
+  @override
+  String get staffReturnVerifyBag => '1. Verify bag labels';
+
+  @override
+  String get staffReturnNoBag => 'No bag label is required for this return.';
+
+  @override
+  String get staffReturnScanBag => 'Scan bag label';
+
+  @override
+  String get staffReturnWrongBag =>
+      'This label does not belong to the required bags.';
+
+  @override
+  String get staffReturnAllBags => 'All required bag labels verified';
+
+  @override
+  String get staffReturnInspect => '2. Inspect the product';
+
+  @override
+  String get staffReturnIntact => 'Intact and undamaged';
+
+  @override
+  String get staffReturnDamaged => 'Damaged or unsafe';
+
+  @override
+  String get staffReturnIntactNote =>
+      'Return to the indicated shelf only if eligible. The server checks eligibility again.';
+
+  @override
+  String get staffReturnDamagedNote =>
+      'Keep damaged or unsafe items separate from sellable stock at the indicated inventory location. The system records blocked stock.';
+
+  @override
+  String get staffReturnPhysical => '3. Confirm physical return';
+
+  @override
+  String get staffReturnPhysicalCheck =>
+      'I verified the product, batch and quantity and physically returned the items as instructed.';
+
+  @override
+  String get staffReturnSubmit => 'Confirm return';
+
+  @override
+  String get staffReturnBagMismatch =>
+      'Bag verification failed. Refresh the return task and scan the required labels again.';
+
+  @override
+  String get staffReturnStockMismatch =>
+      'Stock details changed. Refresh the return task before trying again.';
+
+  @override
+  String get receiverVerifyTitle => 'Check product details';
+
+  @override
+  String get receiverVerifyIntro =>
+      'Review required issues first. Compare the suggested value with the actual packaging.';
+
+  @override
+  String get receiverVerifyProgress => 'Verification progress';
+
+  @override
+  String get receiverVerifyRequiredRemaining => 'required fields to resolve';
+
+  @override
+  String get receiverVerifyOptionalRemaining => 'additional fields to check';
+
+  @override
+  String get receiverVerifyPriority => 'Start with the required checks';
+
+  @override
+  String get receiverVerifyPriorityHint =>
+      'Resolve conflicting values and missing required details. You can review additional fields before submitting.';
+
+  @override
+  String get receiverVerifyRequired => 'Required check';
+
+  @override
+  String get receiverVerifyAdditional => 'Additional check';
+
+  @override
+  String get receiverVerifyChooseField => 'Choose a field to review';
+
+  @override
+  String get receiverVerifyChooseValue =>
+      'Choose the value printed on the package.';
+
+  @override
+  String get receiverVerifyCompareHint =>
+      'Compare this value with the evidence photo.';
+
+  @override
+  String get receiverVerifyEnteredValue => 'Recorded value';
+
+  @override
+  String get receiverVerifyEditValue => 'Edit value';
+
+  @override
+  String get receiverVerifyProof => 'Packaging evidence';
+
+  @override
+  String get receiverVerifyConfirmHint =>
+      'Confirm only after checking this value against the packaging photo.';
+
+  @override
+  String get receiverVerifyConfirmMatch => 'Matches packaging ? confirm';
+
+  @override
+  String get receiverVerifyConflictReason =>
+      'Receiver selected the matching value after comparing conflicting observations against packaging evidence.';
+
+  @override
+  String get receiverVerifyBatchTitle => 'Review other values on this photo';
+
+  @override
+  String get receiverVerifyBatchHint =>
+      'Check every value listed below against this same photo. Edit any incorrect value before confirming the group.';
+
+  @override
+  String get receiverVerifyConfirmBatch => 'Confirm all listed values match';
+
+  @override
+  String get receiverVerifyFields => 'fields';
+
+  @override
+  String get receiverVerifyNextField => 'Next field';
+
+  @override
+  String get receiverVerifyCompleted => 'Verified fields';
+
+  @override
+  String get receiverVerifyReady => 'Required checks complete';
+
+  @override
+  String get receiverVerifyReadyHint =>
+      'You can continue to submission. Manager approval is still required.';
+
+  @override
+  String get receiverVerifyMissingHint =>
+      'Enter the value as printed on the product. Then verify it against evidence.';
+
+  @override
+  String get receiverVerifyPurchaseHint =>
+      'Check the purchase reference and supplier against the receiving session.';
+
+  @override
+  String get receiverVerifyClassificationHint =>
+      'Select a valid registered classification using Edit value.';
+
+  @override
+  String get receiverVerifyPhotoUnavailable =>
+      'Photo unavailable. Retry or open the original photo.';
+
+  @override
+  String get receiverVerifyPhotoZoom => 'Open / zoom photo';
+
+  @override
+  String get receiverVerifyPhotoRetry => 'Retry photo';
+
+  @override
+  String get receiverVerifyDeclarationHint =>
+      'Choose what the package actually declares. Do not guess missing information.';
+
+  @override
+  String get receiverVerifyNutrient => 'Nutrient name';
+
+  @override
+  String get receiverVerifyNutrientValue => 'Amount printed';
+
+  @override
+  String get receiverVerifyRda => '% RDA (optional)';
+
+  @override
+  String get receiverVerifyAddNutrient => 'Add nutrient';
+
+  @override
+  String get receiverVerifyRemoveNutrient => 'Remove nutrient';
+
+  @override
+  String get receiverVerifyListHint =>
+      'Enter one item per line. You can paste the printed list.';
+
+  @override
+  String get supplierNew => 'Register new supplier';
+
+  @override
+  String get supplierHint =>
+      'Enter the supplier information and attach the actual supporting invoice. Your Manager will review this request.';
+
+  @override
+  String get supplierInvoice => 'Supporting invoice photo (required)';
+
+  @override
+  String get supplierAttached => 'Photo selected';
+
+  @override
+  String get supplierCamera => 'Camera';
+
+  @override
+  String get supplierGallery => 'Gallery';
+
+  @override
+  String get supplierPhotoError =>
+      'Unable to use this photo. Select a JPEG or PNG up to 8 MiB.';
+
+  @override
+  String get supplierSubmit => 'Submit for approval';
+
+  @override
+  String get supplierSending => 'Submitting?';
+
+  @override
+  String get supplierSent => 'Supplier request submitted to your Manager.';
+
+  @override
+  String get supplierHistory => 'My supplier requests';
+
+  @override
+  String get supplierRequests => 'Supplier requests';
+
+  @override
+  String get supplierPending => 'Pending';
+
+  @override
+  String get supplierApproved => 'Approved';
+
+  @override
+  String get supplierRejected => 'Rejected';
+
+  @override
+  String get supplierReview => 'Review supplier';
+
+  @override
+  String get supplierApprove => 'Approve supplier';
+
+  @override
+  String get supplierReject => 'Reject supplier';
+
+  @override
+  String get supplierReason => 'Review reason';
+
+  @override
+  String get supplierReviewHint =>
+      'Check the supplier details and supporting invoice before approving.';
+
+  @override
+  String get supplierNoRequests => 'No requests in this category.';
+
+  @override
+  String get supplierRefresh => 'Refresh requests';
+
+  @override
+  String get supplierNext => 'Next page';
+
+  @override
+  String get supplierBack => 'Previous page';
+
+  @override
+  String get supplierInvoiceOpen => 'View supporting invoice';
+
+  @override
+  String get supplierInvoiceFailed => 'Invoice photo could not be loaded.';
+
+  @override
+  String get supplierDecisionSaved => 'Supplier decision saved.';
+
+  @override
+  String get supplierDuplicate =>
+      'This supplier already exists or a request is pending. Search the supplier list or check request history.';
+
+  @override
+  String get staffPickPhysicalCheck =>
+      'Check the physical product and batch at the assigned bin. Confirm only the quantity you actually picked. If anything is missing, damaged or different, use Report short pick.';
+
+  @override
+  String get staffPickConfirmQuantity => 'Confirm picked quantity';
+
+  @override
+  String get receiverReturnsSection => 'Returns';
+
+  @override
+  String get receiverFailedDeliveryReturns => 'Failed delivery returns';
+
+  @override
+  String get receiverFailedDeliveryReturnsHint => 'Receive undelivered bags';
+
+  @override
+  String get receiverCustomerProductReturns => 'Customer product returns';
+
+  @override
+  String get receiverCustomerProductReturnsHint =>
+      'Receive products after delivery';
+
+  @override
+  String get receiverGridDamageHint => 'Report damaged stock';
+
+  @override
+  String get receiverGridSubmissionsHint => 'Resume or review submissions';
 }

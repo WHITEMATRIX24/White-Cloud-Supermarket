@@ -11,6 +11,10 @@ from app.modules.identity.staff_models import MfaCredential, StaffCredential, St
 from app.modules.identity.staff_secrets import normalize_login, verify_password, verify_totp
 
 
+class StaffMfaRequired(Exception):
+    """Raised when credentials pass for an MFA-required role and no OTP was supplied."""
+
+
 async def login_staff(
     db: AsyncSession, login_name: str, password: str, totp_code: str | None
 ) -> SessionTokens | None:
@@ -47,9 +51,11 @@ async def login_staff(
     mfa_verified_at = None
     if any(mfa_requirements):
         credential = await db.get(MfaCredential, user.id, populate_existing=True)
-        if credential is None or totp_code is None:
+        if credential is None:
             _record_denied_login(db, user)
             return None
+        if totp_code is None:
+            raise StaffMfaRequired()
         step = verify_totp(credential.encrypted_secret, totp_code, now, credential.last_time_step)
         if step is None:
             _record_denied_login(db, user)

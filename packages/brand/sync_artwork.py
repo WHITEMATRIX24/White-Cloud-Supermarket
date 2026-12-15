@@ -23,6 +23,34 @@ def fitted(image, size, fraction=1, transparent=False):
     return base
 
 
+def unmatte_indigo(image):
+    """Remove the opaque INDIGO matte from the horizontal wordmark or symbol."""
+    rgba = image.convert('RGBA')
+    pixels = rgba.load()
+    width, height = rgba.size
+    bg_r, bg_g, bg_b = INDIGO
+    cyan_r, cyan_g, cyan_b = (70, 206, 198)
+    for y in range(height):
+        for x in range(width):
+            r, g, b, _ = pixels[x, y]
+            if max(abs(r - bg_r), abs(g - bg_g), abs(b - bg_b)) <= 8:
+                pixels[x, y] = (0, 0, 0, 0)
+                continue
+            if g > r + 14:
+                alpha = max(0.0, min(1.0, (g - bg_g) / (cyan_g - bg_g)))
+                if alpha <= 0.05:
+                    pixels[x, y] = (0, 0, 0, 0)
+                    continue
+                pixels[x, y] = (cyan_r, cyan_g, cyan_b, round(alpha * 255))
+            else:
+                alpha = max(0.0, min(1.0, (r - bg_r) / (255 - bg_r)))
+                if alpha <= 0.05:
+                    pixels[x, y] = (0, 0, 0, 0)
+                    continue
+                pixels[x, y] = (255, 255, 255, round(alpha * 255))
+    return rgba
+
+
 def outputs():
     logo = Image.open(BRAND / 'original/white-cloud-supermarket.png').convert('RGB')
     if logo.size != (742, 527) or logo.getpixel((0, 0)) != INDIGO:
@@ -32,6 +60,8 @@ def outputs():
     yield BRAND / 'derived/full.png', logo
     yield BRAND / 'derived/horizontal.png', wordmark
     yield BRAND / 'derived/symbol.png', symbol
+    yield BRAND / 'derived/horizontal-transparent.png', unmatte_indigo(wordmark)
+    yield BRAND / 'derived/symbol-transparent.png', unmatte_indigo(symbol)
     # The master has an opaque indigo matte. Ignore small background artifacts
     # when generating a separate, high-contrast print rendition.
     distance = Image.new('L', logo.size)

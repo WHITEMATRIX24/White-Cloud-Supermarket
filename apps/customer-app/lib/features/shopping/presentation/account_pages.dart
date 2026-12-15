@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
@@ -18,89 +21,192 @@ class AccountPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.l10n;
     return ShopPage(
-      title: strings.accountTitle,
+      title: strings.tabAccount,
+      showAppBar: false,
       child: ListView(
-        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: BrandMark(width: 160, variant: BrandMarkVariant.horizontal),
-          ),
-          const SizedBox(height: BrandMetrics.spacingMd),
           ShopAsync(
             ref.watch(_profileProvider),
             retry: () => ref.invalidate(_profileProvider),
-            builder: (profile) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.person_outline),
-                title: Text(profile.name ?? strings.accountName),
-                subtitle: Text(
-                  '${strings.accountPhoneVerified} · ${dateLabel(profile.phoneVerifiedAt)}',
-                ),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _ProfileEditor(profile),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: BrandMetrics.spacingMd),
-          Card(
-            child: Column(
+            builder: (profile) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ListTile(
-                  leading: const Icon(Icons.location_on_outlined),
-                  title: Text(strings.savedAddresses),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/delivery'),
+                ColoredBox(
+                  color: CustomerColors.deep,
+                  child: Column(
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 490),
+                        child: CloudArt.profile.image(width: double.infinity),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Text(
+                          profile.name ?? strings.tabAccount,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.check_circle,
+                            color: CustomerColors.teal,
+                            size: 21,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              strings.redesignVerifiedMobile,
+                              style: const TextStyle(
+                                color: CustomerColors.teal,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.notifications_none),
-                  title: Text(strings.accountNotifications),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/account/notifications'),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.inbox_outlined),
-                  title: Text(strings.notificationInbox),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/account/inbox'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 52),
+                                padding: const EdgeInsets.all(10),
+                              ),
+                              icon: const Icon(Icons.person_outline_rounded),
+                              label: Text(strings.redesignEditProfile),
+                              onPressed: () => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                showDragHandle: true,
+                                backgroundColor: Colors.white,
+                                useSafeArea: true,
+                                builder: (_) => _ProfileEditor(profile),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 52),
+                                padding: const EdgeInsets.all(10),
+                              ),
+                              icon: const Icon(Icons.location_on_outlined),
+                              label: Text(strings.savedAddresses),
+                              onPressed: () => context.push('/delivery'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      const Divider(indent: 14, endIndent: 14),
+                      _AccountLink(
+                        icon: Icons.notifications_active_outlined,
+                        title: strings.notificationInbox,
+                        onTap: () => context.push('/account/inbox'),
+                      ),
+                      const Divider(indent: 14, endIndent: 14),
+                      _AccountLink(
+                        icon: Icons.notifications_none,
+                        title: strings.accountNotifications,
+                        onTap: () => context.push('/account/notifications'),
+                      ),
+                      const Divider(indent: 14, endIndent: 14),
+                      _AccountLink(
+                        icon: Icons.receipt_long_outlined,
+                        title: strings.orderInvoice,
+                        onTap: () => context.go('/orders?invoices=1'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          Card(
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.support_agent_outlined),
-                  title: Text(strings.supportTitle),
-                  trailing: const Icon(Icons.chevron_right),
+                _AccountLink(
+                  icon: Icons.help_outline,
+                  title: strings.supportTitle,
+                  mint: true,
                   onTap: () => context.push('/account/support'),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.info_outline),
-                  title: Text(strings.accountAbout),
-                  trailing: const Icon(Icons.chevron_right),
+                const Divider(indent: 14, endIndent: 14),
+                _AccountLink(
+                  icon: Icons.info_outline,
+                  title: strings.accountAbout,
+                  mint: true,
                   onTap: () => context.push('/account/about'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: BrandMetrics.spacingMd),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.logout),
-            label: Text(strings.accountSignOut),
+          const SizedBox(height: 14),
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 52),
+              backgroundColor: Colors.transparent,
+              foregroundColor: const Color(0xffab251d),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(17),
+              ),
+            ),
             onPressed: () async {
               await ref.read(authControllerProvider.notifier).logout();
               if (context.mounted) context.go('/login');
             },
+            child: Text(strings.redesignLogOut),
           ),
         ],
       ),
     );
   }
+}
+
+class _AccountLink extends StatelessWidget {
+  const _AccountLink({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.mint = false,
+  });
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final bool mint;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(
+      icon,
+      color: mint ? CustomerColors.mintInk : CustomerColors.indigo,
+    ),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+    trailing: const Icon(Icons.chevron_right_rounded),
+    onTap: onTap,
+  );
 }
 
 final _profileProvider = FutureProvider.autoDispose<CustomerProfile>((
@@ -164,33 +270,67 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
     final strings = context.l10n;
     final failure = _failure;
     final changed = failure is ServerFailure && failure.statusCode == 409;
-    return AlertDialog(
-      title: Text(strings.accountName),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _text,
-            enabled: !_saving && !changed,
-            maxLength: 120,
-            decoration: InputDecoration(labelText: strings.accountName),
-          ),
-          if (failure != null)
-            Text(
-              changed ? strings.profileChanged : failureText(context, failure),
-            ),
-        ],
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              strings.redesignEditProfile,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(strings.cloudNameHint),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _text,
+              enabled: !_saving && !changed,
+              maxLength: 120,
+              decoration: InputDecoration(
+                labelText: strings.accountName,
+                fillColor: CustomerColors.lavender,
+              ),
+            ),
+            if (failure != null)
+              Text(
+                changed
+                    ? strings.profileChanged
+                    : failureText(context, failure),
+              ),
+
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(
+                      MaterialLocalizations.of(context).cancelButtonLabel,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _saving || changed ? null : _save,
+                    child: Text(strings.shopSave),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        FilledButton(
-          onPressed: _saving || changed ? null : _save,
-          child: Text(strings.shopSave),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -338,6 +478,7 @@ class InboxPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.l10n;
     String title(String event) => switch (event) {
+      'DELIVERY_RESCHEDULED' => strings.noticeDeliveryRescheduled,
       'ORDER_CONFIRMED' => strings.noticeOrderConfirmed,
       'ORDER_DISPATCHED' => strings.noticeDispatched,
       'DELIVERY_FAILED' => strings.noticeDeliveryFailed,
@@ -408,7 +549,18 @@ final _caseProvider = FutureProvider.autoDispose.family<SupportCase, String>((
   id,
 ) async {
   ref.watch(customerIdProvider);
-  return requireResult(await ref.watch(shopProvider).supportCase(id));
+  final repo = ref.watch(shopProvider);
+  Timer? timer;
+  ref.onDispose(() => timer?.cancel());
+  try {
+    return await requireResult(await repo.supportCase(id));
+  } finally {
+    if (ref.mounted) {
+      timer = Timer(const Duration(seconds: 4), () {
+        if (ref.mounted) ref.invalidateSelf();
+      });
+    }
+  }
 });
 
 class SupportCasesPage extends ConsumerWidget {
@@ -471,6 +623,7 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
     'RETURN',
   ];
   String _category = _categories.first;
+  final _returnItems = <String, int>{};
   final _message = TextEditingController();
   final _form = GlobalKey<FormState>();
   Object? _error;
@@ -484,6 +637,11 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
 
   Future<void> _submit() async {
     if (_busy || !(_form.currentState?.validate() ?? false)) return;
+    if (widget.caseId == null &&
+        _category == 'RETURN' &&
+        _returnItems.isEmpty) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -494,12 +652,22 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
     final caseId = widget.caseId;
     if (caseId == null) {
       final order = widget.orderId!;
-      final result = await keys.run((
-        'open-case',
-        order,
-        _category,
-        message,
-      ), (key) => repo.openCase(order, _category, message, key));
+      final result = await keys.run(
+        (
+          'open-case',
+          order,
+          _category,
+          message,
+          _returnItems.entries.map((e) => '${e.key}:${e.value}').join(','),
+        ),
+        (key) => repo.openCase(
+          order,
+          _category,
+          message,
+          key,
+          returnItems: _category == 'RETURN' ? Map.of(_returnItems) : const {},
+        ),
+      );
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -537,31 +705,162 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
           : strings.supportConversation,
       child: caseId == null
           ? _content(context)
-          : ShopAsync(
-              ref.watch(_caseProvider(caseId)),
-              retry: () => ref.invalidate(_caseProvider(caseId)),
-              builder: (record) => _content(context, record: record),
-            ),
+          : ref
+                .watch(_caseProvider(caseId))
+                .when(
+                  skipLoadingOnRefresh: true,
+                  skipError: false,
+                  data: (record) => _content(context, record: record),
+                  error: (error, _) => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(failureText(context, error)),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(_caseProvider(caseId)),
+                          child: Text(strings.retry),
+                        ),
+                      ],
+                    ),
+                  ),
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                ),
     );
   }
 
   Widget _content(BuildContext context, {SupportCase? record}) {
     final strings = context.l10n;
+    if (record != null) {
+      final closed = const {'RESOLVED', 'CLOSED'}.contains(record.state);
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    statusLabel(record.category),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                StatusPill(statusLabel(record.state)),
+              ],
+            ),
+          ),
+          if (record.returnStatus case final status?)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text('Return: ${statusLabel(status)}'),
+            ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView(
+              key: ValueKey(record.id),
+              reverse: true,
+              padding: const EdgeInsets.all(16),
+              children: [
+                for (final message in record.messages.reversed)
+                  Align(
+                    alignment: message.sender == 'CUSTOMER'
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.centerStart,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 5),
+                      padding: const EdgeInsets.all(14),
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .78,
+                      ),
+                      decoration: BoxDecoration(
+                        color: message.sender == 'CUSTOMER'
+                            ? CustomerColors.indigo
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            message.sender == 'CUSTOMER'
+                                ? strings.supportChatYou
+                                : strings.supportChatTeam,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: message.sender == 'CUSTOMER'
+                                  ? Colors.white70
+                                  : Colors.black54,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            message.text,
+                            style: TextStyle(
+                              color: message.sender == 'CUSTOMER'
+                                  ? Colors.white
+                                  : Colors.black87,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            dateLabel(message.at),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: message.sender == 'CUSTOMER'
+                                  ? Colors.white70
+                                  : Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (record.messages.isEmpty) Text(strings.supportNoMessages),
+              ],
+            ),
+          ),
+          if (!closed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Form(
+                key: _form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: _message,
+                      enabled: !_busy,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 2000,
+                      decoration: InputDecoration(
+                        labelText: strings.supportMessage,
+                      ),
+                      validator: (value) => (value?.trim().length ?? 0) < 3
+                          ? strings.supportInvalid
+                          : null,
+                    ),
+                    if (_error != null) Text(failureText(context, _error)),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _submit,
+                        child: Text(strings.supportSend),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(BrandMetrics.spacingMd),
       children: [
-        if (record != null) ...[
-          StatusPill(statusLabel(record.state)),
-          if (record.messages.isEmpty) Text(strings.supportNoMessages),
-          for (final message in record.messages)
-            Card(
-              child: ListTile(
-                title: Text(message.text),
-                subtitle: Text(dateLabel(message.at)),
-              ),
-            ),
-          const SizedBox(height: BrandMetrics.spacingMd),
-        ],
         if (record == null ||
             !const {'RESOLVED', 'CLOSED'}.contains(record.state))
           Form(
@@ -587,10 +886,73 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                         ? null
                         : (value) {
                             if (value != null) {
-                              setState(() => _category = value);
+                              setState(() {
+                                _category = value;
+                                _returnItems.clear();
+                              });
                             }
                           },
                   ),
+                  if (_category == 'RETURN' && widget.orderId != null)
+                    ShopAsync(
+                      ref.watch(orderProvider(widget.orderId!)),
+                      retry: () =>
+                          ref.invalidate(orderProvider(widget.orderId!)),
+                      builder: (order) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('Choose products and return quantities'),
+                          if (order.summary.order.status != 'DELIVERED')
+                            const Text('Returns are available after delivery.'),
+                          if (order.summary.order.status == 'DELIVERED')
+                            for (final line in order.lines.where(
+                              (l) => l.skuId != null && (l.fulfilled ?? 0) > 0,
+                            ))
+                              Row(
+                                children: [
+                                  Expanded(child: Text(line.name)),
+                                  IconButton(
+                                    onPressed:
+                                        _busy ||
+                                            (_returnItems[line.skuId] ?? 0) == 0
+                                        ? null
+                                        : () => setState(() {
+                                            final count =
+                                                (_returnItems[line.skuId] ??
+                                                    0) -
+                                                1;
+                                            if (count == 0) {
+                                              _returnItems.remove(line.skuId);
+                                            } else {
+                                              _returnItems[line.skuId!] = count;
+                                            }
+                                          }),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${_returnItems[line.skuId] ?? 0} / ${line.fulfilled}',
+                                  ),
+                                  IconButton(
+                                    onPressed:
+                                        _busy ||
+                                            (_returnItems[line.skuId] ?? 0) >=
+                                                (line.fulfilled ?? 0)
+                                        ? null
+                                        : () => setState(() {
+                                            _returnItems[line.skuId!] =
+                                                (_returnItems[line.skuId] ??
+                                                    0) +
+                                                1;
+                                          }),
+                                    icon: const Icon(Icons.add_circle_outline),
+                                  ),
+                                ],
+                              ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: BrandMetrics.spacingMd),
                 ],
                 TextFormField(
@@ -608,7 +970,10 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                 ),
                 if (_error != null) Text(failureText(context, _error)),
                 FilledButton(
-                  onPressed: _busy ? null : _submit,
+                  onPressed:
+                      _busy || (_category == 'RETURN' && _returnItems.isEmpty)
+                      ? null
+                      : _submit,
                   child: Text(
                     record == null ? strings.supportOpen : strings.supportSend,
                   ),

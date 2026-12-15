@@ -26,6 +26,64 @@ class HttpReceiving implements ReceivingRepository {
   String get _deliveries => '/v1/delivery/stores/$_store/tasks';
 
   @override
+  Future<Result<Map<String, Object?>>> requestCategory(
+    Map<String, Object?> data,
+  ) => _commands.send(
+    '$_receiving/category-requests',
+    jsonObject,
+    body: data,
+    staffId: _staffId,
+  );
+  @override
+  Future<Result<Map<String, Object?>>> categoryRequests({String? after}) =>
+      _api.request(
+        'GET',
+        '$_receiving/category-requests',
+        jsonObject,
+        query: {'after': ?after},
+        staffId: _staffId,
+        cancelToken: _reads,
+      );
+  @override
+  Future<Result<List<ReceivingChoice>>> suggestCategories(String productName) =>
+      _api.request(
+        'GET',
+        '$_receiving/category-suggestions',
+        (body) => jsonList(body)
+            .map((row) {
+              final r = jsonObject(row);
+              return (
+                id: r['id'] as String,
+                label: r['label'] as String,
+                detail: r['detail'] as String,
+              );
+            })
+            .toList(growable: false),
+        query: {'q': productName},
+        staffId: _staffId,
+        cancelToken: _reads,
+      );
+  @override
+  Future<Result<Map<String, Object?>>> requestSupplier(
+    Map<String, Object?> data,
+  ) => _commands.send(
+    '$_receiving/supplier-requests',
+    jsonObject,
+    body: data,
+    staffId: _staffId,
+  );
+  @override
+  Future<Result<Map<String, Object?>>> supplierRequests({String? after}) =>
+      _api.request(
+        'GET',
+        '$_receiving/supplier-requests',
+        jsonObject,
+        query: {'after': ?after},
+        staffId: _staffId,
+        cancelToken: _reads,
+      );
+
+  @override
   Future<Result<ReturnBag>> returnBag(String label) => _api.request(
     'GET',
     '$_deliveries/return-bags/${Uri.encodeComponent(label)}',
@@ -42,6 +100,8 @@ class HttpReceiving implements ReceivingRepository {
                 sku: line['sku_id'] as String,
                 lot: line['lot_id'] as String,
                 expected: line['expected'] as int,
+                name: line['product_name'] as String?,
+                batch: line['batch_no'] as String?,
               );
             })
             .toList(growable: false),
@@ -107,6 +167,7 @@ class HttpReceiving implements ReceivingRepository {
             return (
               draft: _decodeDraft(data),
               outcome: data['review_outcome'] as String?,
+              name: data['product_name'] as String?,
             );
           })
           .toList(growable: false);
@@ -127,6 +188,7 @@ class HttpReceiving implements ReceivingRepository {
                 reference: data['invoice_ref'] as String?,
                 lots: data['lot_count'] as int,
                 blocked: data['blocked_units'] as int,
+                supplierName: data['supplier_name'] as String?,
               );
             })
             .toList(growable: false);
@@ -146,6 +208,9 @@ class HttpReceiving implements ReceivingRepository {
         candidates: jsonList(json['results'])
             .map((item) {
               final data = jsonObject(item);
+              final fields = jsonList(
+                data['fields'] ?? const [],
+              ).map(jsonObject);
               return (
                 source: data['source'] as String,
                 provider: data['provider'] as String,
@@ -153,6 +218,11 @@ class HttpReceiving implements ReceivingRepository {
                 skuId: data['sku_id'] as String?,
                 draftId: data['draft_id'] as String?,
                 versionId: data['version_id'] as String?,
+                productName: fields
+                    .where((entry) => entry['field'] == 'name')
+                    .map((entry) => entry['value'])
+                    .whereType<String>()
+                    .firstOrNull,
                 trusted: data['trusted'] as bool,
               );
             })
@@ -196,6 +266,43 @@ class HttpReceiving implements ReceivingRepository {
         draft: _decodeDraft(json['draft']),
         evidence: jsonList(json['evidence_ids']).cast<String>(),
         conflicts: jsonList(json['conflicts']).cast<String>(),
+        evidenceCategories:
+            jsonObject(
+              json['evidence_categories'] ?? const <String, Object?>{},
+            ).map<String, String>(
+              (key, value) => MapEntry(key.toString(), value.toString()),
+            ),
+        extractionStatuses:
+            jsonObject(
+              json['extraction_statuses'] ?? const <String, Object?>{},
+            ).map<String, String>(
+              (key, value) => MapEntry(key.toString(), value.toString()),
+            ),
+        trustReasons: jsonList(
+          jsonObject(json['draft'])['trust_reasons'] ?? const [],
+        ).cast<String>(),
+        correctionReason:
+            jsonObject(json['draft'])['correction_reason'] as String?,
+        correctionStockReceived: json['correction_stock_received'] == true,
+        requiredLabelFields:
+            jsonObject(
+              json['required_label_fields'] ?? const <String, Object?>{},
+            ).map<String, List<String>>(
+              (key, value) => MapEntry(key, jsonList(value).cast<String>()),
+            ),
+        classificationLabels:
+            jsonObject(
+              json['classification_labels'] ?? const <String, Object?>{},
+            ).map<String, String>(
+              (key, value) => MapEntry(key.toString(), value.toString()),
+            ),
+        eligibleEvidence:
+            jsonObject(
+              json['eligible_evidence'] ?? const <String, Object?>{},
+            ).map<String, List<String>>(
+              (key, value) =>
+                  MapEntry(key.toString(), jsonList(value).cast<String>()),
+            ),
         observations: jsonList(json['observations'])
             .map((item) {
               final row = jsonObject(item);
@@ -303,6 +410,39 @@ class HttpReceiving implements ReceivingRepository {
   }
 
   @override
+  Future<Result<List<int>>> readEvidenceImage(String evidence) async {
+    try {
+      final response = await _api.dio.get<List<int>>(
+        '$_intake/evidence/${Uri.encodeComponent(evidence)}',
+        queryParameters: {'store_id': _store},
+        cancelToken: _reads,
+        options: Options(
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          extra: {StaffApi.protected: true, StaffApi.expectedStaff: ?_staffId},
+        ),
+      );
+      final type = response.headers
+          .value('content-type')
+          ?.split(';')
+          .first
+          .trim();
+      final bytes = response.data;
+      if (!const {'image/jpeg', 'image/png', 'image/webp'}.contains(type) ||
+          bytes == null ||
+          bytes.isEmpty ||
+          bytes.length > 8 * 1024 * 1024) {
+        return const Result.err(DataFailure());
+      }
+      return Result.ok(bytes);
+    } on DioException catch (error) {
+      return Result.err(apiFailure(error));
+    } on TypeError {
+      return const Result.err(DataFailure());
+    }
+  }
+
+  @override
   Future<Result<String>> extract(IntakeDraft draft, String evidence) =>
       _commands.send(
         '$_intake/drafts/${draft.id}/extractions',
@@ -339,6 +479,17 @@ class HttpReceiving implements ReceivingRepository {
       );
 
   @override
+  Future<Result<IntakeDraft>> abandon(IntakeDraft draft) => _commands.send(
+    '$_intake/drafts/${draft.id}/workflow/abandon',
+    _decodeDraft,
+    query: {'store_id': _store},
+    body: {
+      'expected_revision': draft.revision,
+      'reason': 'Receiver removed their own registration before approval.',
+    },
+  );
+
+  @override
   Future<Result<IntakeDraft>> submit(IntakeDraft draft) => _commands.send(
     '$_intake/drafts/${draft.id}/submit',
     (body) => _decodeDraft(jsonObject(body)['draft']),
@@ -347,7 +498,7 @@ class HttpReceiving implements ReceivingRepository {
   );
 
   @override
-  Future<Result<List<StockLot>>> lots() => _api.request(
+  Future<Result<List<StockLot>>> lots({String search = ''}) => _api.request(
     'GET',
     '/v1/staff/stores/$_store/inventory/lots',
     (body) => jsonList(jsonObject(body)['items'])
@@ -363,6 +514,39 @@ class HttpReceiving implements ReceivingRepository {
             expiry: row['expires_on'] as String?,
             status: row['status'] as String,
             held: row['safety_hold'] as bool,
+            name: row['product_name'] as String?,
+            pack: row['pack_size'] as String?,
+            originalBin: row['original_bin_code'] as String?,
+            physical: row['physical_on_hand'] as int,
+            sellable: row['sellable_on_hand'] as int,
+            reserved: row['reserved'] as int,
+            picked: row['picked_for_orders'] as int,
+            imageUrl: row['media_id'] is String
+                ? Uri.parse(_api.dio.options.baseUrl)
+                      .replace(
+                        path: '/v1/catalogue/media/${row['media_id']}',
+                        queryParameters: {'store_id': _store},
+                      )
+                      .toString()
+                : null,
+          );
+        })
+        .toList(growable: false),
+    query: {'q': search, 'limit': 200},
+    cancelToken: _reads,
+  );
+
+  @override
+  Future<Result<List<ReceivingChoice>>> lotBins(String lot) => _api.request(
+    'GET',
+    '/v1/staff/stores/$_store/inventory/lots/$lot',
+    (body) => jsonList(jsonObject(body)['bins'])
+        .map((item) {
+          final bin = jsonObject(item);
+          return (
+            id: bin['bin_id'] as String,
+            label: bin['bin_code'] as String? ?? 'Storage location',
+            detail: '${bin['physical_on_hand']} units',
           );
         })
         .toList(growable: false),
@@ -437,6 +621,7 @@ IntakeDraft _decodeDraft(Object? body) {
     tier: json['trust_tier'] as int,
     supplierId: json['supplier_id'] as String?,
     purchaseRef: json['purchase_ref'] as String?,
+    submittedVersionId: json['submitted_version_id'] as String?,
   );
 }
 
@@ -502,6 +687,7 @@ class LocalDraftStore {
                   'trust_tier': server.tier,
                   'supplier_id': server.supplierId,
                   'purchase_ref': server.purchaseRef,
+                  'submitted_version_id': server.submittedVersionId,
                 },
             },
         ]),

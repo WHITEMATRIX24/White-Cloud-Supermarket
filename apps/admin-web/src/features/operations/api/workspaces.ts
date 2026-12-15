@@ -66,13 +66,15 @@ export const workspaces: Record<string, Workspace> = {
     ]
   },
   catalogue: {
-    title: 'Catalogue',
-    description: 'Review immutable product versions and their publication eligibility.',
+    title: 'Products & approvals',
+    description:
+      'Review new products, check packaging evidence, set prices and make eligible items available for sale.',
     views: [
       {
         title: 'Product reviews',
         path: '/v1/manager/review-queue',
-        columns: ['name', 'approval', 'authenticity', 'ineligibility'],
+        searchLabel: 'Search product name, SKU or barcode',
+        columns: ['name', 'review_status', 'authenticity', 'ineligibility'],
         detail: [
           {
             path: '/v1/manager/products/{version_id}',
@@ -96,7 +98,13 @@ export const workspaces: Record<string, Workspace> = {
         ]
       },
       {
-        title: 'Ingestion drafts',
+        title: 'Supplier requests',
+        path: manager + '/supplier-requests',
+        columns: ['name', 'requester_name', 'status'],
+        actions: [manager + '/supplier-requests/{request_id}/decision']
+      },
+      {
+        title: 'Receiver submissions',
         path: '/v1/manager/ingestion/drafts',
         columns: ['normalized_barcode', 'state', 'revision', 'updated_at'],
         detail: [
@@ -109,17 +117,31 @@ export const workspaces: Record<string, Workspace> = {
         actions: ['/v1/staff/ingestion/drafts/{draft_id}/workflow/{action}']
       },
       {
-        title: 'Published products',
+        title: 'Products on sale',
         path: '/v1/catalogue',
+        searchLabel: 'Search product name or barcode',
         columns: ['name', 'price_paise', 'available']
       },
+      {
+        title: 'Categories',
+        path: manager + '/categories',
+        columns: ['name', 'expiry_required', 'revision'],
+        actions: [manager + '/categories', manager + '/categories/{category_id}']
+      },
+      {
+        title: 'Category requests',
+        path: manager + '/category-requests',
+        columns: ['name', 'status', 'reason'],
+        actions: [manager + '/category-requests/{request_id}/decision']
+      },
       ...[
-        ['Categories', 'categories'],
+        ['Category reference', 'categories'],
         ['Suppliers', 'suppliers'],
         ['Tax classifications', 'tax']
       ].map(([title, kind]) => ({
         title,
         path: manager + '/catalogue/reference/{kind}',
+        searchLabel: 'Search reference names',
         columns: ['label', 'detail', 'id'],
         filters: { kind },
         actions:
@@ -134,19 +156,33 @@ export const workspaces: Record<string, Workspace> = {
       {
         title: 'Stock summaries',
         path: inventory + '/summaries',
+        searchLabel: 'Search product name or SKU code',
         columns: [
+          'product_name',
+          'sku_code',
           'sku_id',
           'physical_on_hand',
           'sellable_on_hand',
           'reserved',
           'picked_for_orders',
-          'blocked_on_hand'
+          'blocked_on_hand',
+          'available'
         ]
       },
       {
-        title: 'Lots and bins',
+        title: 'Stock batches & bins',
         path: inventory + '/lots',
-        columns: ['batch_no', 'status', 'expires_on', 'blocked_on_hand'],
+        searchLabel: 'Search product, batch or shelf',
+        columns: [
+          'product_name',
+          'original_bin_code',
+          'batch_no',
+          'available',
+          'physical_on_hand',
+          'blocked_on_hand',
+          'expires_on',
+          'status'
+        ],
         detail: [
           { path: inventory + '/lots/{lot_id}', parameter: 'lot_id', key: 'id' },
           { path: '/v1/manager/lots/{lot_id}', parameter: 'lot_id', key: 'id' }
@@ -156,7 +192,16 @@ export const workspaces: Record<string, Workspace> = {
       {
         title: 'Expiry',
         path: inventory + '/expiry',
-        columns: ['batch_no', 'expires_on', 'status']
+        columns: [
+          'product_name',
+          'batch_no',
+          'original_bin_code',
+          'expires_on',
+          'expiry_state',
+          'physical_on_hand',
+          'blocked_on_hand',
+          'status'
+        ]
       },
       {
         title: 'Counts',
@@ -168,13 +213,26 @@ export const workspaces: Record<string, Workspace> = {
       {
         title: 'Adjustment and disposal requests',
         path: manager + '/inventory/requests',
-        columns: ['kind', 'state', 'quantity', 'reason'],
+        searchLabel: 'Search product or batch',
+        columns: ['product_name', 'batch_no', 'bin_code', 'kind', 'state', 'quantity', 'reason'],
+        serverFilters: [
+          { key: 'pending_only', label: 'Request scope', choices: ['true', 'false'] }
+        ],
         actions: [manager + '/inventory/requests/{request_id}/decision']
       },
       {
         title: 'Damage observations',
         path: manager + '/inventory/damage-reports',
-        columns: ['cause', 'quantity', 'reason', 'created_at']
+        searchLabel: 'Search product or batch',
+        columns: [
+          'product_name',
+          'batch_no',
+          'bin_code',
+          'cause',
+          'quantity',
+          'reason',
+          'created_at'
+        ]
       },
       {
         title: 'Exceptions',
@@ -234,12 +292,17 @@ export const workspaces: Record<string, Workspace> = {
         columns: ['id', 'order_id', 'state', 'picker_id'],
         detail: [
           { path: picking + '/{task_id}', parameter: 'task_id', key: 'id' },
-          { path: picking + '/{task_id}/short-picks', parameter: 'task_id', key: 'id' }
+          { path: picking + '/{task_id}/short-picks', parameter: 'task_id', key: 'id' },
+          { path: picking + '/{task_id}/recovery', parameter: 'task_id', key: 'id' }
         ],
         actions: [
           picking + '/{task_id}/assignment',
           picking + '/{task_id}/cancellation',
-          picking + '/{task_id}/short-picks/{report_id}/cancel'
+          picking + '/{task_id}/short-picks/{report_id}/cancel',
+          picking + '/{task_id}/short-picks/{report_id}/retry',
+          picking + '/{task_id}/reschedule',
+          picking + '/{task_id}/revalidate',
+          picking + '/{task_id}/cancel-delayed'
         ]
       }
     ]
@@ -307,6 +370,7 @@ export const workspaces: Record<string, Workspace> = {
       {
         title: 'Order payments',
         path: manager + '/orders',
+        searchOrders: true,
         columns: ['public_ref', 'status', 'payable_paise', 'created_at'],
         detail: [
           { path: manager + '/orders/{order_id}/payment', parameter: 'order_id', key: 'id' },
@@ -434,6 +498,11 @@ export const workspaces: Record<string, Workspace> = {
     title: 'Notifications',
     description: 'Review outbound events and replay eligible dead letters with authorization.',
     views: [
+      {
+        title: 'Mobile push deliveries',
+        path: manager + '/push-deliveries',
+        columns: ['event_type', 'state', 'attempts', 'last_error', 'next_at']
+      },
       {
         title: 'Dead letters',
         path: manager + '/notification-outbox',
@@ -583,6 +652,11 @@ export const readings = new Set(
 );
 readings.add('/v1/staff/ingestion/evidence/{evidence_id}');
 readings.add(staffOptions);
+readings.add(manager + '/cash-settlements/unsettled');
+readings.add(manager + '/products/{version_id}/image-discovery');
+readings.add(manager + '/products/{version_id}/image-discovery/preview');
+readings.add(manager + '/media/{media_id}/preview');
+readings.add(manager + '/combo-images/sources');
 export const printableDocuments = new Map([
   [manager + '/orders/{order_id}/invoice', 'invoice'],
   [manager + '/credit-notes/{credit_id}', 'credit note']
@@ -591,9 +665,22 @@ for (const path of printableDocuments.keys()) readings.add(path + '/print');
 export const reportsOperation = manager + '/reports/{kind}/print';
 readings.add(reportsOperation);
 readings.add(manager + '/dashboard');
+readings.add(manager + '/push-status');
 
 export const actions = new Set(
   Object.values(workspaces).flatMap((workspace) =>
     workspace.views.flatMap((view) => view.actions ?? [])
   )
 );
+actions.add('/v1/staff/ingestion/evidence');
+actions.add(manager + '/products/{version_id}/image-discovery/compare');
+actions.add(manager + '/products/{version_id}/image-discovery/import');
+actions.add(manager + '/combo-images/render');
+
+readings.add(manager + '/support-cases/{case_id}/return');
+actions.add(manager + '/support-cases/{case_id}/return');
+
+actions.add(manager + '/support-cases/{case_id}/return/disposal/{scan_id}');
+
+readings.add(manager + '/inventory/damage-reports/{observation_id}/disposal');
+actions.add(manager + '/inventory/damage-reports/{observation_id}/disposal/approve');

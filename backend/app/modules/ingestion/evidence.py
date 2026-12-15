@@ -1,3 +1,4 @@
+import logging
 from asyncio import to_thread
 from contextlib import closing
 from enum import StrEnum
@@ -17,6 +18,7 @@ from app.core.problems import CommandProblem
 from app.modules.ingestion.evidence_models import EvidenceBundle, EvidenceBundleItem, EvidenceObject
 
 MAX_EVIDENCE_BYTES = 8 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 class EvidenceCategory(StrEnum):
@@ -117,6 +119,20 @@ def _private_put(key: str, content_type: str, data: bytes) -> None:
         client.put_object(
             Bucket=settings.s3_bucket, Key=key, Body=data, ContentType=content_type, ACL="private"
         )
+
+
+def ensure_local_bucket() -> None:
+    """Create the local object bucket if missing so dev uploads succeed after volume resets."""
+    if settings.app_env != "local":
+        return
+    try:
+        with closing(_storage_client()) as client:
+            try:
+                client.head_bucket(Bucket=settings.s3_bucket)
+            except ClientError:
+                client.create_bucket(Bucket=settings.s3_bucket)
+    except (BotoCoreError, ClientError):
+        logger.warning("Unable to verify local S3 bucket %s on startup", settings.s3_bucket)
 
 
 def _get_object(key: str) -> bytes:

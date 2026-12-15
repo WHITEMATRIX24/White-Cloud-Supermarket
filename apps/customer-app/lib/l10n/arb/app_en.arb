@@ -24,8 +24,14 @@
   "loginHeading": "Sign in with your mobile",
   "welcomeTitle": "Welcome to",
   "newToWhiteCloud": "New to White Cloud?",
-  "createCustomerAccount": "Create account",
-  "continueAsGuest": "Continue as guest",
+  "createCustomerAccount": "Create Account",
+  "continueAsGuest": "Continue as Guest",
+  "authOr": "or",
+  "signInAction": "Sign In",
+  "featureFastDelivery": "Fast Delivery",
+  "featureBestPrices": "Best Prices",
+  "featureWideSelection": "Wide Selection",
+  "brandFooterTagline": "Groceries Made Simple, Anytime, Anywhere.",
   "welcomeTagline": "Your everyday supermarket in the cloud.",
   "homeHeroTitle": "Fresh groceries",
   "homeHeroLine": "for your everyday",
@@ -39,7 +45,13 @@
   "homeAdd": "Add",
   "homeViewCart": "View cart",
   "homeDiscount": "{percent}% OFF",
-  "@homeDiscount": {"placeholders": {"percent": {"type": "int"}}},
+  "@homeDiscount": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "loginBody": "We’ll send a one-time code to verify your number.",
   "verifyHeading": "Verify your mobile number",
   "verifyBody": "Enter the six-digit code sent to the number ending in {digits}.",
@@ -50,9 +62,14 @@
       }
     }
   },
-  "otpField": "Verification code",
+  "otpField": "OTP / Password",
+  "otpHint": "Enter OTP or password",
   "otpValidation": "Enter all six digits.",
-  "mobileField": "Mobile number",
+  "mobileField": "Phone Number",
+  "mobileHint": "+91 987 654 3210",
+  "mobileHintFocused": "987 654 3210",
+  "showSecret": "Show code",
+  "hideSecret": "Hide code",
   "mobileValidation": "Enter a valid 10-digit Indian mobile number.",
   "otpExpired": "This code has expired. Request a new code.",
   "authThrottled": "Too many attempts. Wait before trying again.",
@@ -123,7 +140,13 @@
   "catalogueEmpty": "No matching products were found.",
   "catalogueMore": "Load more",
   "catalogueCached": "Offline. Showing products last checked {checkedAt}. Prices and availability may have changed.",
-  "@catalogueCached": {"placeholders": {"checkedAt": {"type": "String"}}},
+  "@catalogueCached": {
+    "placeholders": {
+      "checkedAt": {
+        "type": "String"
+      }
+    }
+  },
   "catalogueBrands": "Browse categories",
   "catalogueAll": "All products",
   "productAvailability": "Available",
@@ -239,5 +262,164 @@
   "noticeRefundSettled": "Refund settled",
   "documentPrint": "Print",
   "documentSaveShare": "Save or share PDF",
-  "documentUnavailable": "Unable to open the document action."
+  "documentUnavailable": "Unable to open the document action.",
+  "redesignSplash": "Everyday essentials, delivered.",
+  "redesignWelcome": "Everyday\nessentials.",
+  "redesignEffortless": "Made effortless.",
+  "redesignDiscover": "Discover groceries",
+  "redesignDiscoverBody": "Browse approved products near you",
+  "redesignConfidence": "Shop with confidence",
+  "redesignConfidenceBody": "Clear prices and order updates",
+  "redesignGetStarted": "Get started",
+  "redesignBrowseGuest": "Browse as guest",
+  "redesignWelcomeBack": "Welcome",
+  "redesignBack": "back.",
+  "redesignLoginPrompt": "Enter your mobile number to continue.",
+  "redesignMobile": "Mobile number",
+  "redesignSendOtp": "Send OTP",
+  "redesignVerifyNumber": "Verify your number",
+  "redesignCheckPhone": "Check your phone",
+  "redesignVerify": "Verify & continue",
+  "redesignChangeNumber": "Change mobile number",
+  "redesignContinueGuest": "Continue as guest",
+  "redesignDeliveryLocation": "Delivery location",
+  "redesignDeliveringTo": "Delivering to",
+  "redesignWhereDelivery": "Where should we deliver?",
+  "redesignPinHelp": "Enter your PIN code to check whether your address is serviceable.",
+  "redesignServiceable": "Good news, we deliver here.",
+  "redesignAddressHelp": "Add your delivery address to continue.",
+  "redesignAddDeliveryAddress": "Add delivery address",
+  "redesignEveryday": "Everyday",
+  "redesignEssentials": "Everyday essentials",
+  "redesignStockUp": "Stock up on essentials.",
+  "redesignSearch": "Search groceries and essentials",
+  "redesignExplore": "Explore the aisles",
+  "redesignExploreBody": "All the essentials, neatly organized.",
+  "redesignCategorySearch": "Find a category",
+  "redesignBrowse": "Browse",
+  "redesignCurrentStore": "Current store",
+  "redesignSave": "Save {amount}",
+  "@redesignSave": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "redesignMyCart": "My cart",
+  "redesignBill": "Bill summary",
+  "redesignCheckout": "Proceed to checkout",
+  "redesignCheckoutStep": "STEP {step} OF 3",
+  "@redesignCheckoutStep": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      }
+    }
+  },
+  "redesignReviewOrder": "Review order",
+  "redesignEstimate": "Delivery estimate",
+  "redesignEstimateBody": "The earliest window is calculated by the store. It is an estimate, not a booked slot.",
+  "redesignPaySecurely": "Pay securely",
+  "redesignPaymentPartner": "Complete payment using our payment partner.",
+  "redesignAmountToPay": "Amount to pay",
+  "redesignOnlinePayment": "Online payment",
+  "redesignPaymentOptions": "UPI, card or other options at the provider.",
+  "redesignPaymentVerification": "Payment is confirmed only after verification by White Cloud.",
+  "redesignSecurePage": "Open secure payment page",
+  "redesignAllSet": "You're all set!",
+  "redesignConfirmedBody": "Your order has been confirmed. We’ll keep you updated as it moves through the store.",
+  "redesignOrderReference": "Order reference",
+  "redesignTrackOrder": "Track order",
+  "redesignContinueShopping": "Continue shopping",
+  "redesignMyOrders": "My orders",
+  "redesignAll": "All",
+  "redesignActive": "Active",
+  "redesignCompleted": "Completed",
+  "redesignViewInvoice": "View invoice",
+  "redesignOnItsWay": "On its way",
+  "redesignEditProfile": "Edit profile",
+  "redesignVerifiedMobile": "Verified mobile",
+  "redesignLogOut": "Log out",
+  "redesignIngredients": "Ingredients & allergens",
+  "redesignIngredientsBody": "See approved label declarations",
+  "redesignNutrition": "Nutrition information",
+  "redesignStorage": "Storage & manufacturer",
+  "redesignStorageBody": "Product and package details",
+  "redesignItems": "{count, plural, =1{1 item} other{{count} items}}",
+  "@redesignItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "redesignProductCount": "{count, plural, =1{1 product} other{{count} products}}",
+  "@redesignProductCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "redesignEstimatedTotal": "Estimated total",
+  "redesignPaid": "Paid",
+  "redesignOrderHold": "Your order is on hold. Check order details or contact support.",
+  "redesignCloudSupermarket": "Cloud Supermarket",
+  "redesignBrowsingLabel": "Browsing",
+  "redesignAllStores": "All stores · Enter PIN code",
+  "redesignAllStoresShort": "All stores",
+  "redesignAllStoresNote": "Showing products across all stores. Enter your PIN code for store inventory.",
+  "redesignBrowseAllStores": "Browse all stores",
+  "auroraBrand": "White Cloud",
+  "auroraSupermarket": "Supermarket",
+  "auroraGreeting": "Welcome to White Cloud",
+  "auroraGreetingName": "Hello, {name}!",
+  "auroraGreetingBody": "Let's stock up on freshness.",
+  "auroraHeroTitle": "Freshness has a new",
+  "auroraHeroAccent": "address.",
+  "auroraHeroBody": "Everyday essentials with a little White Cloud magic.",
+  "auroraExplore": "Explore now",
+  "auroraFarmTitle": "Farm fresh picks",
+  "auroraFarmBody": "Explore fruits and vegetables.",
+  "auroraPicked": "Picked for you",
+  "auroraBreakfastTitle": "Breakfast essentials",
+  "auroraBreakfastBody": "Start your day the fresh way.",
+  "auroraQuickActions": "Quick actions",
+  "auroraStockTitle": "Stock up & save",
+  "auroraStockBody": "Browse everyday pantry essentials.",
+  "@auroraGreetingName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cartPendingTitle": "Your items are saved",
+  "cartPendingBody": "An online order is awaiting payment or final confirmation. Resume or cancel it from the order page. Unpurchased items stay in your cart.",
+  "cartResumeOrder": "View pending order",
+  "checkoutPaymentMethod": "Payment method",
+  "checkoutCashOnDelivery": "Cash on Delivery (COD)",
+  "checkoutCashOnDeliveryBody": "Pay the delivery partner when your order arrives.",
+  "checkoutPlaceCod": "Place order ? Cash on delivery",
+  "checkoutCodUnavailable": "Cash on Delivery is not available for this store or order total. Review your order again.",
+  "noticeDeliveryRescheduled": "Your delivery has been rescheduled. Open your order to see the new delivery window.",
+  "supportChatYou": "You",
+  "supportChatTeam": "White Cloud support",
+  "cloudNameHint": "This name appears on your account.",
+  "cloudPin": "6-digit PIN code",
+  "cloudRecipient": "Recipient details",
+  "cloudRecipientHint": "Address label, name and phone",
+  "cloudNotes": "Delivery notes",
+  "cloudNotesHint": "Landmark and instructions (optional)",
+  "cloudSaveAddress": "Save address",
+  "cloudNotifications": "Notifications",
+  "cloudAlerts": "Phone alerts",
+  "cloudRequested": "Phone alerts requested on this device",
+  "cloudPush": "Get push notifications on this device.",
+  "cloudUnavailable": "Phone alerts are unavailable in this build. Your inbox still works.",
+  "cloudDisable": "Disable",
+  "cloudEnable": "Enable",
+  "cloudNoAlerts": "No notifications yet",
+  "cloudOrderUpdates": "Your order updates will appear here."
 }

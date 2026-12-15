@@ -35,13 +35,19 @@ services:
     volumes:
       - minio_data:/data
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
   api:
     build:
       context: ./backend
     env_file:
       - .env
     ports:
-      - "127.0.0.1:8000:8000"
+      - "8000:8000"
     volumes:
       - ./backend:/app
     depends_on:
@@ -58,6 +64,7 @@ services:
       - .env
     volumes:
       - ./backend:/app
+      - ./secrets:/run/secrets:ro
     depends_on:
       db:
         condition: service_healthy

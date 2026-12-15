@@ -178,7 +178,7 @@ async def _number(
 
 
 async def issue_invoice(
-    db: AsyncSession, store_id: UUID, order_id: UUID, actor: UUID, key: UUID
+    db: AsyncSession, store_id: UUID, order_id: UUID, actor: UUID | None, key: UUID
 ) -> InvoiceRef:
     order = await lock_order(db, order_id, store_id)
     existing = await db.scalar(select(Invoice).where(Invoice.order_id == order_id))
@@ -260,7 +260,7 @@ async def issue_invoice(
     )
     record_event(
         db,
-        action="invoice.issue",
+        action="invoice.auto_issue" if actor is None else "invoice.issue",
         outcome="SUCCESS",
         target_type="invoice",
         target_id=row.id,

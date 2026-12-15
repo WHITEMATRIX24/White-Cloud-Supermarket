@@ -135,7 +135,7 @@ class HttpShopRepository implements ShopRepository {
 
   @override
   Future<Result<ShopPageData<Product>>> catalogue(
-    String store, {
+    String? store, {
     String? after,
     String? search,
     String? category,
@@ -145,7 +145,7 @@ class HttpShopRepository implements ShopRepository {
     _catalogue,
     (value) => page(value, decodeProduct),
     query: {
-      'store_id': store,
+      'store_id': ?store,
       'limit': 48,
       'q': ?search,
       'category_id': ?category,
@@ -157,7 +157,7 @@ class HttpShopRepository implements ShopRepository {
 
   @override
   Future<Result<List<ProductCategory>>> categories(
-    String store, {
+    String? store, {
     ReadScope? scope,
   }) => _api.request(
     'GET',
@@ -170,21 +170,21 @@ class HttpShopRepository implements ShopRepository {
         parentId: entry['parent_id'] as String?,
       ),
     ),
-    query: {'store_id': store},
+    query: {'store_id': ?store},
     signedIn: false,
     cancelToken: _readToken(scope),
   );
 
   @override
   Future<Result<Product>> product(
-    String store,
+    String? store,
     String sku, {
     ReadScope? scope,
   }) => _object(
     'GET',
     '$_catalogue/products/$sku',
     decodeProduct,
-    query: {'store_id': store},
+    query: {'store_id': ?store},
     signedIn: false,
     scope: scope,
   );
@@ -265,11 +265,19 @@ class HttpShopRepository implements ShopRepository {
   );
 
   @override
-  Future<Result<OrderRef>> place(Quote quote, String key) => _object(
+  Future<Result<OrderRef>> place(
+    Quote quote,
+    String key, {
+    String paymentMode = 'ONLINE',
+  }) => _object(
     'POST',
     _orders,
     decodeOrderRef,
-    body: {'quote_id': quote.id, ..._revision(quote.cartRevision)},
+    body: {
+      'quote_id': quote.id,
+      'payment_mode': paymentMode,
+      ..._revision(quote.cartRevision),
+    },
     key: key,
   );
 
@@ -347,12 +355,21 @@ class HttpShopRepository implements ShopRepository {
     String orderId,
     String category,
     String message,
-    String key,
-  ) => _object(
+    String key, {
+    Map<String, int> returnItems = const {},
+  }) => _object(
     'POST',
     '$_orders/$orderId/support-cases',
     decodeSupport,
-    body: {'category': category, 'message': message},
+    body: {
+      'category': category,
+      'message': message,
+      if (returnItems.isNotEmpty)
+        'return_items': [
+          for (final e in returnItems.entries)
+            {'sku_id': e.key, 'quantity': e.value},
+        ],
+    },
     key: key,
   );
 

@@ -4,16 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart'
-    show BrandShowcase, BrandShowcaseMark;
+    show BrandMark, BrandMarkVariant;
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/providers/core_providers.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/utils/read_scope.dart';
-import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
+import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
 import 'package:white_cloud_customer/features/shopping/data/catalogue_cache.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/address_pages.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/aurora_home.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
@@ -28,99 +30,56 @@ String _packSize(Product product) {
   return '$quantity ${product.unit}';
 }
 
-int _discountPercent(Product product) =>
-    ((product.mrp - product.price) * 100 / product.mrp).round();
-
 class CataloguePage extends ConsumerWidget {
-  const CataloguePage({this.categories = false, super.key});
+  const CataloguePage({this.categories = false, this.category, super.key});
+
   final bool categories;
+  final String? category;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.l10n;
     return ShopPage(
       title: categories ? strings.tabCategories : strings.catalogueHeading,
-      appBar: categories
-          ? null
-          : AppBar(
-              backgroundColor: const Color(0xff30296f),
-              foregroundColor: Colors.white,
-              centerTitle: true,
-              toolbarHeight: 69,
-              title: const BrandShowcaseMark(width: 132),
-              leading: IconButton(
-                tooltip: strings.tabCategories,
-                onPressed: () => context.go('/categories'),
-                icon: const Icon(Icons.menu_rounded),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: strings.notificationInbox,
-                  onPressed: () => context.push('/account/inbox'),
-                  icon: const Icon(Icons.notifications_none_rounded),
-                ),
-              ],
-            ),
-      actions: [
-        if (!categories)
-          IconButton(
-            tooltip: strings.tabCart,
-            onPressed: () => context.go('/cart'),
-            icon: const Icon(Icons.shopping_bag_outlined),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(right: BrandMetrics.spacingMd),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: const BrandMark(variant: BrandMarkVariant.symbol, width: 40),
-          ),
-        ),
-      ],
+      showAppBar: false,
       child: ShopAsync(
         ref.watch(resolvedDeliveryProvider),
         retry: () => ref.invalidate(resolvedDeliveryProvider),
         builder: (selection) {
           final store = selection?.service.storeId;
-          if (store == null || selection == null) {
+          if (selection != null && store == null) {
             return ListView(
-              padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+              padding: const EdgeInsets.all(20),
               children: [
-                if (!categories)
-                  _GroceryBanner(onPressed: () => context.push('/delivery')),
-                Card(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: Padding(
-                    padding: const EdgeInsets.all(BrandMetrics.spacingLg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const BrandMark(
-                          variant: BrandMarkVariant.horizontal,
-                          width: 192,
-                        ),
-                        const SizedBox(height: BrandMetrics.spacingLg),
-                        Text(
-                          strings.chooseDelivery,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: BrandMetrics.spacingMd),
-                        FilledButton.icon(
-                          onPressed: () => context.push('/delivery'),
-                          icon: const Icon(Icons.location_on_outlined),
-                          label: Text(strings.chooseAddress),
-                        ),
-                      ],
-                    ),
-                  ),
+                _DeliveryHeader(selection: selection),
+                const SizedBox(height: 16),
+                DeliverySummary(selection.service),
+                const SizedBox(height: 12),
+                CustomerPrimaryButton(
+                  label: strings.redesignDeliveryLocation,
+                  onPressed: () => context.push('/delivery'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () {
+                    ref.read(deliveryContextProvider.notifier).clear();
+                    ref
+                        .read(browseAllStoresProvider.notifier)
+                        .setEnabled(value: true);
+                  },
+                  child: Text(strings.redesignBrowseAllStores),
                 ),
               ],
             );
           }
+          if (categories && category == null) {
+            return _CategoryIndex(store: store);
+          }
           return _CatalogueList(
-            key: ValueKey(store),
+            key: ValueKey((store, category)),
             store: store,
             selection: selection,
-            showHierarchy: categories,
+            selectedCategory: category,
           );
         },
       ),
@@ -128,7 +87,14 @@ class CataloguePage extends ConsumerWidget {
   }
 }
 
-typedef _Query = ({String store, String search, String? category});
+final _homeProfileProvider = FutureProvider.autoDispose<CustomerProfile?>((
+  ref,
+) async {
+  if (ref.watch(customerIdProvider) == null) return null;
+  return (await ref.watch(shopProvider).profile()).valueOrNull;
+});
+
+typedef _Query = ({String? store, String search, String? category});
 
 final _catalogueFirstProvider = FutureProvider.autoDispose
     .family<CatalogueSnapshot, _Query>((ref, query) async {
@@ -137,7 +103,8 @@ final _catalogueFirstProvider = FutureProvider.autoDispose
       final customer = ref.watch(customerIdProvider);
       final cache = CatalogueCache(ref.watch(keyValueStoreProvider));
       final apiBaseUrl = ref.watch(dioProvider).options.baseUrl;
-      final cacheScope = '$apiBaseUrl/${customer ?? "public"}/${query.store}';
+      final cacheScope =
+          '$apiBaseUrl/${customer ?? "public"}/${query.store ?? "all"}';
       final result = await ref
           .watch(shopProvider)
           .catalogue(
@@ -148,9 +115,7 @@ final _catalogueFirstProvider = FutureProvider.autoDispose
           );
       final now = DateTime.now();
       if (result.valueOrNull case final page? when !scope.isCancelled) {
-        if (query.search.isEmpty &&
-            query.category == null &&
-            (customer != null || ref.read(deliveryContextProvider) != null)) {
+        if (query.search.isEmpty && query.category == null) {
           try {
             await cache.save(cacheScope, page, now);
           } on Exception {
@@ -183,7 +148,7 @@ final _catalogueFirstProvider = FutureProvider.autoDispose
     }, retry: (_, _) => null);
 
 final _categoriesProvider = FutureProvider.autoDispose
-    .family<List<ProductCategory>, String>((ref, store) async {
+    .family<List<ProductCategory>, String?>((ref, store) async {
       final scope = ReadScope();
       ref.onDispose(scope.cancel);
       return requireResult(
@@ -195,12 +160,12 @@ class _CatalogueList extends ConsumerStatefulWidget {
   const _CatalogueList({
     required this.store,
     required this.selection,
-    required this.showHierarchy,
+    this.selectedCategory,
     super.key,
   });
-  final String store;
-  final DeliverySelection selection;
-  final bool showHierarchy;
+  final String? store;
+  final DeliverySelection? selection;
+  final String? selectedCategory;
 
   @override
   ConsumerState<_CatalogueList> createState() => _CatalogueListState();
@@ -208,13 +173,14 @@ class _CatalogueList extends ConsumerStatefulWidget {
 
 class _CatalogueListState extends ConsumerState<_CatalogueList> {
   String _search = '';
+  final _searchController = TextEditingController();
   String? _category;
+  bool _showAll = false;
   Timer? _debounce;
   _Query get _query =>
       (store: widget.store, search: _search, category: _category);
   String? _next;
   bool _advanced = false;
-  bool _offersOnly = false;
   CatalogueSnapshot? _lastFetched;
   final _additional = <Product>[];
   Object? _loadError;
@@ -222,9 +188,16 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
   ReadScope? _nextPage;
 
   @override
+  void initState() {
+    super.initState();
+    _category = widget.selectedCategory;
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     _nextPage?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -235,7 +208,6 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
     setState(() {
       _search = search;
       _category = category;
-      _offersOnly = false;
       _lastFetched = null;
       _additional.clear();
       _next = null;
@@ -255,7 +227,7 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
       _busy = false;
     });
     ref.invalidate(_catalogueFirstProvider(_query));
-    if (widget.selection.address == null) {
+    if (widget.selection?.address == null) {
       ref.invalidate(cartProvider);
       ref.invalidate(addressesProvider);
       ref.invalidate(resolvedDeliveryProvider);
@@ -314,361 +286,885 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
             previous != null &&
             DateTime.now().difference(previous.at) <
                 const Duration(minutes: 10);
-    return Column(
-      children: [
-        BrandShowcase(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  BrandMetrics.spacingMd,
-                  BrandMetrics.spacingSm,
-                  BrandMetrics.spacingMd,
-                  0,
-                ),
-                child: Material(
-                  color: const Color(0xff574d93),
-                  borderRadius: BorderRadius.circular(28),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(28),
-                    onTap: () => context.push('/delivery'),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 42),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 5,
+    final categories =
+        categoryReading.asData?.value ?? const <ProductCategory>[];
+    final base = categories
+        .where((item) => item.id == widget.selectedCategory)
+        .firstOrNull;
+    final children = categories.where(
+      (item) => item.parentId == widget.selectedCategory,
+    );
+    final home = widget.selectedCategory == null;
+    final front =
+        home && _search.isEmpty && _category == null && !_showAll && !stale;
+    final profile = home ? ref.watch(_homeProfileProvider).value : null;
+    final firstName = profile?.name?.trim().split(RegExp(r'\s+')).firstOrNull;
+    final showGreeting =
+        front &&
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
+        MediaQuery.sizeOf(context).height > 620 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 21;
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(16, home ? 6 : 5, 16, home ? 12 : 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: home ? 6 : 14,
+        children: [
+          if (home) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const BrandMark(
+                          variant: BrandMarkVariant.horizontal,
+                          transparent: true,
+                          width: 136,
                         ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.location_on_outlined,
-                              color: Colors.white,
-                              size: 20,
+                        Text(
+                          strings.redesignCloudSupermarket.toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: strings.notificationInbox,
+                  onPressed: () => context.push('/account/inbox'),
+                  icon: const Icon(
+                    Icons.notifications_none_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                IconButton(
+                  tooltip: strings.tabAccount,
+                  onPressed: () => context.go('/account'),
+                  icon: const Icon(
+                    Icons.account_circle_outlined,
+                    color: Colors.white,
+                    size: 29,
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: _DeliveryHeader(
+                    selection: selection,
+                    showNotification: false,
+                    onDark: true,
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            Row(
+              children: [
+                CustomerBackButton(onPressed: () => context.go('/categories')),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    base?.name ?? strings.tabCategories,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ],
+            ),
+          TextField(
+            controller: _searchController,
+            maxLength: 100,
+            decoration: InputDecoration(
+              hintText: home ? strings.redesignSearch : strings.catalogueSearch,
+              prefixIcon: const Icon(Icons.search_rounded),
+              filled: true,
+              fillColor: Colors.white,
+              counterText: '',
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 13,
+                horizontal: 14,
+              ),
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).deleteButtonTooltip,
+                      onPressed: () {
+                        _debounce?.cancel();
+                        _searchController.clear();
+                        _change('', _category);
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+            ),
+            onChanged: (value) {
+              setState(() {});
+              _debounce?.cancel();
+              _debounce = Timer(
+                const Duration(milliseconds: 300),
+                () => _change(value.trim(), _category),
+              );
+            },
+          ),
+          if (!home && children.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(strings.redesignAll),
+                    selected: _category == widget.selectedCategory,
+                    onSelected: (_) =>
+                        _change(_search, widget.selectedCategory),
+                  ),
+                  for (final item in children)
+                    ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(item.name),
+                      selected: _category == item.id,
+                      onSelected: (_) => _change(_search, item.id),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    return PopScope<Object?>(
+      canPop: !home || (!_showAll && _search.isEmpty),
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || !home || (!_showAll && _search.isEmpty)) return;
+        _debounce?.cancel();
+        _searchController.clear();
+        FocusScope.of(context).unfocus();
+        _change('', null);
+        setState(() => _showAll = false);
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (home) AuroraBackdrop(hero: true, child: header) else header,
+          Expanded(
+            child: ShopAsync<CatalogueSnapshot>(
+              previous != null && (reading.hasError && stale || refreshing)
+                  ? AsyncData(previous)
+                  : reading,
+              retry: _retry,
+              builder: (snapshot) {
+                final first = snapshot.page;
+                final products = {
+                  for (final product in [...first.items, ..._additional])
+                    product.id: product,
+                }.values.toList();
+                final roots =
+                    categories.where((item) => item.parentId == null).toList()
+                      ..sort(
+                        (a, b) => _categoryRank(
+                          a.name,
+                        ).compareTo(_categoryRank(b.name)),
+                      );
+                final featured = roots
+                    .map(
+                      (root) => products
+                          .where((p) => p.categoryId == root.id)
+                          .firstOrNull,
+                    )
+                    .whereType<Product>()
+                    .toList();
+                final listed = front
+                    ? {
+                        for (final p in [...featured, ...products]) p.id: p,
+                      }.values.take(8).toList()
+                    : products;
+                final cursor = _advanced ? _next : first.next;
+                ProductCategory? findCategory(String art) => roots
+                    .where((c) => _categoryArtwork(c.name) == art)
+                    .firstOrNull;
+                void openCategory(String art) {
+                  final target = findCategory(art);
+                  if (target != null) {
+                    context.go('/categories/${target.id}');
+                  } else {
+                    setState(() => _showAll = true);
+                  }
+                }
+
+                final daily = products
+                    .where((p) => !listed.any((item) => item.id == p.id))
+                    .take(6)
+                    .toList();
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final large =
+                        MediaQuery.textScalerOf(context).scale(16) > 21;
+                    return RefreshIndicator(
+                      onRefresh: () async {
+                        _retry();
+                        try {
+                          await ref.read(provider.future);
+                        } on Failure {
+                          // The provider exposes the failure and cached data.
+                        }
+                      },
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverList.list(
+                              children: [
+                                if (stale)
+                                  CustomerNote(
+                                    icon: Icons.cloud_off_outlined,
+                                    title: strings.catalogueCached(
+                                      dateLabel(snapshot.at),
+                                    ),
+                                  ),
+                                if (selection != null &&
+                                    (!selection.service.isOpen ||
+                                        !selection.service.hasCapacity))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: DeliverySummary(selection.service),
+                                  ),
+                                if (widget.store == null && !front)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: CustomerNote(
+                                      icon: Icons.store_mall_directory_outlined,
+                                      title: strings.redesignAllStoresNote,
+                                    ),
+                                  ),
+                                if (front) ...[
+                                  const SizedBox(height: 4),
+                                  if (showGreeting) ...[
+                                    Text(
+                                      firstName == null || firstName.isEmpty
+                                          ? strings.auroraGreeting
+                                          : strings.auroraGreetingName(
+                                              firstName,
+                                            ),
+                                      style: const TextStyle(
+                                        color: CustomerColors.ink,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 23,
+                                        letterSpacing: -.45,
+                                      ),
+                                    ),
+                                    Text(
+                                      strings.auroraGreetingBody,
+                                      style: const TextStyle(
+                                        color: CustomerColors.muted,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                  AuroraHero(
+                                    onPressed: () =>
+                                        setState(() => _showAll = true),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  if (roots.isNotEmpty) ...[
+                                    _CollectionTitle(
+                                      title: strings.homeCategories,
+                                      onTap: () => context.go('/categories'),
+                                    ),
+                                    _CategoryShortcuts(categories: roots),
+                                    const SizedBox(height: 12),
+                                  ],
+                                  _CollectionTitle(
+                                    title: strings.auroraPicked,
+                                    onTap: () =>
+                                        setState(() => _showAll = true),
+                                  ),
+                                ] else
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          strings.redesignProductCount(
+                                            products.length,
+                                          ),
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleLarge,
+                                        ),
+                                      ),
+                                      Text(
+                                        widget.store == null
+                                            ? strings.redesignAllStoresShort
+                                            : strings.redesignCurrentStore,
+                                        style: const TextStyle(
+                                          color: CustomerColors.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                if (listed.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 24,
+                                    ),
+                                    child: Center(
+                                      child: Text(strings.catalogueEmpty),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                strings.shopDeliverTo,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
+                          ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                            sliver: SliverGrid.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: large
+                                        ? 1
+                                        : constraints.maxWidth >= 950
+                                        ? 4
+                                        : constraints.maxWidth >= 650
+                                        ? 3
+                                        : 2,
+                                    crossAxisSpacing: 13,
+                                    mainAxisSpacing: 13,
+                                    mainAxisExtent: large ? 398 : 268,
+                                  ),
+                              itemCount: listed.length,
+                              itemBuilder: (_, index) =>
+                                  _ProductCard(listed[index], widget.store),
+                            ),
+                          ),
+                          if (front) ...[
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                              sliver: SliverList.list(
+                                children: [
+                                  AuroraPromo(
+                                    title: strings.auroraFarmTitle,
+                                    body: strings.auroraFarmBody,
+                                    art: 'harvest',
+                                    colors: const [
+                                      Color(0xffe3fbc4),
+                                      Color(0xffb3e883),
+                                    ],
+                                    onTap: () => openCategory('produce'),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  AuroraPromo(
+                                    title: strings.auroraBreakfastTitle,
+                                    body: strings.auroraBreakfastBody,
+                                    art: 'breakfast',
+                                    colors: const [
+                                      Color(0xffffd6e4),
+                                      Color(0xffffecbd),
+                                    ],
+                                    onTap: () => openCategory('dairy'),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  const AuroraQuickActions(),
+                                  const SizedBox(height: 20),
+                                  if (daily.isNotEmpty)
+                                    _CollectionTitle(
+                                      title: strings.redesignEssentials,
+                                      onTap: () =>
+                                          setState(() => _showAll = true),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (daily.isNotEmpty)
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  16,
+                                  12,
+                                ),
+                                sliver: SliverGrid.builder(
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: large
+                                            ? 1
+                                            : constraints.maxWidth >= 650
+                                            ? 3
+                                            : 2,
+                                        mainAxisExtent: large ? 398 : 268,
+                                        crossAxisSpacing: 12,
+                                        mainAxisSpacing: 12,
+                                      ),
+                                  itemCount: daily.length,
+                                  itemBuilder: (_, index) =>
+                                      _ProductCard(daily[index], widget.store),
+                                ),
+                              ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+                              sliver: SliverToBoxAdapter(
+                                child: AuroraPromo(
+                                  title: strings.auroraStockTitle,
+                                  body: strings.auroraStockBody,
+                                  art: 'pantry',
+                                  colors: const [
+                                    Color(0xffe9ddff),
+                                    Color(0xffcfc7fa),
+                                  ],
+                                  onTap: () => openCategory('pantry'),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Text(
-                                selection.address?.fields.label ??
-                                    selection.postalCode,
-                                style: const TextStyle(color: Colors.white),
+                          ],
+                          if (!front && (cursor != null || _loadError != null))
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                              sliver: SliverToBoxAdapter(
+                                child: Column(
+                                  children: [
+                                    if (_loadError != null)
+                                      Text(failureText(context, _loadError)),
+                                    if (cursor != null)
+                                      OutlinedButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _loadMore(cursor),
+                                        child: Text(
+                                          _busy
+                                              ? strings.shopWorking
+                                              : strings.catalogueMore,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
-                            const Icon(
-                              Icons.expand_more,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ],
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeliveryHeader extends StatelessWidget {
+  const _DeliveryHeader({
+    this.selection,
+    this.showNotification = true,
+    this.onDark = false,
+  });
+  final DeliverySelection? selection;
+  final bool showNotification;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final selected = selection;
+    final address = selected?.address;
+    final label = address != null
+        ? '${address.fields.label} · ${address.fields.postalCode}'
+        : selected?.postalCode ?? strings.redesignAllStores;
+    final caption = selected == null
+        ? strings.redesignBrowsingLabel
+        : strings.redesignDeliveringTo;
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: () => context.push('/delivery'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    caption,
+                    style: TextStyle(
+                      color: onDark ? Colors.white70 : CustomerColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        color: onDark ? Colors.white : CustomerColors.indigo,
+                        size: 19,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: onDark
+                                    ? Colors.white
+                                    : CustomerColors.ink,
+                                fontSize: 17,
+                              ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 20,
+                        color: onDark ? Colors.white : CustomerColors.ink,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (showNotification)
+          IconButton(
+            tooltip: strings.notificationInbox,
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: CustomerColors.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onPressed: () => context.push('/account/inbox'),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+      ],
+    );
+  }
+}
+
+class _CollectionTitle extends StatelessWidget {
+  const _CollectionTitle({required this.title, required this.onTap});
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      ),
+      TextButton(onPressed: onTap, child: Text(context.l10n.homeViewAll)),
+    ],
+  );
+}
+
+String? _categoryArtwork(String name) {
+  final label = name.toLowerCase();
+  if (label.contains('produce') ||
+      label.contains('vegetable') ||
+      label.contains('fruit') && !label.contains('dry')) {
+    return 'produce';
+  }
+  if (label.contains('dairy') ||
+      label.contains('bakery') ||
+      label.contains('milk')) {
+    return 'dairy';
+  }
+  if (label.contains('staple') ||
+      label.contains('pantry') ||
+      label.contains('grain')) {
+    return 'pantry';
+  }
+  if (label.contains('snack') || label.contains('dry fruit')) return 'snacks';
+  if (label.contains('beverage') ||
+      label.contains('spread') ||
+      label.contains('drink')) {
+    return 'drinks';
+  }
+  if (label.contains('personal') || label.contains('beauty')) return 'personal';
+  if (label.contains('home') ||
+      label.contains('kitchen') ||
+      label.contains('clean')) {
+    return 'home';
+  }
+  return null;
+}
+
+int _categoryRank(String name) {
+  final rank = const [
+    'produce',
+    'dairy',
+    'pantry',
+    'snacks',
+    'drinks',
+    'personal',
+    'home',
+  ].indexOf(_categoryArtwork(name) ?? '');
+  return rank < 0 ? 99 : rank;
+}
+
+List<Color> _categoryPalette(String? art) => switch (art) {
+  'produce' => const [Color(0xffeaffd7), Color(0xffc7eeb6)],
+  'dairy' => const [Color(0xffeff4ff), Color(0xffd2dfff)],
+  'pantry' => const [Color(0xfffff4e0), Color(0xfff7dcb6)],
+  'snacks' => const [Color(0xffffeade), Color(0xffffd3be)],
+  'drinks' => const [Color(0xfffff2dc), Color(0xffffd4b1)],
+  'personal' => const [Color(0xfff5eaff), Color(0xffdfcbff)],
+  'home' => const [Color(0xffe3f8f5), Color(0xffc5e9e8)],
+  _ => const [Color(0xfff4f0ff), Color(0xffe1daf7)],
+};
+
+class _CategoryPicture extends StatelessWidget {
+  const _CategoryPicture(this.category);
+  final ProductCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = _categoryArtwork(category.name);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: _categoryPalette(art),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: art == null
+            ? const Center(
+                child: Icon(
+                  Icons.shopping_basket_outlined,
+                  color: CustomerColors.indigo,
+                  size: 34,
+                ),
+              )
+            : Image.asset(
+                'assets/redesign/aurora-$art.webp',
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
+      ),
+    );
+  }
+}
+
+class _CategoryShortcuts extends StatelessWidget {
+  const _CategoryShortcuts({required this.categories});
+  final Iterable<ProductCategory> categories;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final items = categories.toList();
+      final large = MediaQuery.textScalerOf(context).scale(16) > 21;
+      final columns = large || constraints.maxWidth < 300
+          ? 2
+          : constraints.maxWidth >= 720
+          ? 7
+          : 4;
+      final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            for (final category in items)
+              SizedBox(
+                width: width,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => context.go('/categories/${category.id}'),
+                  child: Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: SizedBox.square(
+                          dimension: width.clamp(54.0, 94.0).toDouble(),
+                          child: _CategoryPicture(category),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        category.name,
+                        maxLines: large ? 3 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: large ? 14 : 12,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  BrandMetrics.spacingMd,
-                  9,
-                  BrandMetrics.spacingMd,
-                  10,
-                ),
-                child: TextField(
-                  decoration: InputDecoration(
-                    labelText: strings.catalogueSearch,
-                    prefixIcon: const Icon(Icons.search),
-                    counterText: '',
-                    filled: true,
-                    fillColor: Theme.of(context).colorScheme.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(30),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _CategoryIndex extends ConsumerStatefulWidget {
+  const _CategoryIndex({required this.store});
+  final String? store;
+
+  @override
+  ConsumerState<_CategoryIndex> createState() => _CategoryIndexState();
+}
+
+class _CategoryIndexState extends ConsumerState<_CategoryIndex> {
+  var _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final provider = _categoriesProvider(widget.store);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 185),
+                      child: Text(
+                        strings.redesignExplore,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
                     ),
                   ),
-                  maxLength: 100,
-                  onChanged: (value) {
-                    _debounce?.cancel();
-                    _debounce = Timer(
-                      const Duration(milliseconds: 300),
-                      () => _change(value.trim(), _category),
-                    );
-                  },
+                ],
+              ),
+              Text(
+                strings.redesignExploreBody,
+                style: const TextStyle(color: CustomerColors.muted),
+              ),
+              TextField(
+                onChanged: (value) =>
+                    setState(() => _search = value.toLowerCase().trim()),
+                decoration: InputDecoration(
+                  fillColor: Colors.white,
+                  hintText: strings.redesignCategorySearch,
+                  prefixIcon: const Icon(Icons.search),
                 ),
               ),
             ],
           ),
         ),
-        _CategorySelector(
-          showHierarchy: widget.showHierarchy,
-          value: _category,
-          reading: categoryReading,
-          onChange: (id) => _change(_search, id),
-          retry: () => ref.invalidate(_categoriesProvider(widget.store)),
-        ),
         Expanded(
-          child: ShopAsync<CatalogueSnapshot>(
-            previous != null && (reading.hasError && stale || refreshing)
-                ? AsyncData(previous)
-                : reading,
-            retry: _retry,
-            builder: (snapshot) {
-              final first = snapshot.page;
-              final all = {
-                for (final product in [...first.items, ..._additional])
-                  product.id: product,
-              }.values;
-              final offers =
-                  all
-                      .where(
-                        (product) =>
-                            product.available > 0 &&
-                            product.price < product.mrp,
-                      )
-                      .toList()
-                    ..sort((first, second) {
-                      final rank = _discountPercent(
-                        second,
-                      ).compareTo(_discountPercent(first));
-                      return rank == 0
-                          ? first.name.compareTo(second.name)
-                          : rank;
-                    });
-              final showCollections =
-                  !widget.showHierarchy &&
-                  _search.isEmpty &&
-                  _category == null &&
-                  !stale &&
-                  !refreshing &&
-                  offers.length >= 2;
-              final featured = showCollections && !_offersOnly
-                  ? offers.take(4).toList()
-                  : const <Product>[];
-              final featuredIds = featured.map((product) => product.id).toSet();
-              final filtered = _offersOnly
-                  ? offers
-                  : all
-                        .where((product) => !featuredIds.contains(product.id))
-                        .toList();
-              final rootCategories =
-                  (categoryReading.value ?? const <ProductCategory>[])
-                      .where((category) => category.parentId == null)
-                      .toList();
-              final cursor = _advanced ? _next : first.next;
+          child: ShopAsync(
+            ref.watch(provider),
+            retry: () => ref.invalidate(provider),
+            builder: (categories) {
+              final visible = categories
+                  .where(
+                    (item) => _search.isEmpty
+                        ? item.parentId == null
+                        : item.name.toLowerCase().contains(_search),
+                  )
+                  .toList();
+              visible.sort(
+                (a, b) =>
+                    _categoryRank(a.name).compareTo(_categoryRank(b.name)),
+              );
+              if (visible.isEmpty) {
+                return EmptyView(message: strings.catalogueEmpty);
+              }
+              final large = MediaQuery.textScalerOf(context).scale(16) > 21;
               return LayoutBuilder(
-                builder: (context, constraints) {
-                  final largeText =
-                      MediaQuery.textScalerOf(context).scale(16) > 21;
-                  return RefreshIndicator(
-                    onRefresh: () async {
-                      _retry();
-                      try {
-                        await ref.read(provider.future);
-                      } on Failure {
-                        // The provider exposes the failure, along with any cached data.
-                      }
-                    },
-                    child: CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            BrandMetrics.spacingMd,
-                            0,
-                            BrandMetrics.spacingMd,
-                            featured.isEmpty
-                                ? BrandMetrics.spacingMd
-                                : BrandMetrics.spacingXs,
-                          ),
-                          sliver: SliverList.list(
-                            children: [
-                              if (stale)
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Card(
-                                    child: ListTile(
-                                      title: Text(
-                                        strings.catalogueCached(
-                                          dateLabel(snapshot.at),
+                builder: (context, box) {
+                  final single = large || box.maxWidth < 340;
+                  final width = box.maxWidth - 32;
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final category in visible)
+                          SizedBox(
+                            width: single ? width : (width - 12) / 2,
+                            child: Material(
+                              borderRadius: BorderRadius.circular(24),
+                              clipBehavior: Clip.antiAlias,
+                              color: _categoryPalette(
+                                _categoryArtwork(category.name),
+                              ).first,
+                              child: InkWell(
+                                onTap: () =>
+                                    context.push('/categories/${category.id}'),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Flex(
+                                    direction: single
+                                        ? Axis.horizontal
+                                        : Axis.vertical,
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      SizedBox(
+                                        width: single
+                                            ? (width - 28) * .48
+                                            : null,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              category.name,
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.titleMedium,
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              strings.redesignBrowse,
+                                              style: const TextStyle(
+                                                color: CustomerColors.mintInk,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      trailing: IconButton(
-                                        tooltip: strings.retry,
-                                        onPressed: refreshing ? null : _retry,
-                                        icon: const Icon(Icons.refresh),
+                                      SizedBox(
+                                        width: single
+                                            ? (width - 28) * .52
+                                            : double.infinity,
+                                        height: 82,
+                                        child: _CategoryPicture(category),
                                       ),
-                                    ),
-                                  ),
-                                ),
-                              if (!selection.service.isOpen ||
-                                  !selection.service.hasCapacity)
-                                DeliverySummary(selection.service),
-                              if (!_offersOnly &&
-                                  !widget.showHierarchy &&
-                                  _search.isEmpty &&
-                                  _category == null &&
-                                  !stale &&
-                                  !refreshing &&
-                                  !largeText &&
-                                  constraints.maxHeight > 290)
-                                _GroceryBanner(
-                                  onPressed: () {
-                                    if (offers.isEmpty) {
-                                      context.go('/categories');
-                                    } else {
-                                      setState(() => _offersOnly = true);
-                                    }
-                                  },
-                                ),
-                              if (featured.isNotEmpty) ...[
-                                const SizedBox(height: BrandMetrics.spacingSm),
-                                _HomeHighlights(
-                                  delivery: () => context.push('/delivery'),
-                                  deals: () =>
-                                      setState(() => _offersOnly = true),
-                                  categories: () => context.go('/categories'),
-                                ),
-                                _CollectionTitle(
-                                  title: strings.homeBestOffers,
-                                  action: strings.homeViewAll,
-                                  onTap: () =>
-                                      setState(() => _offersOnly = true),
-                                ),
-                              ],
-                              if (featured.isEmpty)
-                                const SizedBox(height: BrandMetrics.spacingMd),
-                              if (_offersOnly)
-                                _CollectionTitle(
-                                  title: strings.homeBestOffers,
-                                  action: strings.catalogueAll,
-                                  onTap: () =>
-                                      setState(() => _offersOnly = false),
-                                )
-                              else if (featured.isEmpty &&
-                                  !widget.showHierarchy &&
-                                  _search.isEmpty)
-                                Text(
-                                  strings.catalogueHeading,
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.w900),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (featured.isNotEmpty)
-                          SliverToBoxAdapter(
-                            child: SizedBox(
-                              height: largeText ? 355 : 276,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: BrandMetrics.spacingMd,
-                                ),
-                                itemCount: featured.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 5),
-                                itemBuilder: (_, index) => SizedBox(
-                                  width:
-                                      ((constraints.maxWidth - 47) /
-                                              (largeText ? 2 : 4))
-                                          .clamp(111, 218),
-                                  child: _ProductCard(
-                                    featured[index],
-                                    widget.store,
-                                    compact: !largeText,
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        if (featured.isNotEmpty && rootCategories.isNotEmpty)
-                          SliverToBoxAdapter(
-                            child: _HomeCategories(
-                              categories: rootCategories,
-                              onSelect: (id) => _change(_search, id),
-                              onAll: () => context.go('/categories'),
-                            ),
-                          ),
-                        if (featured.isNotEmpty && filtered.isNotEmpty)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: BrandMetrics.spacingMd,
-                              ),
-                              child: _CollectionTitle(
-                                title: strings.catalogueHeading,
-                              ),
-                            ),
-                          ),
-                        if (filtered.isEmpty && featured.isEmpty)
-                          SliverToBoxAdapter(
-                            child: Semantics(
-                              liveRegion: true,
-                              child: EmptyView(message: strings.catalogueEmpty),
-                            ),
-                          )
-                        else if (filtered.isNotEmpty &&
-                            (largeText || constraints.maxWidth < 350))
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: BrandMetrics.spacingMd,
-                            ),
-                            sliver: SliverList.builder(
-                              itemCount: filtered.length,
-                              itemBuilder: (_, index) =>
-                                  _ProductCard(filtered[index], widget.store),
-                            ),
-                          )
-                        else if (filtered.isNotEmpty)
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: BrandMetrics.spacingMd,
-                            ),
-                            sliver: SliverGrid.builder(
-                              gridDelegate:
-                                  const SliverGridDelegateWithMaxCrossAxisExtent(
-                                    maxCrossAxisExtent: 271,
-                                    mainAxisExtent: 337,
-                                    crossAxisSpacing: BrandMetrics.spacingSm,
-                                    mainAxisSpacing: BrandMetrics.spacingSm,
-                                  ),
-                              itemCount: filtered.length,
-                              itemBuilder: (_, index) =>
-                                  _ProductCard(filtered[index], widget.store),
-                            ),
-                          ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.all(
-                              BrandMetrics.spacingMd,
-                            ),
-                            child: Column(
-                              children: [
-                                if (_loadError != null)
-                                  Text(failureText(context, _loadError)),
-                                if (cursor != null && !stale)
-                                  OutlinedButton(
-                                    onPressed: _busy || refreshing
-                                        ? null
-                                        : () => _loadMore(cursor),
-                                    child: Text(
-                                      _busy
-                                          ? strings.shopWorking
-                                          : strings.catalogueMore,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   );
@@ -682,444 +1178,148 @@ class _CatalogueListState extends ConsumerState<_CatalogueList> {
   }
 }
 
-class _GroceryBanner extends StatelessWidget {
-  const _GroceryBanner({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(24),
-    child: BrandShowcase(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.homeHeroTitle,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 23,
-                      height: 1.12,
-                    ),
-                  ),
-                  Text(
-                    context.l10n.homeHeroLine,
-                    style: const TextStyle(
-                      color: BrandShowcase.teal,
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.l10n.homeHeroBody,
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: BrandShowcase.ink,
-                    ),
-                    onPressed: onPressed,
-                    child: Text(context.l10n.homeShopNow),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: Image.asset(
-                'assets/editorial/grocery-bag.webp',
-                excludeFromSemantics: true,
-                height: 135,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _CollectionTitle extends StatelessWidget {
-  const _CollectionTitle({required this.title, this.action, this.onTap});
-  final String title;
-  final String? action;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
-          ),
-        ),
-      ),
-      if (action case final label?)
-        TextButton.icon(
-          onPressed: onTap,
-          icon: const Icon(Icons.chevron_right),
-          iconAlignment: IconAlignment.end,
-          label: Text(label),
-        ),
-    ],
-  );
-}
-
-class _HomeHighlights extends StatelessWidget {
-  const _HomeHighlights({
-    required this.delivery,
-    required this.deals,
-    required this.categories,
-  });
-  final VoidCallback delivery;
-  final VoidCallback deals;
-  final VoidCallback categories;
+class _ProductCard extends StatelessWidget {
+  const _ProductCard(this.product, this.store);
+  final Product product;
+  final String? store;
 
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.primaryContainer,
-      borderRadius: BorderRadius.circular(16),
-      child: Row(
-        children: [
-          for (final (icon, label, action) in [
-            (Icons.local_shipping_outlined, strings.deliveryWindow, delivery),
-            (Icons.sell_outlined, strings.homeDeals, deals),
-            (Icons.grid_view_rounded, strings.homeSelection, categories),
-          ])
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: action,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 8,
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(icon, size: 21, color: colors.onPrimaryContainer),
-                      const SizedBox(height: 3),
-                      Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: colors.onPrimaryContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-IconData _categoryIcon(String name) {
-  final category = name.toLowerCase();
-  if (category.contains('fruit') || category.contains('veget')) {
-    return Icons.eco_outlined;
-  }
-  if (category.contains('dairy')) return Icons.egg_alt_outlined;
-  if (category.contains('snack')) return Icons.fastfood_outlined;
-  if (category.contains('cook')) return Icons.rice_bowl_outlined;
-  if (category.contains('clean')) return Icons.cleaning_services_outlined;
-  if (category.contains('care')) return Icons.soap_outlined;
-  return Icons.shopping_basket_outlined;
-}
-
-class _HomeCategories extends StatelessWidget {
-  const _HomeCategories({
-    required this.categories,
-    required this.onSelect,
-    required this.onAll,
-  });
-  final List<ProductCategory> categories;
-  final ValueChanged<String> onSelect;
-  final VoidCallback onAll;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: BrandMetrics.spacingMd),
-      child: Column(
-        children: [
-          _CollectionTitle(
-            title: context.l10n.homeCategories,
-            action: context.l10n.homeViewAll,
-            onTap: onAll,
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [
-                for (final (index, category) in categories.indexed)
-                  Material(
-                    color: index.isEven
-                        ? colors.tertiaryContainer
-                        : colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(18),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () => onSelect(category.id),
-                      child: SizedBox(
-                        width: 87,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 10,
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                _categoryIcon(category.name),
-                                size: 27,
-                                color: index.isEven
-                                    ? colors.onTertiaryContainer
-                                    : colors.onPrimaryContainer,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                category.name,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: index.isEven
-                                      ? colors.onTertiaryContainer
-                                      : colors.onPrimaryContainer,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CategorySelector extends StatelessWidget {
-  const _CategorySelector({
-    required this.showHierarchy,
-    required this.value,
-    required this.reading,
-    required this.onChange,
-    required this.retry,
-  });
-  final bool showHierarchy;
-  final String? value;
-  final AsyncValue<List<ProductCategory>> reading;
-  final ValueChanged<String?> onChange;
-  final VoidCallback retry;
-
-  @override
-  Widget build(BuildContext context) {
-    final categories = reading.asData?.value ?? [];
-    final byId = {for (final item in categories) item.id: item};
-    String label(ProductCategory category) {
-      final names = [category.name];
-      final seen = {category.id};
-      var parent = byId[category.parentId];
-      while (parent != null && seen.add(parent.id)) {
-        names.insert(0, parent.name);
-        parent = byId[parent.parentId];
-      }
-      return names.join(' › ');
-    }
-
-    if (reading.isLoading) return const LinearProgressIndicator();
-    if (reading.hasError) {
-      return TextButton(
-        onPressed: retry,
-        child: Text('${context.l10n.tabCategories} · ${context.l10n.retry}'),
-      );
-    }
-    if (!showHierarchy) {
-      if (categories.isEmpty) return const SizedBox.shrink();
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: BrandMetrics.spacingMd),
-        child: Row(
-          children: [
-            for (final (id, name) in [
-              (null, context.l10n.catalogueAll),
-              for (final category in categories.where(
-                (item) => item.parentId == null,
-              ))
-                (category.id, category.name),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(right: BrandMetrics.spacingSm),
-                child: ChoiceChip(
-                  avatar: Icon(
-                    id == null ? Icons.grid_view_rounded : _categoryIcon(name),
-                    size: 17,
-                  ),
-                  label: Text(name),
-                  selected: id == value,
-                  onSelected: (_) => onChange(id),
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: BrandMetrics.spacingMd),
-      child: DropdownButton<String>(
-        value: byId.containsKey(value) ? value : '',
-        isExpanded: true,
-        items: [
-          DropdownMenuItem(value: '', child: Text(context.l10n.catalogueAll)),
-          for (final category in categories)
-            DropdownMenuItem(
-              value: category.id,
-              child: Text(label(category), overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: (selected) => onChange(selected == '' ? null : selected),
-      ),
-    );
-  }
-}
-
-class _ProductCard extends StatelessWidget {
-  const _ProductCard(this.product, this.store, {this.compact = false});
-  final Product product;
-  final String store;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    elevation: 2,
-    child: InkWell(
-      onTap: () => context.push('/products/$store/${product.id}'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Stack(
-            fit: StackFit.passthrough,
+    final itemStore = store ?? product.storeId;
+    const tint = Colors.white;
+    return Card(
+      color: tint,
+      child: InkWell(
+        onTap: itemStore == null
+            ? () => context.push('/delivery')
+            : () => context.push('/products/$itemStore/${product.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ProductPicture(
-                store: store,
-                product: product,
-                height: compact ? 96 : 138,
-              ),
-              if (product.price < product.mrp && product.mrp > 0)
-                PositionedDirectional(
-                  start: 8,
-                  top: 8,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xffbe1352),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        context.l10n.homeDiscount(_discountPercent(product)),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: ColoredBox(
+                        color: tint,
+                        child: ProductPicture(
+                          store: itemStore,
+                          product: product,
+                          height: 148,
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.all(compact ? 8 : BrandMetrics.spacingMd),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                Text(
-                  _packSize(product),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: BrandMetrics.spacingXs),
-                Wrap(
-                  spacing: 5,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      money(product.price),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    if (product.price < product.mrp)
-                      Text(
-                        money(product.mrp),
-                        semanticsLabel:
-                            '${context.l10n.productMrp} ${money(product.mrp)}',
-                        style: TextStyle(
-                          decoration: TextDecoration.lineThrough,
-                          fontSize: compact ? 10 : 12,
+                    if (product.mrp > product.price)
+                      PositionedDirectional(
+                        start: 7,
+                        top: 7,
+                        end: 7,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _SavingsPill(product.mrp - product.price),
                         ),
                       ),
                   ],
                 ),
-                if (product.available <= 0)
-                  Text(context.l10n.productUnavailable),
-                if (product.available > 0)
-                  SizedBox(
-                    width: double.infinity,
-                    child: _AddProductButton(
-                      product: product,
-                      store: store,
-                      quantity: 1,
-                      shortLabel: true,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                product.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontSize: 14, height: 1.22),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                _packSize(product),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: CustomerColors.muted,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 5,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          compactMoney(product.price),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w900),
+                        ),
+                        if (product.mrp > product.price)
+                          Text(
+                            compactMoney(product.mrp),
+                            semanticsLabel:
+                                '${strings.productMrp} ${money(product.mrp)}',
+                            style: const TextStyle(
+                              decoration: TextDecoration.lineThrough,
+                              color: CustomerColors.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-              ],
-            ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (product.available > 0)
+                SizedBox(
+                  width: double.infinity,
+                  child: _AddProductButton(
+                    product: product,
+                    store: itemStore,
+                    quantity: 1,
+                    shortLabel: true,
+                  ),
+                ),
+              if (product.available <= 0)
+                Text(
+                  strings.productUnavailable,
+                  style: const TextStyle(color: CustomerColors.muted),
+                ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SavingsPill extends StatelessWidget {
+  const _SavingsPill(this.amount);
+  final int amount;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xffe3f6ed),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Text(
+        context.l10n.redesignSave(compactMoney(amount)),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Color(0xff146c49),
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     ),
   );
@@ -1132,18 +1332,25 @@ class ProductPicture extends ConsumerWidget {
     required this.height,
     super.key,
   });
-  final String store;
+  final String? store;
   final Product product;
   final double height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final media = ref
-        .watch(mediaProvider((store, product.version)))
-        .value
-        ?.firstOrNull;
+    final activeStore = store;
+    final reading = activeStore == null
+        ? null
+        : ref.watch(mediaProvider((activeStore, product.version)));
+    final media = reading?.value?.firstOrNull;
+    const loading = Center(
+      child: SizedBox.square(
+        dimension: 22,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    );
     final placeholder = ColoredBox(
-      color: BrandColors.lavender,
+      color: Colors.transparent,
       child: Center(
         child: Icon(
           Icons.inventory_2_outlined,
@@ -1154,12 +1361,15 @@ class ProductPicture extends ConsumerWidget {
     );
     return SizedBox(
       height: height,
+      width: double.infinity,
       child: media == null
-          ? placeholder
+          ? (reading?.isLoading == true ? loading : placeholder)
           : Image.network(
               media.url.toString(),
               semanticLabel: media.alt,
               fit: BoxFit.contain,
+              frameBuilder: (_, child, frame, synchronous) =>
+                  synchronous || frame != null ? child : loading,
               errorBuilder: (_, _, _) => placeholder,
             ),
     );
@@ -1180,20 +1390,37 @@ class _ProductPageState extends ConsumerState<ProductPage> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final key = (widget.store, widget.sku);
+    final selectedStore = ref
+        .watch(resolvedDeliveryProvider)
+        .asData
+        ?.value
+        ?.service
+        .storeId;
+    final key = (selectedStore, widget.sku);
     return ShopPage(
       title: strings.productDeclarations,
+      showAppBar: false,
       child: ShopAsync(
         ref.watch(productProvider(key)),
         retry: () => ref.invalidate(productProvider(key)),
         builder: (product) {
-          final declarations = <String, String>{
+          final activeStore = selectedStore ?? product.storeId ?? widget.store;
+          final category = ref
+              .watch(_categoriesProvider(selectedStore))
+              .value
+              ?.where((item) => item.id == product.categoryId)
+              .firstOrNull;
+          final ingredients = <String, String>{
             'ingredients': strings.productIngredients,
+            'allergens': strings.productAllergens,
+            'may_contain': strings.productMayContain,
+          };
+          final nutrition = <String, String>{
             'nutrition': strings.productNutrition,
             'nutrition_basis': strings.productNutritionBasis,
             'serving_size': strings.productServing,
-            'allergens': strings.productAllergens,
-            'may_contain': strings.productMayContain,
+          };
+          final storage = <String, String>{
             'storage_instructions': strings.productStorage,
             'manufacturer': strings.productMaker,
             'country_of_origin': strings.productOrigin,
@@ -1202,98 +1429,20 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             'veg_non_veg': strings.productClassification,
             'fssai': strings.productFssai,
           };
-          return ListView(
-            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(BrandMetrics.radiusCard),
-                child: ProductPicture(
-                  store: widget.store,
-                  product: product,
-                  height: 260,
-                ),
-              ),
-              const SizedBox(height: BrandMetrics.spacingMd),
-              Text(
-                product.name,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(
-                [
-                  product.brand,
-                  product.variant,
-                ].whereType<String>().join(' · '),
-              ),
-              Text('${strings.productNetQuantity} · ${_packSize(product)}'),
-              const SizedBox(height: BrandMetrics.spacingSm),
-              Wrap(
-                spacing: BrandMetrics.spacingMd,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    money(product.price),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  if (product.price < product.mrp)
-                    Text(
-                      '${strings.productMrp} ${money(product.mrp)}',
-                      style: const TextStyle(
-                        decoration: TextDecoration.lineThrough,
-                      ),
-                    ),
-                ],
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: StatusPill(
-                  product.available > 0
-                      ? strings.productAvailability
-                      : strings.productUnavailable,
-                  warning: product.available <= 0,
-                ),
-              ),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(strings.productQuantity),
-                  IconButton(
-                    tooltip: strings.productDecrease,
-                    onPressed: _quantity > 1
-                        ? () => setState(() => _quantity--)
-                        : null,
-                    icon: const Icon(Icons.remove),
-                  ),
-                  Text('$_quantity'),
-                  IconButton(
-                    tooltip: strings.productIncrease,
-                    onPressed: _quantity < product.available
-                        ? () => setState(() => _quantity++)
-                        : null,
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
-              ),
-              _AddProductButton(
-                product: product,
-                store: widget.store,
-                quantity: _quantity,
-              ),
-              const SizedBox(height: BrandMetrics.spacingLg),
-              Semantics(
-                header: true,
-                child: Text(
-                  strings.productDeclarations,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              for (final entry in declarations.entries)
+          Widget facts(
+            Map<String, String> labels, {
+            bool includeUnknownAllergens = false,
+          }) {
+            final fields = <Widget>[
+              for (final entry in labels.entries)
                 if (product.declarations[entry.key] case (
                   state: 'CAPTURED',
                   :final value,
                 ))
                   if (value != null)
                     ListTile(title: Text(entry.value), subtitle: Text(value)),
-              if (product.declarations['allergens']?.state != 'CAPTURED')
+              if (includeUnknownAllergens &&
+                  product.declarations['allergens']?.state != 'CAPTURED')
                 ListTile(
                   title: Text(strings.productAllergens),
                   subtitle: Text(
@@ -1302,12 +1451,215 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                         : strings.productUnknownAllergens,
                   ),
                 ),
+            ];
+            return fields.isEmpty
+                ? ListTile(subtitle: Text(strings.productNotDeclared))
+                : Column(children: fields);
+          }
+
+          return CustomerActionLayout(
+            body: [
+              Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(32),
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: ProductPicture(
+                        store: activeStore,
+                        product: product,
+                        height: MediaQuery.sizeOf(
+                          context,
+                        ).width.clamp(260.0, 410.0).toDouble(),
+                      ),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    start: 9,
+                    top: 9,
+                    child: CustomerBackButton(
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/');
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 7,
+                runSpacing: 5,
+                children: [
+                  StatusPill(
+                    product.available > 0
+                        ? strings.productAvailability
+                        : strings.productUnavailable,
+                    warning: product.available <= 0,
+                  ),
+                  if (category != null)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: CustomerColors.lavender,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          category.name,
+                          style: const TextStyle(
+                            color: CustomerColors.indigo,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                product.name,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontFamily: 'serif',
+                  fontSize: 34,
+                ),
+              ),
+              Text(
+                [
+                  _packSize(product),
+                  product.variant,
+                ].whereType<String>().join(' · '),
+                style: const TextStyle(color: CustomerColors.muted),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    compactMoney(product.price),
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  if (product.mrp > product.price) ...[
+                    Text(
+                      '${strings.productMrp} ${compactMoney(product.mrp)}',
+                      style: const TextStyle(
+                        color: CustomerColors.muted,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                    _SavingsPill(product.mrp - product.price),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Column(
+                  children: [
+                    _ProductDisclosure(
+                      icon: Icons.description_outlined,
+                      title: strings.redesignIngredients,
+                      subtitle: strings.redesignIngredientsBody,
+                      child: facts(ingredients, includeUnknownAllergens: true),
+                    ),
+                    const Divider(),
+                    _ProductDisclosure(
+                      icon: Icons.description_outlined,
+                      title: strings.redesignNutrition,
+                      subtitle:
+                          product.declarations['nutrition_basis']?.value ??
+                          strings.productNutritionBasis,
+                      child: facts(nutrition),
+                    ),
+                    const Divider(),
+                    _ProductDisclosure(
+                      icon: Icons.inventory_2_outlined,
+                      title: strings.redesignStorage,
+                      subtitle: strings.redesignStorageBody,
+                      child: facts(storage),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            footer: [
+              Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: CustomerColors.lavender,
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: strings.productDecrease,
+                          onPressed: _quantity > 1
+                              ? () => setState(() => _quantity--)
+                              : null,
+                          icon: const Icon(Icons.remove, size: 18),
+                        ),
+                        Text(
+                          '$_quantity',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        IconButton(
+                          tooltip: strings.productIncrease,
+                          onPressed: _quantity < product.available
+                              ? () => setState(() => _quantity++)
+                              : null,
+                          icon: const Icon(Icons.add, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _AddProductButton(
+                      product: product,
+                      store: activeStore,
+                      quantity: _quantity,
+                    ),
+                  ),
+                ],
+              ),
             ],
           );
         },
       ),
     );
   }
+}
+
+class _ProductDisclosure extends StatelessWidget {
+  const _ProductDisclosure({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.child,
+  });
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    shape: const Border(),
+    collapsedShape: const Border(),
+    leading: CustomerBadge(icon, size: 42),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+    subtitle: Text(subtitle),
+    children: [child],
+  );
 }
 
 class _AddProductButton extends ConsumerStatefulWidget {
@@ -1319,7 +1671,7 @@ class _AddProductButton extends ConsumerStatefulWidget {
   });
 
   final Product product;
-  final String store;
+  final String? store;
   final int quantity;
   final bool shortLabel;
 
@@ -1335,8 +1687,11 @@ class _AddProductButtonState extends ConsumerState<_AddProductButton>
 
   Future<void> _add() async {
     if (_busy) return;
+    final routeStore = widget.store ?? widget.product.storeId;
     if (ref.read(customerIdProvider) == null) {
-      final source = '/products/${widget.store}/${widget.product.id}';
+      final source = routeStore == null
+          ? '/'
+          : '/products/$routeStore/${widget.product.id}';
       await context.push(
         Uri(path: '/login', queryParameters: {'from': source}).toString(),
       );
@@ -1344,7 +1699,9 @@ class _AddProductButtonState extends ConsumerState<_AddProductButton>
     }
     final selection = ref.read(resolvedDeliveryProvider).value;
     final address = selection?.address;
-    if (address == null || selection?.service.storeId != widget.store) {
+    if (routeStore == null ||
+        address == null ||
+        selection?.service.storeId != routeStore) {
       await context.push('/delivery');
       return;
     }
@@ -1397,23 +1754,41 @@ class _AddProductButtonState extends ConsumerState<_AddProductButton>
     final catalogue = context.l10n;
     final delivery = ref.watch(resolvedDeliveryProvider);
     final cart = ref.watch(cartProvider);
-    final button = FilledButton.icon(
-      style: widget.shortLabel
-          ? FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-            )
-          : null,
-      onPressed:
-          _busy ||
-              delivery.isLoading ||
-              cart.isLoading ||
-              widget.product.available < widget.quantity
-          ? null
-          : _add,
-      icon: const Icon(Icons.shopping_cart_outlined, size: 16),
-      label: Text(widget.shortLabel ? catalogue.homeAdd : catalogue.productAdd),
+    final enabled =
+        !_busy &&
+        !delivery.isLoading &&
+        !cart.isLoading &&
+        cart.value?.pendingOrderId == null &&
+        widget.product.available >= widget.quantity;
+    if (widget.shortLabel) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          side: const BorderSide(color: CustomerColors.indigo),
+          backgroundColor: Colors.transparent,
+        ),
+        onPressed: enabled ? _add : null,
+        iconAlignment: IconAlignment.end,
+        icon: _busy
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.add, size: 18),
+        label: Text(
+          catalogue.productAdd,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+    final button = CustomerPrimaryButton(
+      label:
+          '${catalogue.productAdd} · ${compactMoney(widget.product.price * widget.quantity)}',
+      onPressed: enabled ? _add : null,
     );
-    if (widget.shortLabel || _error == null) return button;
+    if (_error == null) return button;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [Text(failureText(context, _error)), button],

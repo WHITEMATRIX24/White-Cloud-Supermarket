@@ -34,7 +34,18 @@ class HttpWork implements WorkRepository {
     return (
       task: _task(json),
       revision: json['order_revision'] as int,
+      requiredUnits: jsonList(json['lines'] ?? const []).fold<int>(0, (
+        sum,
+        entry,
+      ) {
+        final line = jsonObject(entry);
+        return sum + (line['ordered'] as int) - (line['cancelled'] as int);
+      }),
       safetyBlocked: json['safety_blocked'] as bool? ?? false,
+      orderStatus: json['order_status'] as String?,
+      blockingReasons: jsonList(
+        json['blocking_reasons'] ?? const [],
+      ).whereType<String>().toList(),
       scans: jsonList(json['scans'] ?? const [])
           .map((item) {
             final scan = jsonObject(item);
@@ -44,6 +55,10 @@ class HttpWork implements WorkRepository {
               quantity: scan['quantity'] as int,
               inCustody: scan['in_custody'] as int,
               unpicked: scan['unpicked'] as int,
+              productName: scan['product_name'] as String?,
+              skuCode: scan['sku_code'] as String?,
+              batch: scan['batch'] as String?,
+              binCode: scan['bin_code'] as String?,
               dispatched: scan['dispatched'] as int,
             );
           })
@@ -195,6 +210,10 @@ class HttpWork implements WorkRepository {
   );
 
   @override
+  Future<Result<Bag>> deleteBag(String task, String bag) =>
+      _commands.send('$_picks/$task/bags/$bag/delete', _bag, body: {});
+
+  @override
   Future<Result<Bag>> seal(String task, Bag bag, String scannedLabel) =>
       _commands.send(
         '$_picks/$task/bags/${bag.id}/seal',
@@ -220,6 +239,28 @@ class HttpWork implements WorkRepository {
             scan: row['scan_id'] as String,
             quantity: row['quantity'] as int,
             reason: row['reason'] as String,
+            sku: row['sku_id'] as String,
+            lot: row['lot_id'] as String,
+            bin: row['bin_id'] as String,
+            productName: row['product_name'] as String,
+            skuCode: row['sku_code'] as String,
+            batch: row['batch'] as String,
+            binCode: row['bin_code'] as String,
+            image: row['image_id'] == null
+                ? null
+                : Uri.parse(_api.dio.options.baseUrl).resolveUri(
+                    Uri(
+                      pathSegments: [
+                        '',
+                        'v1',
+                        'catalogue',
+                        'media',
+                        row['image_id'] as String,
+                      ],
+                      queryParameters: {'store_id': _store},
+                    ),
+                  ),
+            bagLabels: jsonList(row['bag_labels']).cast<String>(),
           );
         })
         .toList(growable: false),
@@ -446,7 +487,11 @@ ShortPick _short(Object? body) {
     id: row['id'] as String,
     state: row['state'] as String,
     missing: row['missing'] as int,
-    unresolved: row['still_unallocated'] as int,
+    unresolved: row['state'] == 'UNRESOLVED'
+        ? row['still_unallocated'] as int
+        : 0,
+    productName: row['product_name'] as String?,
+    reason: row['reason'] as String?,
   );
 }
 

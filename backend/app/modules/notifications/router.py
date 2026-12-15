@@ -273,6 +273,7 @@ async def preferences(db: Db, actor: Customer) -> list[PreferenceView]:
 
 
 CustomerEvent = Literal[
+    "DELIVERY_RESCHEDULED",
     "ORDER_CONFIRMED",
     "ORDER_DISPATCHED",
     "DELIVERY_FAILED",
@@ -282,6 +283,7 @@ CustomerEvent = Literal[
     "REFUND_SETTLED",
 ]
 CUSTOMER_EVENTS = (
+    "DELIVERY_RESCHEDULED",
     "ORDER_CONFIRMED",
     "ORDER_DISPATCHED",
     "DELIVERY_FAILED",

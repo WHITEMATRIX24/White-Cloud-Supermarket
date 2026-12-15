@@ -5,6 +5,8 @@ import { isSuperAdmin } from '@/features/operations/api/session';
 import { workspaces } from '@/features/operations/api/workspaces';
 import { requireWorkspace, workspaceStores } from '@/features/operations/api/workspace-server';
 import { WorkspaceView } from '@/features/operations/components/workspace-view';
+import { SectionLinks, SettingsHub, TeamHub } from '@/features/operations/components/admin-hubs';
+import { TaskCentre } from '@/features/operations/components/task-centre';
 import { Overview } from '@/features/operations/components/overview';
 import { Reports } from '@/features/operations/components/reports';
 import { notFound } from 'next/navigation';
@@ -14,7 +16,17 @@ export default async function OperationsPage({
   searchParams
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ store?: string; q?: string }>;
+  searchParams: Promise<{
+    store?: string;
+    q?: string;
+    view?: string;
+    tab?: string;
+    record?: string;
+    cursor?: string;
+    page_size?: string;
+    reconciliation?: string;
+    order_id?: string;
+  }>;
 }) {
   const [{ workspace }, search, { identity }, stores] = await Promise.all([
     params,
@@ -23,8 +35,31 @@ export default async function OperationsPage({
     workspaceStores()
   ]);
   const superAdmin = isSuperAdmin(identity);
+  const role = superAdmin ? 'Super Admin' : 'Manager';
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const orderId =
+    typeof search.order_id === 'string' && uuid.test(search.order_id) ? search.order_id : undefined;
+  const record =
+    typeof search.record === 'string' && uuid.test(search.record) ? search.record : undefined;
+  const cursor =
+    typeof search.cursor === 'string' && uuid.test(search.cursor) ? search.cursor : undefined;
+  const pageSize = ['12', '24', '25', '48', '96', '100'].includes(search.page_size ?? '')
+    ? Number(search.page_size)
+    : undefined;
   const requestedReference =
-    workspace === 'orders' && typeof search.q === 'string' ? search.q.trim().slice(0, 48) : '';
+    ['orders', 'finance', 'inventory', 'catalogue', 'staff', 'team'].includes(workspace) &&
+    typeof search.q === 'string'
+      ? search.q
+          .trim()
+          .slice(
+            0,
+            ['orders', 'finance'].includes(workspace)
+              ? 48
+              : ['staff', 'team'].includes(workspace)
+                ? 64
+                : 100
+          )
+      : '';
   const orderReference = requestedReference.length >= 2 ? requestedReference : '';
   if (search.store && !stores.some((item) => item.id === search.store)) {
     return (
@@ -52,11 +87,52 @@ export default async function OperationsPage({
     );
   if (workspace === 'overview')
     return (
-      <PageContainer pageTitle='Admin Dashboard' pageDescription={store?.name}>
+      <PageContainer
+        pageTitle={superAdmin ? 'Network & store overview' : 'Store workspace'}
+        pageDescription={store?.name}
+      >
         {store ? (
-          <Overview key={store.id} store={store.id} />
+          <Overview
+            key={identity.user_id + store.id}
+            store={store.id}
+            stores={stores}
+            superAdmin={superAdmin}
+            name={identity.display_name}
+          />
         ) : (
           <p>Select or configure a store to see its operations.</p>
+        )}
+      </PageContainer>
+    );
+  if (workspace === 'tasks')
+    return (
+      <PageContainer pageTitle='Task Centre' pageDescription={store?.name}>
+        {store ? (
+          <TaskCentre key={identity.user_id + store.id} store={store.id} />
+        ) : (
+          <p>Select an authorized store.</p>
+        )}
+      </PageContainer>
+    );
+  if (workspace === 'settings')
+    return (
+      <PageContainer pageTitle='Settings' pageDescription='Operational and administrative settings'>
+        <SettingsHub store={store?.id} role={role} />
+      </PageContainer>
+    );
+  if (workspace === 'team')
+    return (
+      <PageContainer pageTitle='Team' pageDescription={store?.name}>
+        <SectionLinks route={workspace} store={store?.id} role={role} />
+        {store ? (
+          <TeamHub
+            key={store.id + orderReference}
+            store={store.id}
+            role={role}
+            search={orderReference}
+          />
+        ) : (
+          <p>Select an authorized store.</p>
         )}
       </PageContainer>
     );
@@ -98,13 +174,44 @@ export default async function OperationsPage({
     }));
   return (
     <PageContainer pageTitle={page.title} pageDescription={page.description}>
+      <SectionLinks route={workspace} store={store?.id} role={role} />
       <WorkspaceView
-        key={workspace + ':' + (store?.id ?? 'global') + ':' + orderReference}
+        key={
+          workspace +
+          ':' +
+          (store?.id ?? 'global') +
+          ':' +
+          orderReference +
+          ':' +
+          (search.view ?? '') +
+          ':' +
+          (search.tab ?? '') +
+          ':' +
+          (record ?? '') +
+          ':' +
+          (cursor ?? '') +
+          ':' +
+          (pageSize ?? '') +
+          ':' +
+          (orderId ?? '')
+        }
         views={views}
         store={store?.id}
         stores={stores}
         identity={identity.user_id}
         orderReference={orderReference}
+        initialView={typeof search.view === 'string' ? search.view : undefined}
+        initialTab={typeof search.tab === 'string' ? search.tab : undefined}
+        initialRecord={record}
+        initialCursor={cursor}
+        initialPageSize={pageSize}
+        initialFilters={
+          workspace === 'reconciliation' && search.reconciliation === 'EXCEPTION'
+            ? { reconciliation: 'EXCEPTION' }
+            : orderId && ['fulfilment', 'delivery', 'support'].includes(workspace)
+              ? { order_id: orderId }
+              : undefined
+        }
       />
     </PageContainer>
   );

@@ -47,7 +47,7 @@ manager_router = APIRouter(
 
 @router.get("")
 async def queue(
-    store_id: UUID, db: Db, actor: Actor, limit: Limit = 25
+    store_id: UUID, db: Db, actor: Actor, limit: Limit = 25, order_id: UUID | None = None
 ) -> list[dispatch.DeliveryTaskView]:
     manager = await has_permission(db, actor, PermissionCode.DELIVERY_MONITOR, store_id=store_id)
     query = select(DeliveryTask).where(DeliveryTask.store_id == store_id)
@@ -61,6 +61,8 @@ async def queue(
         ):
             raise CommandProblem(403, "DELIVERY_RIDER_SCOPE_DENIED")
         query = query.where(DeliveryTask.rider_id == actor.user_id)
+    if order_id:
+        query = query.where(DeliveryTask.order_id == order_id)
     active_first = DeliveryTask.state.in_(
         ("ASSIGNED", "ACCEPTED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED")
     )
@@ -500,6 +502,14 @@ async def settle_cash(
         cash_settlement.SettlementView,
         lambda: cash_settlement.receive_cash(db, store_id, actor.user_id, key, body),
     )
+
+
+@manager_router.get("/unsettled")
+async def unsettled_cash_collections(
+    store_id: UUID, db: Db, actor: Actor, after: UUID | None = None, limit: Limit = 25
+) -> list[cash_settlement.CashCollectionView]:
+    await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+    return await cash_settlement.unsettled_collections(db, store_id, after, limit)
 
 
 @manager_router.get("/{settlement_id}")

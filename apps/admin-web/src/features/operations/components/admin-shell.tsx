@@ -1,5 +1,6 @@
 'use client';
 
+import { GlobalSearch, OperationalAlerts } from './global-tools';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -19,22 +20,23 @@ import {
   SidebarTrigger,
   useSidebar
 } from '@/components/ui/sidebar';
-import { workspaces } from '@/features/operations/api/workspaces';
+import { sections, sectionFor, destination } from '@/features/operations/api/admin-navigation';
 import type { Store } from '@/features/operations/api/session';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { IconChevronDown } from '@tabler/icons-react';
 
 export function AdminShell({
   children,
+  identity,
   name,
   role,
   stores,
   open
 }: {
   children: ReactNode;
+  identity: string;
   name: string;
   role: 'Manager' | 'Super Admin';
   stores: Store[];
@@ -43,7 +45,7 @@ export function AdminShell({
   return (
     <SidebarProvider
       defaultOpen={open}
-      className='h-dvh [--sidebar:#252865] [--sidebar-accent:#4e4a9f] [--sidebar-accent-foreground:#fff] [--sidebar-foreground:#f5f3ff] [--sidebar-ring:#89e9e3]'
+      className='h-dvh [--sidebar:var(--wc-deep-indigo)] [--sidebar-accent:#444379] [--sidebar-accent-foreground:white] [--sidebar-foreground:#f3f2fa] [--sidebar-ring:var(--wc-accent)]'
     >
       <a
         href='#main-content'
@@ -53,8 +55,8 @@ export function AdminShell({
       </a>
       <Navigation role={role} />
       <SidebarInset id='main-content' className='min-w-0 overflow-hidden'>
-        <WorkspaceHeader name={name} role={role} stores={stores} />
-        <div className='flex min-h-0 flex-1 flex-col overflow-y-auto bg-[linear-gradient(145deg,#f9f8ff,#efedfa)] text-[#191742] dark:bg-none dark:bg-background dark:text-foreground'>
+        <WorkspaceHeader identity={identity} name={name} role={role} stores={stores} />
+        <div className='admin-workspace flex min-h-0 flex-1 flex-col overflow-y-auto bg-background text-foreground'>
           {children}
         </div>
       </SidebarInset>
@@ -66,42 +68,11 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const path = usePathname();
   const store = useSearchParams().get('store');
-  const groups = [
-    { label: 'Overview', links: ['overview'] },
-    { label: 'Commerce', links: ['orders', 'support'] },
-    { label: 'Catalogue and inventory', links: ['catalogue', 'inventory'] },
-    { label: 'Fulfilment and delivery', links: ['fulfilment', 'delivery'] },
-    { label: 'Finance', links: ['finance', 'reconciliation', 'tax'] },
-    { label: 'Reports and audit', links: ['reports', 'history', 'audit'] },
-    { label: 'Administration', links: ['planning', 'notifications', 'platform', 'staff'] }
-  ];
-  const specialTitles: Record<string, string> = {
-    overview: 'Overview',
-    reports: 'Operational reports'
-  };
-  const icons: Record<string, keyof typeof Icons> = {
-    overview: 'dashboard',
-    reports: 'post',
-    orders: 'post',
-    catalogue: 'product',
-    inventory: 'workspace',
-    fulfilment: 'forms',
-    delivery: 'calendar',
-    support: 'chat',
-    finance: 'billing',
-    reconciliation: 'billing',
-    planning: 'calendar',
-    notifications: 'notification',
-    platform: 'adjustments',
-    staff: 'teams',
-    tax: 'post',
-    audit: 'lock'
-  };
-  const scoped = (id: string) =>
-    '/dashboard/' + id + (store ? '?store=' + encodeURIComponent(store) : '');
+  const active = sectionFor(path.split('/').at(-1) ?? '')?.id;
+  const scoped = (id: string) => destination(store ?? undefined, id);
   return (
     <Sidebar collapsible='icon' variant='inset'>
-      <SidebarHeader className='px-4 py-5 group-data-[collapsible=icon]:px-1'>
+      <SidebarHeader className='border-b border-white/10 px-4 py-5 group-data-[collapsible=icon]:px-1'>
         <Link href={scoped('overview')} aria-label='White Cloud Admin overview'>
           <BrandMark
             decorative
@@ -109,62 +80,57 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
             className='w-44'
           />
           <span className='mt-2 block pl-1 text-[10px] font-semibold tracking-[0.18em] group-data-[collapsible=icon]:hidden'>
-            CLOUD SUPERMARKET
+            {role === 'Super Admin' ? 'NETWORK CONTROL' : 'STORE WORKSPACE'}
           </span>
         </Link>
       </SidebarHeader>
       <SidebarContent aria-label='Workspaces'>
-        {groups.map((group) => {
-          const visible = group.links.filter(
-            (id) => !workspaces[id]?.global || role === 'Super Admin'
-          );
-          if (!visible.length) return null;
-          return (
-            <SidebarGroup key={group.label}>
-              <details key={state} open className='group/workspace min-w-0'>
-                <SidebarGroupLabel
-                  render={<summary aria-label={group.label} />}
-                  className='cursor-pointer list-none justify-between text-[10px] font-semibold tracking-wide text-[#e4e0ff] uppercase group-data-[collapsible=icon]:hidden [&::-webkit-details-marker]:hidden'
-                >
-                  {group.label}
-                  <IconChevronDown
-                    className='size-3 -rotate-90 group-open/workspace:rotate-0'
-                    aria-hidden='true'
-                  />
-                </SidebarGroupLabel>
-                <SidebarMenu>
-                  {visible.map((id) => {
-                    const title = workspaces[id]?.title ?? specialTitles[id];
-                    const Icon = Icons[icons[id] ?? 'page'];
-                    const current = path === '/dashboard/' + id;
-                    return (
-                      <SidebarMenuItem key={id}>
-                        <SidebarMenuButton
-                          render={
-                            <Link
-                              href={scoped(id)}
-                              aria-label={title}
-                              aria-current={current ? 'page' : undefined}
-                              onClick={() => setOpenMobile(false)}
-                            />
-                          }
-                          isActive={current}
-                          tooltip={title}
-                          className='h-9 data-active:bg-[linear-gradient(110deg,#524cb7,#7771ce)]'
-                        >
-                          <Icon />
-                          <span>{title}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </details>
-            </SidebarGroup>
-          );
-        })}
+        {[
+          { title: 'Workspace', ids: ['overview', 'tasks'] },
+          { title: 'Operations', ids: ['orders', 'catalogue', 'inventory', 'team'] },
+          { title: 'Business', ids: ['finance', 'support', 'reports'] },
+          { title: 'Administration', ids: ['settings'] }
+        ].map((group) => (
+          <SidebarGroup key={group.title} className='px-2 py-2'>
+            <SidebarGroupLabel className='text-[10px] uppercase tracking-widest text-white/65'>
+              {group.title}
+            </SidebarGroupLabel>
+            <SidebarMenu className='gap-1'>
+              {sections
+                .filter((item) => group.ids.includes(item.id))
+                .map((item) => {
+                  const title =
+                    item.id === 'overview' && role === 'Super Admin'
+                      ? 'Network & home'
+                      : item.title;
+                  const Icon = Icons[item.icon];
+                  const current = active === item.id;
+                  return (
+                    <SidebarMenuItem key={item.id}>
+                      <SidebarMenuButton
+                        render={
+                          <Link
+                            href={scoped(item.id)}
+                            aria-label={title}
+                            aria-current={current ? 'page' : undefined}
+                            onClick={() => setOpenMobile(false)}
+                          />
+                        }
+                        isActive={current}
+                        tooltip={title}
+                        className='min-h-10 rounded-lg px-3 data-active:bg-white/15 data-active:font-semibold data-active:text-white data-active:[box-shadow:inset_3px_0_0_var(--wc-accent)]'
+                      >
+                        <Icon />
+                        <span>{title}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+            </SidebarMenu>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className='border-t border-white/10 p-2'>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -182,7 +148,17 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
   );
 }
 
-function WorkspaceHeader({ stores, role, name }: { stores: Store[]; role: string; name: string }) {
+function WorkspaceHeader({
+  stores,
+  role,
+  name,
+  identity
+}: {
+  stores: Store[];
+  role: 'Manager' | 'Super Admin';
+  name: string;
+  identity: string;
+}) {
   const router = useRouter();
   const path = usePathname();
   const current = useSearchParams().get('store') ?? '';
@@ -190,13 +166,14 @@ function WorkspaceHeader({ stores, role, name }: { stores: Store[]; role: string
   const cache = useQueryClient();
   const [problem, setProblem] = useState(false);
   return (
-    <header className='bg-card border-border flex min-h-16 flex-wrap items-center gap-3 border-b px-3 py-2 sm:px-6'>
-      <SidebarTrigger />
+    <header className='bg-card border-border flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2 sm:px-6'>
+      <SidebarTrigger aria-label='Toggle navigation' />
+      <span className='hidden h-7 w-px bg-border sm:block' aria-hidden='true' />
       <label className='flex min-w-0 items-center gap-2 text-sm'>
         <span className='text-muted-foreground hidden sm:inline'>Store</span>
         <select
           aria-label='Active store'
-          className='bg-background h-9 max-w-52 rounded-md border px-2'
+          className='bg-background h-9 max-w-56 rounded-lg border px-3 font-medium'
           value={store}
           onChange={async (event) => {
             const next = event.target.value;
@@ -215,32 +192,18 @@ function WorkspaceHeader({ stores, role, name }: { stores: Store[]; role: string
         </select>
       </label>
       {store && (
-        <form
-          role='search'
-          className='relative ml-auto hidden min-w-0 max-w-sm flex-1 lg:block'
-          onSubmit={(event) => {
-            event.preventDefault();
-            const query = String(new FormData(event.currentTarget).get('reference') ?? '').trim();
-            const params = new URLSearchParams({ store });
-            if (query.length >= 2) params.set('q', query);
-            router.push('/dashboard/orders?' + params);
-          }}
-        >
-          <Icons.search
-            className='text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4'
-            aria-hidden='true'
+        <>
+          <GlobalSearch
+            key={identity + store + 'search'}
+            identity={identity}
+            store={store}
+            role={role}
           />
-          <input
-            aria-label='Search orders by reference'
-            name='reference'
-            placeholder='Search by order reference'
-            maxLength={48}
-            className='bg-background text-foreground focus-visible:ring-ring h-9 w-full rounded-xl border py-1 pr-2 pl-9 text-sm focus-visible:ring-2'
-          />
-        </form>
+          <OperationalAlerts key={identity + store + 'alerts'} identity={identity} store={store} />
+        </>
       )}
       <div className='ml-auto flex flex-wrap items-center gap-2'>
-        <span className='text-muted-foreground hidden text-sm sm:inline'>{name}</span>
+        <span className='hidden max-w-40 truncate text-sm font-semibold sm:inline'>{name}</span>
         <span className='bg-secondary text-secondary-foreground rounded-md px-2 py-1 text-xs font-medium'>
           {role}
         </span>

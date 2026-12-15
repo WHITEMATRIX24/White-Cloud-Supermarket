@@ -12,6 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const defaultOpen = (await cookies()).get('sidebar_state')?.value !== 'false';
   return (
     <AdminShell
+      identity={identity.user_id}
       name={identity.display_name}
       role={isSuperAdmin(identity) ? 'Super Admin' : 'Manager'}
       stores={stores}

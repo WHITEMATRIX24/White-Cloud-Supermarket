@@ -167,7 +167,7 @@ class InventoryRequest(Base):
         CheckConstraint(
             "(kind = 'ADJUSTMENT' AND count_line_id IS NOT NULL AND cause IS NULL)"
             " OR (kind = 'DISPOSAL' AND count_line_id IS NULL AND cause IS NOT NULL"
-            " AND cause IN ('DAMAGE','EXPIRY','SHORT_SHELF_LIFE'))",
+            " AND cause IN ('DAMAGE','EXPIRY','SHORT_SHELF_LIFE','RETURNED'))",
             name="ck_inventory_request_kind",
         ),
         CheckConstraint(
@@ -184,6 +184,18 @@ class InventoryRequest(Base):
             unique=True,
             postgresql_where=text("state IN ('PENDING','APPROVED') AND count_line_id IS NOT NULL"),
         ),
+        CheckConstraint(
+            "damage_observation_id IS NULL OR (kind = 'DISPOSAL' AND cause = 'DAMAGE')",
+            name="ck_inventory_request_damage_link",
+        ),
+        Index(
+            "uq_inventory_request_active_damage",
+            "damage_observation_id",
+            unique=True,
+            postgresql_where=text(
+                "state IN ('PENDING','APPROVED') AND damage_observation_id IS NOT NULL"
+            ),
+        ),
         Index("ix_inventory_requests_store_id", "store_id", "id"),
     )
 
@@ -191,6 +203,9 @@ class InventoryRequest(Base):
     store_id: Mapped[UUID]
     lot_id: Mapped[UUID]
     bin_id: Mapped[UUID]
+    damage_observation_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("inventory_damage_observations.id")
+    )
     count_line_id: Mapped[UUID | None]
     maker_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     reviewer_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))

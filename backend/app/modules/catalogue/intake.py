@@ -2,9 +2,11 @@ from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
+from app.modules.audit.service import record_event
 from app.modules.authenticity.service import product_decision
 from app.modules.catalogue.barcodes import BarcodeScheme, find_barcode_candidate
 from app.modules.catalogue.decisions import approval
@@ -134,3 +136,44 @@ async def materialize(
         for user_id in extra
     )
     return version, True
+
+
+async def overwrite_pending(db, *, version, data, store_id, actor_id, contributors, request_id):
+    from app.modules.ingestion.corrections import assert_pending_editable
+
+    await assert_pending_editable(db, version, store_id)
+    await validate_version_references(db, data)
+    previous = await intake_snapshot(db, version)
+    if previous == data:
+        return version, False
+    label = await db.get(ProductLabelVersion, version.label_version_id)
+    if data.label != previous.label:
+        label.is_packaged_food = data.label.is_packaged_food
+        label.declarations = data.label.model_dump(mode="json")["declarations"]
+    for key, value in data.model_dump(exclude={"label"}).items():
+        setattr(version, key, value)
+    # Preserve the same identity and lot references; physical MRP still requires verification.
+    await db.flush()
+    for uid in contributors | {actor_id}:
+        await db.execute(
+            insert(ProductVersionContributor)
+            .values(product_version_id=version.id, user_id=uid)
+            .on_conflict_do_nothing()
+        )
+    changed = [
+        k
+        for k, v in data.model_dump(mode="json").items()
+        if v != previous.model_dump(mode="json").get(k)
+    ]
+    record_event(
+        db,
+        action="catalogue.pending_correction",
+        outcome="SUCCESS",
+        target_type="product_version",
+        target_id=version.id,
+        actor_user_id=actor_id,
+        store_id=store_id,
+        request_id=request_id,
+        facts={"changed_fields": ", ".join(changed)},
+    )
+    return version, False

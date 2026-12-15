@@ -1,0 +1,18 @@
+﻿import assert from 'node:assert/strict';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {StoreReadinessPanel,EmployeeAccessPanel,TaxSummary,AuditSummary} from '../src/features/operations/components/super-admin-details';
+import {readableValue} from '../src/features/operations/components/record-presentation';
+const store='51f0b227-f868-465d-9ad5-6782bea264ef';
+const stores=[{id:store,name:'Koramangala',code:'KOR',timezone:'Asia/Kolkata',is_active:true}];
+const readiness=renderToStaticMarkup(React.createElement(StoreReadinessPanel,{store,data:{active:false,activation_missing:['OPERATING_HOURS_MISSING'],deactivation_blockers:{ACTIVE_PICK_TASKS:2}}}));
+assert(readiness.includes('Configure operating hours')&&readiness.includes('Operating+schedules')&&readiness.includes('Active pick tasks')&&readiness.includes('Requirement met'));
+assert(renderToStaticMarkup(React.createElement(StoreReadinessPanel,{store,data:{}})).includes('Readiness information unavailable'));
+const employee=renderToStaticMarkup(React.createElement(EmployeeAccessPanel,{stores,record:{display_name:'Employee',status:'ACTIVE',mfa_enrolled:false,roles:[{id:'sample',role_code:'PICKER',store_id:store,permissions:['PICK_READ']}]}}));
+assert(employee.includes('Koramangala')&&employee.includes('Picker')&&employee.includes('Not enrolled')&&!employee.includes(store));
+const tax=renderToStaticMarkup(React.createElement(TaxSummary,{record:{rate_basis_points:1800,tax_inclusive:true,starts_at:'2026-12-11T00:00:00Z',ends_at:null}}));
+assert(tax.includes('18%')&&tax.includes('Tax included in price')&&tax.includes('IST'));
+assert.equal(readableValue('rate_basis_points',550),'5.5%');
+const audit=renderToStaticMarkup(React.createElement(AuditSummary,{stores,record:{action:'staff.role_grant',outcome:'SUCCESS',target_type:'staff',store_id:store,occurred_at:'2026-12-11T00:00:00Z'}}));
+assert(audit.includes('Koramangala')&&audit.includes('Read-only audit evidence'));
+console.log('PASS: readiness requirements, blockers, missing data, employee grants, store names, tax rates, audit scope');

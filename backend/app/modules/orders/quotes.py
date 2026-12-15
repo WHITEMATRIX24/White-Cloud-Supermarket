@@ -18,7 +18,7 @@ from app.modules.orders.carts import (
     EditRevision,
     cart_lines,
     cart_query,
-    require_cart_revision,
+    require_editable_cart,
 )
 from app.modules.orders.models import Cart, CartItem, CheckoutQuote, OrderItem
 from app.modules.platform.serviceability import ServingArea, serving_areas
@@ -91,6 +91,7 @@ class QuoteView(BaseModel):
     expires_at: datetime
     lines: list[QuotedLine] = []
     delivery: QuotedDelivery | None = None
+    payment_modes: list[str] = ["ONLINE"]
 
 
 async def quote_coverage(db: AsyncSession, address: CustomerAddress, store_id: UUID) -> ServingArea:
@@ -189,11 +190,22 @@ async def owned_quote(
     return quote
 
 
-def quote_view(quote: CheckoutQuote) -> QuoteView:
+def customer_cod_allowed(store_id: UUID, payable_paise: int) -> bool:
+    return (
+        settings.app_env in {"local", "test"}
+        and settings.commerce_checkout_enabled
+        and store_id in settings.customer_pay_at_door_store_ids
+        and 0 < payable_paise <= settings.customer_pay_at_door_max_paise
+    )
+
+
+def quote_view(quote: CheckoutQuote, *, channel: CartChannel = "APP") -> QuoteView:
     snapshot = QuoteSnapshot.model_validate(quote.snapshot)
     result = QuoteView.model_validate(quote)
     result.lines = snapshot.lines
     result.delivery = snapshot.delivery
+    if channel == "APP" and customer_cod_allowed(quote.store_id, quote.payable_paise):
+        result.payment_modes = ["ONLINE", "PAY_AT_DOOR"]
     return result
 
 
@@ -211,7 +223,7 @@ async def create_quote(
 ) -> QuoteView:
     await lock_address_owner(db, owner)
     cart = await cart_query(db, owner, body.cart_id, lock=True, channel=channel)
-    require_cart_revision(cart, body.expected_revision)
+    await require_editable_cart(db, cart, body.expected_revision)
     address = await owned_address(db, owner, cart.address_id, active=True)
     area = await quote_coverage(db, address, cart.store_id)
     now = datetime.now(UTC)
@@ -247,4 +259,4 @@ async def create_quote(
         store_id=cart.store_id,
         request_id=key,
     )
-    return quote_view(quote)
+    return quote_view(quote, channel=channel)

@@ -22,7 +22,7 @@ from app.modules.identity.sessions import (
     revoke_session,
     rotate_tokens,
 )
-from app.modules.identity.staff_auth import login_staff
+from app.modules.identity.staff_auth import StaffMfaRequired, login_staff
 from app.modules.identity.staff_models import StaffProfile
 from app.modules.identity.staff_secrets import normalize_login
 from app.modules.platform.stores import StoreContext, assigned_store_context
@@ -140,8 +140,17 @@ async def login(
         )
 
     code = payload.totp_code.get_secret_value() if payload.totp_code is not None else None
-    async with session.begin():
-        tokens = await login_staff(session, login_name, payload.password.get_secret_value(), code)
+    try:
+        async with session.begin():
+            tokens = await login_staff(
+                session, login_name, payload.password.get_secret_value(), code
+            )
+    except StaffMfaRequired as error:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "MFA_REQUIRED", "message": "Authenticator code required"},
+            headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
+        ) from error
     if tokens is None:
         raise _unauthenticated()
     response.headers["Cache-Control"] = "no-store"

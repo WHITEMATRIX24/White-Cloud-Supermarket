@@ -650,3 +650,28 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* White Cloud desktop administration: consistent surface and interaction rhythm. */
+.admin-workspace {
+  font-variant-numeric: tabular-nums;
+}
+.admin-workspace [data-slot='table-header'] {
+  background: color-mix(in srgb, var(--muted) 65%, var(--card));
+}
+.admin-workspace :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.admin-workspace select { cursor: pointer; }
+.admin-workspace :is(button, select, input):disabled { cursor: not-allowed; }
+.admin-workspace .wc-record-card {
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.admin-workspace .wc-record-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  box-shadow: 0 2px 8px rgb(20 24 48 / 5%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-workspace .wc-record-card { transition: none; }
+  ::view-transition-new(root) { animation: none; }
+}

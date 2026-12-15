@@ -1,4 +1,0 @@
-services:
-  redis-test:
-    ports:
-      - "127.0.0.1:16391:6379"

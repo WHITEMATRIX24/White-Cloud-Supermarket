@@ -8,10 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
+from app.modules.catalogue.media_models import ProductMedia
+from app.modules.catalogue.models import Sku
 from app.modules.delivery.dispatch import active_attempt
 from app.modules.delivery.models import DeliveryTask
 from app.modules.delivery_capacity.allocations import live_capacity, release_committed_capacity
 from app.modules.fulfilment.models import (
+    BagEvent,
     BagItem,
     OrderBag,
     PickScan,
@@ -22,6 +25,7 @@ from app.modules.fulfilment.models import (
 from app.modules.fulfilment.packing import bag_event, picked_allocations
 from app.modules.fulfilment.picking import locked_task, require_picker
 from app.modules.inventory.custody import lock_custody, record_movement
+from app.modules.inventory.models import Bin, Lot
 from app.modules.inventory.reservation_models import ReservationAllocation, ReservationLine
 from app.modules.inventory.reservations import (
     active_stock,
@@ -41,7 +45,7 @@ from app.modules.orders.lifecycle import (
     order_items,
     owner_order,
 )
-from app.modules.orders.models import Order
+from app.modules.orders.models import Order, OrderItem
 from app.modules.payments.models import PaymentCapture, RefundRequest
 from app.modules.payments.refunds import request_refund
 
@@ -70,6 +74,81 @@ def task_view(work: UnpickTask) -> UnpickView:
         quantity=work.quantity,
         reason=work.reason,
         movement_id=work.movement_id,
+    )
+
+
+class UnpickDetail(UnpickView):
+    sku_id: UUID
+    lot_id: UUID
+    bin_id: UUID
+    product_name: str
+    sku_code: str
+    batch: str
+    bin_code: str
+    image_id: UUID | None
+    bag_labels: list[str]
+
+
+async def return_bags(db: AsyncSession, scan_id: UUID) -> list[OrderBag]:
+    bags = list(
+        await db.scalars(
+            select(OrderBag)
+            .join(BagItem, BagItem.bag_id == OrderBag.id)
+            .where(
+                BagItem.pick_scan_id == scan_id,
+                OrderBag.state.in_(("OPEN", "SEALED", "VOIDED")),
+                ~select(BagEvent.id)
+                .where(BagEvent.bag_id == OrderBag.id, BagEvent.action == "VOID_OPEN")
+                .exists(),
+            )
+        )
+    )
+    return bags
+
+
+async def return_details(db: AsyncSession, task: PickTask, work: UnpickTask) -> UnpickDetail:
+    if work.pick_task_id != task.id:
+        raise CommandProblem(404, "UNPICK_TASK_NOT_FOUND")
+    image = (
+        select(ProductMedia.id)
+        .where(
+            ProductMedia.store_id == task.store_id,
+            ProductMedia.version_id == OrderItem.product_version_id,
+            ProductMedia.state == "PUBLISHED",
+        )
+        .order_by(ProductMedia.display_order, ProductMedia.id)
+        .limit(1)
+        .scalar_subquery()
+    )
+    row = (
+        await db.execute(
+            select(
+                ReservationAllocation, OrderItem.name, Sku.sku_code, Lot.batch_no, Bin.code, image
+            )
+            .select_from(PickScan)
+            .join(ReservationAllocation, ReservationAllocation.id == PickScan.allocation_id)
+            .join(ReservationLine, ReservationLine.id == ReservationAllocation.line_id)
+            .join(OrderItem, OrderItem.id == ReservationLine.order_item_id)
+            .join(Sku, Sku.id == ReservationAllocation.sku_id)
+            .join(Lot, Lot.id == ReservationAllocation.lot_id)
+            .join(Bin, Bin.id == ReservationAllocation.bin_id)
+            .where(PickScan.id == work.scan_id, PickScan.task_id == task.id)
+        )
+    ).one_or_none()
+    if row is None:
+        raise CommandProblem(409, "STOCK_RECONCILIATION_REQUIRED")
+    alloc, name, sku, batch, bin_code, image_id = row
+    return UnpickDetail(
+        **task_view(work).model_dump(),
+        sku_id=alloc.sku_id,
+        lot_id=alloc.lot_id,
+        bin_id=alloc.bin_id,
+        product_name=name,
+        sku_code=sku,
+        batch=batch,
+        bin_code=bin_code,
+        image_id=image_id,
+        bag_labels=sorted(b.label_code for b in await return_bags(db, work.scan_id)),
     )
 
 
@@ -221,15 +300,7 @@ async def record_unpick(
         or work.quantity != scan.in_custody
     ):
         raise CommandProblem(409, "UNPICK_SCAN_MISMATCH")
-    bags = list(
-        await db.scalars(
-            select(OrderBag)
-            .join(BagItem, BagItem.bag_id == OrderBag.id)
-            .where(
-                BagItem.pick_scan_id == scan.id, OrderBag.state.in_(("OPEN", "SEALED", "VOIDED"))
-            )
-        )
-    )
+    bags = await return_bags(db, scan.id)
     if {bag.label_code for bag in bags} != set(body.bag_labels):
         raise CommandProblem(409, "UNPICK_BAG_SCAN_MISMATCH")
     capacity = await live_capacity(db, order.id)

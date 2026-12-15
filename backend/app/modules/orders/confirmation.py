@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -24,7 +24,7 @@ from app.modules.inventory.reservations import (
 )
 from app.modules.orders.checkout import append_history
 from app.modules.orders.lifecycle import _end_hold, _review_safety, _transition, order_items
-from app.modules.orders.models import Order
+from app.modules.orders.models import Cart, CheckoutQuote, Order
 from app.modules.orders.quotes import (
     QuoteSnapshot,
     find_window,
@@ -76,6 +76,19 @@ async def confirm_capture(
     reason = "PAY_AT_DOOR_AUTHORIZED" if collection_by else "PAYMENT_CAPTURED"
     append_history(db, order, previous, reason, key, collection_by)
     await enqueue_pick_task(db, order, expected)
+    if order.channel == "APP":
+        quote = await db.get(CheckoutQuote, order.quote_id)
+        # Do not clear another cart or a subsequently edited basket.
+        await db.execute(
+            update(Cart)
+            .where(
+                Cart.id == quote.cart_id,
+                Cart.customer_id == order.customer_id,
+                Cart.status == "ACTIVE",
+                Cart.revision == quote.cart_revision + 1,
+            )
+            .values(status="CHECKED_OUT", revision=Cart.revision + 1, updated_at=at)
+        )
     await db.flush()
     return "CONFIRMED"
 

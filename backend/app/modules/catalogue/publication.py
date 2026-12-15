@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -13,7 +13,11 @@ from app.modules.audit.service import record_event
 from app.modules.authenticity.service import released_lot_ids
 from app.modules.catalogue.decisions import catalogue_gate
 from app.modules.catalogue.models import ProductVersion, Sku
-from app.modules.catalogue.publication_models import StoreListing, StorePriceVersion
+from app.modules.catalogue.publication_models import (
+    StoreListing,
+    StorePriceSupersession,
+    StorePriceVersion,
+)
 from app.modules.catalogue.versions import LabelContent, minimum_expiry
 from app.modules.inventory.eligibility import meets_shelf_life, sellable_lots
 from app.modules.inventory.models import Lot
@@ -34,6 +38,7 @@ class CatalogueItem(BaseModel):
     price_paise: int
     currency: Literal["INR"]
     available: int
+    store_id: UUID | None = None
     label: LabelContent
 
 
@@ -59,7 +64,7 @@ async def checkout_offer(
     if version is None:
         return None
     _, item, _ = await _publication(db, store_id, version, listing, at, True, lock_policy=locked)
-    price = await _current_price(db, listing, version.id, at) if item else None
+    price = await current_price(db, listing, version.id, at) if item else None
     return CheckoutOffer(item, version, price.id) if item and price else None
 
 
@@ -71,16 +76,19 @@ async def store_listing(db: AsyncSession, store_id: UUID, sku_id: UUID) -> Store
     )
 
 
-async def _current_price(
+async def current_price(
     db: AsyncSession, listing: StoreListing, version_id: UUID, at: datetime
 ) -> StorePriceVersion | None:
     prices = (
         await db.scalars(
             select(StorePriceVersion)
+            .outerjoin(
+                StorePriceSupersession, StorePriceSupersession.price_id == StorePriceVersion.id
+            )
             .where(
                 StorePriceVersion.listing_id == listing.id,
                 StorePriceVersion.starts_at <= at,
-                StorePriceVersion.ends_at > at,
+                func.coalesce(StorePriceSupersession.effective_at, StorePriceVersion.ends_at) > at,
             )
             .limit(2)
         )
@@ -130,7 +138,7 @@ async def _publication(
         listing is None or not listing.enabled or listing.product_version_id != version.id
     ):
         issues.append("LISTING_DISABLED")
-    price = await _current_price(db, listing, version.id, at) if listing else None
+    price = await current_price(db, listing, version.id, at) if listing else None
     if price is None or version.mrp_paise is None or price.price_paise > version.mrp_paise:
         issues.append("PRICE_UNAVAILABLE")
     eligible = []
@@ -172,6 +180,7 @@ async def _publication(
         price_paise=price.price_paise,
         currency=price.currency,
         available=available,
+        store_id=store_id,
         label=label,
     )
     return [], item, eligible
@@ -249,16 +258,36 @@ async def schedule_price(
     price_paise: int,
     starts_at: datetime,
     ends_at: datetime,
+    replace_price_id: UUID | None = None,
 ) -> tuple[StorePriceVersion, int]:
     if version.mrp_paise is None or price_paise > version.mrp_paise:
         raise CommandProblem(422, "PRICE_EXCEEDS_MRP")
     listing = await listing_or_create(db, store_id, version, expected_revision)
+    # Replacing an active price is explicit and preserves its historical effective interval.
+    if replace_price_id is not None:
+        starts_at = datetime.now(UTC)
+        prior = await current_price(db, listing, version.id, starts_at)
+        if prior is None or prior.id != replace_price_id:
+            raise CommandProblem(409, "PRICE_REVISION_CONFLICT")
+        if starts_at <= prior.starts_at or ends_at <= starts_at:
+            raise CommandProblem(422, "INVALID_PRICE_INTERVAL")
+        db.add(
+            StorePriceSupersession(
+                price_id=prior.id,
+                effective_at=starts_at,
+                actor_user_id=actor_id,
+                reason=reason,
+            )
+        )
+        await db.flush()
     overlap = await db.scalar(
         select(StorePriceVersion.id)
+        .outerjoin(StorePriceSupersession, StorePriceSupersession.price_id == StorePriceVersion.id)
         .where(
             StorePriceVersion.listing_id == listing.id,
             StorePriceVersion.starts_at < ends_at,
-            StorePriceVersion.ends_at > starts_at,
+            func.coalesce(StorePriceSupersession.effective_at, StorePriceVersion.ends_at)
+            > starts_at,
         )
         .limit(1)
     )
@@ -287,6 +316,15 @@ async def schedule_price(
         actor_user_id=actor_id,
         store_id=store_id,
         request_id=request_id,
-        facts={"price_paise": str(price_paise), "version_id": str(version.id), "reason": reason},
+        facts={
+            "price_paise": str(price_paise),
+            "version_id": str(version.id),
+            "reason": reason,
+            **(
+                {"replaces_price_id": str(replace_price_id), "effective_at": starts_at.isoformat()}
+                if replace_price_id
+                else {}
+            ),
+        },
     )
     return price, listing.revision

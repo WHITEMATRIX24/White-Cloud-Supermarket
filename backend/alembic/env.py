@@ -15,6 +15,7 @@ from app.modules.catalogue import (
     media_models,  # noqa: F401
     publication_models,  # noqa: F401
 )
+from app.modules.catalogue import supplier_models  # noqa: F401
 from app.modules.catalogue import models as catalogue_models  # noqa: F401
 from app.modules.customer_support import models as support_models  # noqa: F401
 from app.modules.delivery import models as delivery_models  # noqa: F401

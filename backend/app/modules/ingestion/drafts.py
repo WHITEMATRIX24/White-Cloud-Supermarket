@@ -13,7 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.catalogue.barcodes import BarcodeScheme
-from app.modules.catalogue.intake import intake_snapshot, intake_versions, materialize
+from app.modules.catalogue.intake import (
+    intake_snapshot,
+    intake_versions,
+    materialize,
+    overwrite_pending,
+)
 from app.modules.catalogue.receiving import supplier_exists
 from app.modules.catalogue.versions import VersionContent, lock_sku
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
@@ -602,17 +607,34 @@ async def submit(
         for field, (_, entry) in comparison.selections.items()
         if field not in LOT_FIELDS
     }
-    version, created = await materialize(
-        db,
-        store_id=draft.store_id,
-        actor_id=actor_id,
-        contributors=contributors,
-        scheme=BarcodeScheme(draft.scheme),
-        code=draft.normalized_barcode,
-        sku_id=sku_id,
-        base=candidate,
-        data=content,
-    )
+    if draft.correction_decision_id and candidate:
+        from app.modules.catalogue.publication_models import ProductDataDecision
+
+        decision = await db.get(ProductDataDecision, draft.correction_decision_id)
+        if decision and decision.product_version_id == candidate.id:
+            version, created = await overwrite_pending(
+                db,
+                version=candidate,
+                data=content,
+                store_id=draft.store_id,
+                actor_id=actor_id,
+                contributors=contributors,
+                request_id=request_id,
+            )
+        else:
+            raise CommandProblem(409, "CORRECTION_TARGET_CHANGED")
+    else:
+        version, created = await materialize(
+            db,
+            store_id=draft.store_id,
+            actor_id=actor_id,
+            contributors=contributors,
+            scheme=BarcodeScheme(draft.scheme),
+            code=draft.normalized_barcode,
+            sku_id=sku_id,
+            base=candidate,
+            data=content,
+        )
     bump(draft)
     draft.state = "SUBMITTED"
     draft.submitted_version_id = version.id

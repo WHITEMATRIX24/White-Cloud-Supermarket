@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -36,6 +37,7 @@ class SupportCase(Base):
     order_item_id: Mapped[UUID | None] = mapped_column(ForeignKey("order_items.id"))
     handler_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     category: Mapped[str] = mapped_column(String(24))
+    requested_items: Mapped[dict | None] = mapped_column(JSONB)
     state: Mapped[str] = mapped_column(String(24), server_default="OPEN")
     revision: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -112,3 +114,30 @@ class OfflineRefund(Base):
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class CustomerReturn(Base):
+    __tablename__ = "customer_returns"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('APPROVED','COLLECTED','RECEIVED','REVIEWED','CANCELLED')",
+            name="ck_customer_return_state",
+        ),
+        CheckConstraint(
+            "mode IN ('PICKUP','DROPOFF','NO_COLLECTION') "
+            "AND revision > 0 AND refund_cap_paise >= 0",
+            name="ck_customer_return_fields",
+        ),
+    )
+    case_id: Mapped[UUID] = mapped_column(ForeignKey("support_cases.id"), primary_key=True)
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), index=True)
+    state: Mapped[str] = mapped_column(String(16))
+    mode: Mapped[str] = mapped_column(String(16))
+    revision: Mapped[int]
+    lines: Mapped[list] = mapped_column(JSONB)
+    refund_cap_paise: Mapped[int] = mapped_column(BigInteger)
+    rider_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    received_bin_id: Mapped[UUID | None] = mapped_column(ForeignKey("bins.id"))
+    approved_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    received_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

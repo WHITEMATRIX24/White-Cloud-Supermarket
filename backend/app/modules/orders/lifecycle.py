@@ -238,7 +238,8 @@ async def _review_safety(db: AsyncSession, order: Order, at: datetime, key: UUID
         else:
             return True
 
-    await _exception(db, order, "RESERVATION_SHORTAGE", order.id, key)
+    if unsafe:
+        await _exception(db, order, "RESERVATION_SHORTAGE", order.id, key)
     if order.status == "PENDING_PAYMENT":
         await _end_hold(db, order, at, key, "CANCELLED", "RESERVATION_SHORTAGE")
     else:

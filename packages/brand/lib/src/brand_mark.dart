@@ -8,6 +8,7 @@ class BrandMark extends StatelessWidget {
     this.width,
     this.height,
     this.decorative = false,
+    this.transparent = false,
     this.label = 'White Cloud Supermarket',
     super.key,
   });
@@ -16,11 +17,19 @@ class BrandMark extends StatelessWidget {
   final double? width;
   final double? height;
   final bool decorative;
+  final bool transparent;
   final String label;
+
+  String get _assetPath {
+    if (transparent && variant != BrandMarkVariant.full) {
+      return 'derived/${variant.name}-transparent.png';
+    }
+    return 'derived/${variant.name}.png';
+  }
 
   @override
   Widget build(BuildContext context) => Image.asset(
-    'derived/${variant.name}.png',
+    _assetPath,
     package: 'white_cloud_brand',
     width: width,
     height: height,

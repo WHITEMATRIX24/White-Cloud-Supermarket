@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -11,17 +12,18 @@ from app.modules.audit.service import record_event
 from app.modules.delivery_capacity.allocations import hold_capacity, locked_window
 from app.modules.identity.addresses import AddressView, lock_address_owner, owned_address
 from app.modules.inventory.reservations import Demand, establish_reservation, lock_reservation_skus
-from app.modules.notifications.events import ORDER_EVENTS, enqueue
+from app.modules.notifications.events import ORDER_EVENTS, delivered_notice, enqueue
 from app.modules.orders.carts import (
     CartChannel,
     EditRevision,
     cart_lines,
     cart_query,
-    require_cart_revision,
+    require_editable_cart,
 )
 from app.modules.orders.models import Order, OrderHistory, OrderItem, OrderState
 from app.modules.orders.quotes import (
     QuoteSnapshot,
+    customer_cod_allowed,
     find_window,
     hold_minutes,
     owned_quote,
@@ -33,6 +35,7 @@ from app.modules.platform.stores import lock_operating_store
 
 class PlaceOrder(EditRevision):
     quote_id: UUID
+    payment_mode: Literal["ONLINE", "PAY_AT_DOOR"] = "ONLINE"
 
 
 class OrderRef(BaseModel):
@@ -79,6 +82,15 @@ def append_history(
         request_id=key,
         facts={"previous": previous or "", "state": order.status, "reason": reason},
     )
+    if order.status == "DELIVERED" and previous != order.status:
+        delivered_notice(
+            db,
+            user=order.customer_id,
+            store=order.store_id,
+            order=order.id,
+            version=order.revision,
+            reference=order.public_ref,
+        )
     event_type = ORDER_EVENTS.get(order.status)
     if event_type and previous != order.status:
         enqueue(
@@ -108,7 +120,10 @@ async def place_order(
     if await db.scalar(select(Order.id).where(Order.quote_id == quote.id)):
         raise CommandProblem(409, "QUOTE_ALREADY_ACCEPTED")
     cart = await cart_query(db, owner, quote.cart_id, lock=True, channel=channel)
-    require_cart_revision(cart, body.expected_revision)
+    await require_editable_cart(db, cart, body.expected_revision)
+    at_door = channel == "APP" and body.payment_mode == "PAY_AT_DOOR"
+    if at_door and not customer_cod_allowed(quote.store_id, quote.payable_paise):
+        raise CommandProblem(403, "PAY_AT_DOOR_DISABLED")
     if (cart.revision, cart.address_id, cart.store_id) != (
         quote.cart_revision,
         quote.address_id,
@@ -207,9 +222,32 @@ async def place_order(
     await establish_reservation(
         db, order.id, order.store_id, items, now, deadline, key, staff_id or owner, window.starts_at
     )
-    cart.status = "CHECKED_OUT"
+    if channel == "PHONE":
+        cart.status = "CHECKED_OUT"
     cart.revision += 1
     cart.updated_at = now
     append_history(db, order, None, "ORDER_PLACED", key, staff_id or owner)
     await db.flush()
+    if at_door:
+        # The same atomic confirmation, stock and capacity workflow as assisted ordering.
+        from app.modules.assisted_orders.models import DoorCollection
+        from app.modules.delivery_capacity.allocations import assigned_window
+        from app.modules.orders.confirmation import confirm_capture
+
+        outcome = await confirm_capture(db, order, datetime.now(UTC), key, collection_by=owner)
+        if outcome != "CONFIRMED":
+            raise CommandProblem(409, outcome)
+        assigned = await assigned_window(db, order.id)
+        if assigned is None:
+            raise CommandProblem(409, "CAPACITY_RECONCILIATION_REQUIRED")
+        db.add(
+            DoorCollection(
+                order_id=order.id,
+                authorized_by=owner,
+                amount_paise=order.payable_paise,
+                authorized_at=datetime.now(UTC),
+                due_at=assigned.ends_at,
+            )
+        )
+        await db.flush()
     return OrderRef.model_validate(order)

@@ -5,5 +5,6 @@
         <domain>10.0.2.2</domain>
         <domain>localhost</domain>
         <domain>127.0.0.1</domain>
+        <domain>192.168.1.42</domain>
     </domain-config>
 </network-security-config>

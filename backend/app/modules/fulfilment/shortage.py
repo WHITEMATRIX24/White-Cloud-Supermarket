@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import DoorCollection
+from app.modules.audit.service import record_event
 from app.modules.delivery_capacity.allocations import live_capacity
 from app.modules.fulfilment.cancellation import complete_cancellation
 from app.modules.fulfilment.models import ShortPick
@@ -20,7 +21,12 @@ from app.modules.fulfilment.picking import (
 from app.modules.inventory.custody import lock_custody
 from app.modules.inventory.exceptions import record_safety_hold
 from app.modules.inventory.reservation_models import ReservationAllocation, ReservationLine
-from app.modules.inventory.reservations import allocate_line, lock_reservation_skus, release_stock
+from app.modules.inventory.reservations import (
+    allocate_line,
+    live_reservation,
+    lock_reservation_skus,
+    release_stock,
+)
 from app.modules.orders.adjustments import cancellation_value, record_reduction
 from app.modules.orders.carts import EditRevision
 from app.modules.orders.checkout import OrderRef, append_history
@@ -41,6 +47,8 @@ class ShortView(BaseModel):
     missing: int
     still_unallocated: int
     state: str
+    reason: str | None = None
+    product_name: str | None = None
 
 
 async def report_short(
@@ -157,5 +165,62 @@ async def cancel_shortage(
     order.revision += 1
     order.updated_at = report.decided_at
     append_history(db, order, order.status, "PICK_SHORT_CANCELLED", key, actor)
+    await db.flush()
+    return OrderRef.model_validate(order)
+
+
+async def retry_shortage(
+    db: AsyncSession,
+    store: UUID,
+    task_id: UUID,
+    report_id: UUID,
+    actor: UUID,
+    key: UUID,
+    body: EditRevision,
+) -> OrderRef:
+    task, order = await locked_task(db, store, task_id)
+    if order.status not in {"CONFIRMED", "PICKING"} or order.safety_blocked:
+        raise CommandProblem(409, "ORDER_UNAVAILABLE_FOR_PICKING")
+    if order.revision != body.expected_revision:
+        raise CommandProblem(409, "ORDER_REVISION_CONFLICT")
+    report = await db.get(ShortPick, report_id, with_for_update=True)
+    if report is None or report.task_id != task.id:
+        raise CommandProblem(404, "SHORT_PICK_NOT_FOUND")
+    if report.state != "UNRESOLVED" or report.still_unallocated <= 0:
+        raise CommandProblem(409, "SHORT_PICK_ALREADY_RESOLVED")
+    reservation = await live_reservation(db, order.id)
+    capacity = await live_capacity(db, order.id)
+    allocation = await db.get(ReservationAllocation, report.allocation_id)
+    line = await db.get(ReservationLine, allocation.line_id)
+    if reservation is None or reservation.state != "FIRM" or line.reservation_id != reservation.id:
+        raise CommandProblem(409, "FIRM_RESERVATION_REQUIRED")
+    if capacity is None or capacity[0].state not in {"COMMITTED", "CONSUMED"}:
+        raise CommandProblem(409, "CAPACITY_RECONCILIATION_REQUIRED")
+    await lock_reservation_skus(db, [allocation.sku_id])
+    before = report.still_unallocated
+    now = datetime.now(UTC)
+    remaining = await allocate_line(
+        db, line, before, now, capacity[1].starts_at, key, actor, allow_partial=True
+    )
+    report.still_unallocated = remaining
+    if remaining == 0:
+        report.state = "REALLOCATED"
+        report.decided_by = actor
+        report.decided_at = now
+    if remaining != before:
+        order.revision += 1
+        order.updated_at = now
+        append_history(db, order, order.status, "PICK_SHORT_REALLOCATED", key, actor)
+    record_event(
+        db,
+        action="fulfilment.shortage.retry",
+        outcome="SUCCESS",
+        target_type="short_pick",
+        target_id=report.id,
+        actor_user_id=actor,
+        store_id=store,
+        request_id=key,
+        facts={"allocated": str(before - remaining), "remaining": str(remaining)},
+    )
     await db.flush()
     return OrderRef.model_validate(order)

@@ -227,14 +227,50 @@ abstract class AppLocalizations {
   /// No description provided for @createCustomerAccount.
   ///
   /// In en, this message translates to:
-  /// **'Create account'**
+  /// **'Create Account'**
   String get createCustomerAccount;
 
   /// No description provided for @continueAsGuest.
   ///
   /// In en, this message translates to:
-  /// **'Continue as guest'**
+  /// **'Continue as Guest'**
   String get continueAsGuest;
+
+  /// No description provided for @authOr.
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get authOr;
+
+  /// No description provided for @signInAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign In'**
+  String get signInAction;
+
+  /// No description provided for @featureFastDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast Delivery'**
+  String get featureFastDelivery;
+
+  /// No description provided for @featureBestPrices.
+  ///
+  /// In en, this message translates to:
+  /// **'Best Prices'**
+  String get featureBestPrices;
+
+  /// No description provided for @featureWideSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide Selection'**
+  String get featureWideSelection;
+
+  /// No description provided for @brandFooterTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Groceries Made Simple, Anytime, Anywhere.'**
+  String get brandFooterTagline;
 
   /// No description provided for @welcomeTagline.
   ///
@@ -335,8 +371,14 @@ abstract class AppLocalizations {
   /// No description provided for @otpField.
   ///
   /// In en, this message translates to:
-  /// **'Verification code'**
+  /// **'OTP / Password'**
   String get otpField;
+
+  /// No description provided for @otpHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter OTP or password'**
+  String get otpHint;
 
   /// No description provided for @otpValidation.
   ///
@@ -347,8 +389,32 @@ abstract class AppLocalizations {
   /// No description provided for @mobileField.
   ///
   /// In en, this message translates to:
-  /// **'Mobile number'**
+  /// **'Phone Number'**
   String get mobileField;
+
+  /// No description provided for @mobileHint.
+  ///
+  /// In en, this message translates to:
+  /// **'+91 987 654 3210'**
+  String get mobileHint;
+
+  /// No description provided for @mobileHintFocused.
+  ///
+  /// In en, this message translates to:
+  /// **'987 654 3210'**
+  String get mobileHintFocused;
+
+  /// No description provided for @showSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Show code'**
+  String get showSecret;
+
+  /// No description provided for @hideSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide code'**
+  String get hideSecret;
 
   /// No description provided for @mobileValidation.
   ///
@@ -1423,6 +1489,750 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to open the document action.'**
   String get documentUnavailable;
+
+  /// No description provided for @redesignSplash.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday essentials, delivered.'**
+  String get redesignSplash;
+
+  /// No description provided for @redesignWelcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday\nessentials.'**
+  String get redesignWelcome;
+
+  /// No description provided for @redesignEffortless.
+  ///
+  /// In en, this message translates to:
+  /// **'Made effortless.'**
+  String get redesignEffortless;
+
+  /// No description provided for @redesignDiscover.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover groceries'**
+  String get redesignDiscover;
+
+  /// No description provided for @redesignDiscoverBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse approved products near you'**
+  String get redesignDiscoverBody;
+
+  /// No description provided for @redesignConfidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop with confidence'**
+  String get redesignConfidence;
+
+  /// No description provided for @redesignConfidenceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear prices and order updates'**
+  String get redesignConfidenceBody;
+
+  /// No description provided for @redesignGetStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get redesignGetStarted;
+
+  /// No description provided for @redesignBrowseGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse as guest'**
+  String get redesignBrowseGuest;
+
+  /// No description provided for @redesignWelcomeBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
+  String get redesignWelcomeBack;
+
+  /// No description provided for @redesignBack.
+  ///
+  /// In en, this message translates to:
+  /// **'back.'**
+  String get redesignBack;
+
+  /// No description provided for @redesignLoginPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your mobile number to continue.'**
+  String get redesignLoginPrompt;
+
+  /// No description provided for @redesignMobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number'**
+  String get redesignMobile;
+
+  /// No description provided for @redesignSendOtp.
+  ///
+  /// In en, this message translates to:
+  /// **'Send OTP'**
+  String get redesignSendOtp;
+
+  /// No description provided for @redesignVerifyNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your number'**
+  String get redesignVerifyNumber;
+
+  /// No description provided for @redesignCheckPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your phone'**
+  String get redesignCheckPhone;
+
+  /// No description provided for @redesignVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify & continue'**
+  String get redesignVerify;
+
+  /// No description provided for @redesignChangeNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Change mobile number'**
+  String get redesignChangeNumber;
+
+  /// No description provided for @redesignContinueGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue as guest'**
+  String get redesignContinueGuest;
+
+  /// No description provided for @redesignDeliveryLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery location'**
+  String get redesignDeliveryLocation;
+
+  /// No description provided for @redesignDeliveringTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivering to'**
+  String get redesignDeliveringTo;
+
+  /// No description provided for @redesignWhereDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Where should we deliver?'**
+  String get redesignWhereDelivery;
+
+  /// No description provided for @redesignPinHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your PIN code to check whether your address is serviceable.'**
+  String get redesignPinHelp;
+
+  /// No description provided for @redesignServiceable.
+  ///
+  /// In en, this message translates to:
+  /// **'Good news, we deliver here.'**
+  String get redesignServiceable;
+
+  /// No description provided for @redesignAddressHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your delivery address to continue.'**
+  String get redesignAddressHelp;
+
+  /// No description provided for @redesignAddDeliveryAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Add delivery address'**
+  String get redesignAddDeliveryAddress;
+
+  /// No description provided for @redesignEveryday.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday'**
+  String get redesignEveryday;
+
+  /// No description provided for @redesignEssentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday essentials'**
+  String get redesignEssentials;
+
+  /// No description provided for @redesignStockUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock up on essentials.'**
+  String get redesignStockUp;
+
+  /// No description provided for @redesignSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search groceries and essentials'**
+  String get redesignSearch;
+
+  /// No description provided for @redesignExplore.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore the aisles'**
+  String get redesignExplore;
+
+  /// No description provided for @redesignExploreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All the essentials, neatly organized.'**
+  String get redesignExploreBody;
+
+  /// No description provided for @redesignCategorySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a category'**
+  String get redesignCategorySearch;
+
+  /// No description provided for @redesignBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get redesignBrowse;
+
+  /// No description provided for @redesignCurrentStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Current store'**
+  String get redesignCurrentStore;
+
+  /// No description provided for @redesignSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {amount}'**
+  String redesignSave(String amount);
+
+  /// No description provided for @redesignMyCart.
+  ///
+  /// In en, this message translates to:
+  /// **'My cart'**
+  String get redesignMyCart;
+
+  /// No description provided for @redesignBill.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill summary'**
+  String get redesignBill;
+
+  /// No description provided for @redesignCheckout.
+  ///
+  /// In en, this message translates to:
+  /// **'Proceed to checkout'**
+  String get redesignCheckout;
+
+  /// No description provided for @redesignCheckoutStep.
+  ///
+  /// In en, this message translates to:
+  /// **'STEP {step} OF 3'**
+  String redesignCheckoutStep(int step);
+
+  /// No description provided for @redesignReviewOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Review order'**
+  String get redesignReviewOrder;
+
+  /// No description provided for @redesignEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery estimate'**
+  String get redesignEstimate;
+
+  /// No description provided for @redesignEstimateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The earliest window is calculated by the store. It is an estimate, not a booked slot.'**
+  String get redesignEstimateBody;
+
+  /// No description provided for @redesignPaySecurely.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay securely'**
+  String get redesignPaySecurely;
+
+  /// No description provided for @redesignPaymentPartner.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete payment using our payment partner.'**
+  String get redesignPaymentPartner;
+
+  /// No description provided for @redesignAmountToPay.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount to pay'**
+  String get redesignAmountToPay;
+
+  /// No description provided for @redesignOnlinePayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Online payment'**
+  String get redesignOnlinePayment;
+
+  /// No description provided for @redesignPaymentOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'UPI, card or other options at the provider.'**
+  String get redesignPaymentOptions;
+
+  /// No description provided for @redesignPaymentVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment is confirmed only after verification by White Cloud.'**
+  String get redesignPaymentVerification;
+
+  /// No description provided for @redesignSecurePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open secure payment page'**
+  String get redesignSecurePage;
+
+  /// No description provided for @redesignAllSet.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all set!'**
+  String get redesignAllSet;
+
+  /// No description provided for @redesignConfirmedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your order has been confirmed. We’ll keep you updated as it moves through the store.'**
+  String get redesignConfirmedBody;
+
+  /// No description provided for @redesignOrderReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Order reference'**
+  String get redesignOrderReference;
+
+  /// No description provided for @redesignTrackOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Track order'**
+  String get redesignTrackOrder;
+
+  /// No description provided for @redesignContinueShopping.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue shopping'**
+  String get redesignContinueShopping;
+
+  /// No description provided for @redesignMyOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'My orders'**
+  String get redesignMyOrders;
+
+  /// No description provided for @redesignAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get redesignAll;
+
+  /// No description provided for @redesignActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get redesignActive;
+
+  /// No description provided for @redesignCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get redesignCompleted;
+
+  /// No description provided for @redesignViewInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'View invoice'**
+  String get redesignViewInvoice;
+
+  /// No description provided for @redesignOnItsWay.
+  ///
+  /// In en, this message translates to:
+  /// **'On its way'**
+  String get redesignOnItsWay;
+
+  /// No description provided for @redesignEditProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get redesignEditProfile;
+
+  /// No description provided for @redesignVerifiedMobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified mobile'**
+  String get redesignVerifiedMobile;
+
+  /// No description provided for @redesignLogOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Log out'**
+  String get redesignLogOut;
+
+  /// No description provided for @redesignIngredients.
+  ///
+  /// In en, this message translates to:
+  /// **'Ingredients & allergens'**
+  String get redesignIngredients;
+
+  /// No description provided for @redesignIngredientsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'See approved label declarations'**
+  String get redesignIngredientsBody;
+
+  /// No description provided for @redesignNutrition.
+  ///
+  /// In en, this message translates to:
+  /// **'Nutrition information'**
+  String get redesignNutrition;
+
+  /// No description provided for @redesignStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage & manufacturer'**
+  String get redesignStorage;
+
+  /// No description provided for @redesignStorageBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Product and package details'**
+  String get redesignStorageBody;
+
+  /// No description provided for @redesignItems.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  String redesignItems(int count);
+
+  /// No description provided for @redesignProductCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 product} other{{count} products}}'**
+  String redesignProductCount(int count);
+
+  /// No description provided for @redesignEstimatedTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated total'**
+  String get redesignEstimatedTotal;
+
+  /// No description provided for @redesignPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get redesignPaid;
+
+  /// No description provided for @redesignOrderHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Your order is on hold. Check order details or contact support.'**
+  String get redesignOrderHold;
+
+  /// No description provided for @redesignCloudSupermarket.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud Supermarket'**
+  String get redesignCloudSupermarket;
+
+  /// No description provided for @redesignBrowsingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsing'**
+  String get redesignBrowsingLabel;
+
+  /// No description provided for @redesignAllStores.
+  ///
+  /// In en, this message translates to:
+  /// **'All stores · Enter PIN code'**
+  String get redesignAllStores;
+
+  /// No description provided for @redesignAllStoresShort.
+  ///
+  /// In en, this message translates to:
+  /// **'All stores'**
+  String get redesignAllStoresShort;
+
+  /// No description provided for @redesignAllStoresNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing products across all stores. Enter your PIN code for store inventory.'**
+  String get redesignAllStoresNote;
+
+  /// No description provided for @redesignBrowseAllStores.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse all stores'**
+  String get redesignBrowseAllStores;
+
+  /// No description provided for @auroraBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'White Cloud'**
+  String get auroraBrand;
+
+  /// No description provided for @auroraSupermarket.
+  ///
+  /// In en, this message translates to:
+  /// **'Supermarket'**
+  String get auroraSupermarket;
+
+  /// No description provided for @auroraGreeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to White Cloud'**
+  String get auroraGreeting;
+
+  /// No description provided for @auroraGreetingName.
+  ///
+  /// In en, this message translates to:
+  /// **'Hello, {name}!'**
+  String auroraGreetingName(String name);
+
+  /// No description provided for @auroraGreetingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s stock up on freshness.'**
+  String get auroraGreetingBody;
+
+  /// No description provided for @auroraHeroTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Freshness has a new'**
+  String get auroraHeroTitle;
+
+  /// No description provided for @auroraHeroAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'address.'**
+  String get auroraHeroAccent;
+
+  /// No description provided for @auroraHeroBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday essentials with a little White Cloud magic.'**
+  String get auroraHeroBody;
+
+  /// No description provided for @auroraExplore.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore now'**
+  String get auroraExplore;
+
+  /// No description provided for @auroraFarmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Farm fresh picks'**
+  String get auroraFarmTitle;
+
+  /// No description provided for @auroraFarmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore fruits and vegetables.'**
+  String get auroraFarmBody;
+
+  /// No description provided for @auroraPicked.
+  ///
+  /// In en, this message translates to:
+  /// **'Picked for you'**
+  String get auroraPicked;
+
+  /// No description provided for @auroraBreakfastTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Breakfast essentials'**
+  String get auroraBreakfastTitle;
+
+  /// No description provided for @auroraBreakfastBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start your day the fresh way.'**
+  String get auroraBreakfastBody;
+
+  /// No description provided for @auroraQuickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick actions'**
+  String get auroraQuickActions;
+
+  /// No description provided for @auroraStockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock up & save'**
+  String get auroraStockTitle;
+
+  /// No description provided for @auroraStockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse everyday pantry essentials.'**
+  String get auroraStockBody;
+
+  /// No description provided for @cartPendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your items are saved'**
+  String get cartPendingTitle;
+
+  /// No description provided for @cartPendingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'An online order is awaiting payment or final confirmation. Resume or cancel it from the order page. Unpurchased items stay in your cart.'**
+  String get cartPendingBody;
+
+  /// No description provided for @cartResumeOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'View pending order'**
+  String get cartResumeOrder;
+
+  /// No description provided for @checkoutPaymentMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment method'**
+  String get checkoutPaymentMethod;
+
+  /// No description provided for @checkoutCashOnDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash on Delivery (COD)'**
+  String get checkoutCashOnDelivery;
+
+  /// No description provided for @checkoutCashOnDeliveryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay the delivery partner when your order arrives.'**
+  String get checkoutCashOnDeliveryBody;
+
+  /// No description provided for @checkoutPlaceCod.
+  ///
+  /// In en, this message translates to:
+  /// **'Place order ? Cash on delivery'**
+  String get checkoutPlaceCod;
+
+  /// No description provided for @checkoutCodUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash on Delivery is not available for this store or order total. Review your order again.'**
+  String get checkoutCodUnavailable;
+
+  /// No description provided for @noticeDeliveryRescheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Your delivery has been rescheduled. Open your order to see the new delivery window.'**
+  String get noticeDeliveryRescheduled;
+
+  /// No description provided for @supportChatYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get supportChatYou;
+
+  /// No description provided for @supportChatTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'White Cloud support'**
+  String get supportChatTeam;
+
+  /// No description provided for @cloudNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This name appears on your account.'**
+  String get cloudNameHint;
+
+  /// No description provided for @cloudPin.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit PIN code'**
+  String get cloudPin;
+
+  /// No description provided for @cloudRecipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipient details'**
+  String get cloudRecipient;
+
+  /// No description provided for @cloudRecipientHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Address label, name and phone'**
+  String get cloudRecipientHint;
+
+  /// No description provided for @cloudNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery notes'**
+  String get cloudNotes;
+
+  /// No description provided for @cloudNotesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Landmark and instructions (optional)'**
+  String get cloudNotesHint;
+
+  /// No description provided for @cloudSaveAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Save address'**
+  String get cloudSaveAddress;
+
+  /// No description provided for @cloudNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get cloudNotifications;
+
+  /// No description provided for @cloudAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone alerts'**
+  String get cloudAlerts;
+
+  /// No description provided for @cloudRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone alerts requested on this device'**
+  String get cloudRequested;
+
+  /// No description provided for @cloudPush.
+  ///
+  /// In en, this message translates to:
+  /// **'Get push notifications on this device.'**
+  String get cloudPush;
+
+  /// No description provided for @cloudUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone alerts are unavailable in this build. Your inbox still works.'**
+  String get cloudUnavailable;
+
+  /// No description provided for @cloudDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable'**
+  String get cloudDisable;
+
+  /// No description provided for @cloudEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get cloudEnable;
+
+  /// No description provided for @cloudNoAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'No notifications yet'**
+  String get cloudNoAlerts;
+
+  /// No description provided for @cloudOrderUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Your order updates will appear here.'**
+  String get cloudOrderUpdates;
 }
 
 class _AppLocalizationsDelegate

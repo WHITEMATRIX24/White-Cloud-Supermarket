@@ -1,4 +1,8 @@
+import asyncio
+import logging
+import smtplib
 from dataclasses import dataclass
+from email.message import EmailMessage
 from typing import Protocol
 from uuid import UUID
 
@@ -6,6 +10,33 @@ import httpx
 
 from app.core.config import settings
 from app.modules.identity.customer_otp import OtpDeliveryError, OtpSender
+
+logger = logging.getLogger(__name__)
+
+
+async def deliver_local_mailpit(
+    subject: str, body: str, recipient: str = "dev@whitecloud.local"
+) -> None:
+    """Relay local simulated SMS/payment notices to Mailpit for zero-cost testing."""
+    host = settings.local_mailpit_host
+    if settings.app_env not in {"local", "test"} or not host:
+        return
+    message = EmailMessage()
+    message["From"] = "White Cloud Local <noreply@whitecloud.local>"
+    message["To"] = recipient
+    message["Subject"] = subject
+    message.set_content(body)
+
+    def _send() -> None:
+        with smtplib.SMTP(host, settings.local_mailpit_port, timeout=1.5) as client:
+            client.send_message(message)
+
+    try:
+        await asyncio.to_thread(_send)
+    except (OSError, smtplib.SMTPException) as error:
+        logger.warning(
+            "Local Mailpit delivery failed (%s:%s): %s", host, settings.local_mailpit_port, error
+        )
 
 
 class NotificationFailure(Exception):
@@ -41,6 +72,21 @@ class LocalSmsProvider:
     async def send(
         self, phone: str, template: str, variables: dict[str, str], request_id: UUID
     ) -> str:
+        logger.info(
+            "Local SMS dispatched template=%s phone=%s request_id=%s", template, phone, request_id
+        )
+        lines = [
+            f"Phone: {phone}",
+            f"Template: {template}",
+            f"Request ID: {request_id}",
+            "",
+            *[f"{key}: {value}" for key, value in sorted(variables.items())],
+        ]
+        await deliver_local_mailpit(
+            subject=f"[Local SMS] {template} -> {phone}",
+            body="\n".join(lines),
+            recipient=f"{phone.lstrip('+') or 'customer'}@sms.whitecloud.local",
+        )
         return request_id.hex
 
 

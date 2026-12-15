@@ -81,9 +81,10 @@ class UserRole(Base):
             postgresql_where=text("revoked_at IS NULL AND store_id IS NULL"),
         ),
         Index(
-            "uq_user_roles_active_store",
+            "uq_user_roles_active_store_role",
             "user_id",
             "store_id",
+            "role_code",
             unique=True,
             postgresql_where=text("revoked_at IS NULL AND store_id IS NOT NULL"),
         ),

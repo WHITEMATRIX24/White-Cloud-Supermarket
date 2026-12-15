@@ -272,18 +272,6 @@ abstract class AppLocalizations {
   /// **'You will need to sign in again.'**
   String get logoutConfirmMessage;
 
-  /// No description provided for @guestName.
-  ///
-  /// In en, this message translates to:
-  /// **'Demo User'**
-  String get guestName;
-
-  /// No description provided for @guestEmail.
-  ///
-  /// In en, this message translates to:
-  /// **'demo@example.com'**
-  String get guestEmail;
-
   /// No description provided for @profileAccountSection.
   ///
   /// In en, this message translates to:
@@ -467,7 +455,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffCredentialsRejected.
   ///
   /// In en, this message translates to:
-  /// **'Sign-in failed. Check your credentials and enter an authenticator code if your role requires one.'**
+  /// **'Sign-in failed. Check your credentials or authenticator code.'**
   String get staffCredentialsRejected;
 
   /// No description provided for @staffThrottled.
@@ -683,7 +671,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffRequestDraftReview.
   ///
   /// In en, this message translates to:
-  /// **'Send draft to review'**
+  /// **'Prepare for submission'**
   String get staffRequestDraftReview;
 
   /// No description provided for @staffYes.
@@ -797,7 +785,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffAssistedMonitoring.
   ///
   /// In en, this message translates to:
-  /// **'Load assisted sessions and orders'**
+  /// **'Recent sessions'**
   String get staffAssistedMonitoring;
 
   /// No description provided for @staffAssistedLimits.
@@ -1271,7 +1259,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffUnpick.
   ///
   /// In en, this message translates to:
-  /// **'Unpick work'**
+  /// **'Return to stock'**
   String get staffUnpick;
 
   /// No description provided for @staffAssignedStock.
@@ -1421,7 +1409,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffSupplier.
   ///
   /// In en, this message translates to:
-  /// **'Supplier reference'**
+  /// **'Supplier'**
   String get staffSupplier;
 
   /// No description provided for @staffVersion.
@@ -1439,7 +1427,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffPrintedMrp.
   ///
   /// In en, this message translates to:
-  /// **'Printed MRP in paise'**
+  /// **'Printed MRP (?)'**
   String get staffPrintedMrp;
 
   /// No description provided for @staffExpiry.
@@ -1565,7 +1553,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffSubmitDraft.
   ///
   /// In en, this message translates to:
-  /// **'Submit for review'**
+  /// **'Send to manager'**
   String get staffSubmitDraft;
 
   /// No description provided for @staffUseCamera.
@@ -1663,6 +1651,2622 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose a JPEG or PNG up to 8 MB.'**
   String get staffEvidenceTooLarge;
+
+  /// No description provided for @staffBadgeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'STAFF APP'**
+  String get staffBadgeLabel;
+
+  /// No description provided for @staffAppTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff app'**
+  String get staffAppTagline;
+
+  /// No description provided for @staffSignInHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff'**
+  String get staffSignInHeadline;
+
+  /// No description provided for @staffSignInHighlight.
+  ///
+  /// In en, this message translates to:
+  /// **'sign in'**
+  String get staffSignInHighlight;
+
+  /// No description provided for @staffSignInBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your assigned staff credentials.'**
+  String get staffSignInBody;
+
+  /// No description provided for @staffCredentialLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff ID or work email'**
+  String get staffCredentialLabel;
+
+  /// No description provided for @staffPasswordShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get staffPasswordShow;
+
+  /// No description provided for @staffPasswordHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get staffPasswordHide;
+
+  /// No description provided for @staffSignInSecurely.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in securely'**
+  String get staffSignInSecurely;
+
+  /// No description provided for @staffRoleAccessNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Access follows your role and assigned store.'**
+  String get staffRoleAccessNote;
+
+  /// No description provided for @staffNeedHelpSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Need help signing in?'**
+  String get staffNeedHelpSignIn;
+
+  /// No description provided for @staffHelpSignInBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact your store manager or platform administrator to reset your password or authenticator.'**
+  String get staffHelpSignInBody;
+
+  /// No description provided for @staffVerificationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification'**
+  String get staffVerificationTitle;
+
+  /// No description provided for @staffAuthStepSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your role requires a second step. Enter the six-digit code from your authenticator app.'**
+  String get staffAuthStepSubtitle;
+
+  /// No description provided for @staffCodesRefreshHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes refresh every 30 seconds.'**
+  String get staffCodesRefreshHint;
+
+  /// No description provided for @staffVerifyContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify & continue'**
+  String get staffVerifyContinue;
+
+  /// No description provided for @staffBackToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get staffBackToSignIn;
+
+  /// No description provided for @staffWorkspaceHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Where are you working today?'**
+  String get staffWorkspaceHeading;
+
+  /// No description provided for @staffWorkspaceSubheading.
+  ///
+  /// In en, this message translates to:
+  /// **'Only assignments you are authorized for are shown.'**
+  String get staffWorkspaceSubheading;
+
+  /// No description provided for @staffContinueWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to workspace'**
+  String get staffContinueWorkspace;
+
+  /// No description provided for @staffOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get staffOnline;
+
+  /// No description provided for @staffOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get staffOffline;
+
+  /// No description provided for @staffSessionExpiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Session expired'**
+  String get staffSessionExpiredTitle;
+
+  /// No description provided for @staffSessionExpiredBody.
+  ///
+  /// In en, this message translates to:
+  /// **'For your security, please sign in again. Unsent work stays protected on this device.'**
+  String get staffSessionExpiredBody;
+
+  /// No description provided for @staffSignInAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again'**
+  String get staffSignInAgain;
+
+  /// No description provided for @staffNavHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get staffNavHome;
+
+  /// No description provided for @staffNavScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan'**
+  String get staffNavScan;
+
+  /// No description provided for @staffNavActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get staffNavActivity;
+
+  /// No description provided for @staffNavTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get staffNavTasks;
+
+  /// No description provided for @staffNavDeliveries.
+  ///
+  /// In en, this message translates to:
+  /// **'Deliveries'**
+  String get staffNavDeliveries;
+
+  /// No description provided for @staffNavCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get staffNavCash;
+
+  /// No description provided for @staffNavSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get staffNavSessions;
+
+  /// No description provided for @staffNavExceptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Exceptions'**
+  String get staffNavExceptions;
+
+  /// No description provided for @staffNavReviews.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviews'**
+  String get staffNavReviews;
+
+  /// No description provided for @staffNavAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get staffNavAccount;
+
+  /// No description provided for @staffProductIntake.
+  ///
+  /// In en, this message translates to:
+  /// **'PRODUCT INTAKE'**
+  String get staffProductIntake;
+
+  /// No description provided for @staffScanToReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan to receive'**
+  String get staffScanToReceive;
+
+  /// No description provided for @staffReceiverHeroBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Identify a product or start a new draft.'**
+  String get staffReceiverHeroBody;
+
+  /// No description provided for @staffOpenScanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Open scanner'**
+  String get staffOpenScanner;
+
+  /// No description provided for @staffPendingSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending sync'**
+  String get staffPendingSync;
+
+  /// No description provided for @staffYourOperations.
+  ///
+  /// In en, this message translates to:
+  /// **'Your operations'**
+  String get staffYourOperations;
+
+  /// No description provided for @staffReceiveStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive stock'**
+  String get staffReceiveStock;
+
+  /// No description provided for @staffApprovedVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved versions'**
+  String get staffApprovedVersions;
+
+  /// No description provided for @staffCountByBin.
+  ///
+  /// In en, this message translates to:
+  /// **'Count by bin'**
+  String get staffCountByBin;
+
+  /// No description provided for @staffItemsAwaitingSync.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item awaiting sync} other{{count} items awaiting sync}}'**
+  String staffItemsAwaitingSync(int count);
+
+  /// No description provided for @staffReviewQueueHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the protected queue before switching stores.'**
+  String get staffReviewQueueHint;
+
+  /// No description provided for @staffIdentifyProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Identify product'**
+  String get staffIdentifyProduct;
+
+  /// No description provided for @staffIdentifySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a product or enter its barcode.'**
+  String get staffIdentifySubtitle;
+
+  /// No description provided for @staffScanProductBarcode.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan product barcode'**
+  String get staffScanProductBarcode;
+
+  /// No description provided for @staffCenterCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Center the code inside the frame'**
+  String get staffCenterCodeHint;
+
+  /// No description provided for @staffManualBarcode.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual barcode'**
+  String get staffManualBarcode;
+
+  /// No description provided for @staffCameraFallbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera unavailable?'**
+  String get staffCameraFallbackTitle;
+
+  /// No description provided for @staffCameraFallbackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can enter the barcode manually.'**
+  String get staffCameraFallbackBody;
+
+  /// No description provided for @staffLookupResultTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lookup result'**
+  String get staffLookupResultTitle;
+
+  /// No description provided for @staffBarcodeMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Barcode match'**
+  String get staffBarcodeMatch;
+
+  /// No description provided for @staffConfirmProductMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm this is the product in front of you.'**
+  String get staffConfirmProductMatch;
+
+  /// No description provided for @staffUseApprovedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Use approved version'**
+  String get staffUseApprovedVersion;
+
+  /// No description provided for @staffNewProductDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'New product draft'**
+  String get staffNewProductDraft;
+
+  /// No description provided for @staffOfflineQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline queue'**
+  String get staffOfflineQueue;
+
+  /// No description provided for @staffWaitingToSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to sync'**
+  String get staffWaitingToSync;
+
+  /// No description provided for @staffSavedSecurelyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your work is saved securely on this device.'**
+  String get staffSavedSecurelyHint;
+
+  /// No description provided for @staffProtectedQueueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected queue'**
+  String get staffProtectedQueueTitle;
+
+  /// No description provided for @staffTrySyncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Try sync now'**
+  String get staffTrySyncNow;
+
+  /// No description provided for @staffRecordObservation.
+  ///
+  /// In en, this message translates to:
+  /// **'Record an observation'**
+  String get staffRecordObservation;
+
+  /// No description provided for @staffCountBinSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Count what is physically in the bin.'**
+  String get staffCountBinSubtitle;
+
+  /// No description provided for @staffUnitsCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Units counted'**
+  String get staffUnitsCounted;
+
+  /// No description provided for @staffObservationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Observation note'**
+  String get staffObservationNote;
+
+  /// No description provided for @staffObservationOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Observation only'**
+  String get staffObservationOnlyTitle;
+
+  /// No description provided for @staffObservationOnlyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Any adjustment needs an independent review.'**
+  String get staffObservationOnlyBody;
+
+  /// No description provided for @staffSubmitObservation.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit observation'**
+  String get staffSubmitObservation;
+
+  /// No description provided for @staffFulfilment.
+  ///
+  /// In en, this message translates to:
+  /// **'FULFILMENT'**
+  String get staffFulfilment;
+
+  /// No description provided for @staffReadyToPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to pick'**
+  String get staffReadyToPick;
+
+  /// No description provided for @staffPickerHeroBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim a confirmed order from your store queue.'**
+  String get staffPickerHeroBody;
+
+  /// No description provided for @staffViewTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'View tasks'**
+  String get staffViewTasks;
+
+  /// No description provided for @staffAvailableTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Available tasks'**
+  String get staffAvailableTasks;
+
+  /// No description provided for @staffActiveTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Active task'**
+  String get staffActiveTask;
+
+  /// No description provided for @staffContinueWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue working'**
+  String get staffContinueWorking;
+
+  /// No description provided for @staffPackBags.
+  ///
+  /// In en, this message translates to:
+  /// **'Pack bags'**
+  String get staffPackBags;
+
+  /// No description provided for @staffCurrentOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Current order'**
+  String get staffCurrentOrder;
+
+  /// No description provided for @staffExceptionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exceptions'**
+  String get staffExceptionsTitle;
+
+  /// No description provided for @staffShortageSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Shortage, safety'**
+  String get staffShortageSafety;
+
+  /// No description provided for @staffFilterAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get staffFilterAvailable;
+
+  /// No description provided for @staffFilterMyTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'My tasks'**
+  String get staffFilterMyTasks;
+
+  /// No description provided for @staffFilterPacked.
+  ///
+  /// In en, this message translates to:
+  /// **'Packed'**
+  String get staffFilterPacked;
+
+  /// No description provided for @staffGoToBin.
+  ///
+  /// In en, this message translates to:
+  /// **'GO TO BIN'**
+  String get staffGoToBin;
+
+  /// No description provided for @staffDeliveryWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'DELIVERY WORKSPACE'**
+  String get staffDeliveryWorkspace;
+
+  /// No description provided for @staffNextDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Your next delivery'**
+  String get staffNextDelivery;
+
+  /// No description provided for @staffRiderHeroBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept assigned deliveries and complete proof.'**
+  String get staffRiderHeroBody;
+
+  /// No description provided for @staffViewDeliveries.
+  ///
+  /// In en, this message translates to:
+  /// **'View deliveries'**
+  String get staffViewDeliveries;
+
+  /// No description provided for @staffAssignedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigned'**
+  String get staffAssignedCount;
+
+  /// No description provided for @staffInProgressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get staffInProgressCount;
+
+  /// No description provided for @staffTodaysCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s collection'**
+  String get staffTodaysCollection;
+
+  /// No description provided for @staffPhysicalCashLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PHYSICAL CASH'**
+  String get staffPhysicalCashLabel;
+
+  /// No description provided for @staffViewSettlement.
+  ///
+  /// In en, this message translates to:
+  /// **'View settlement'**
+  String get staffViewSettlement;
+
+  /// No description provided for @staffActiveAssignment.
+  ///
+  /// In en, this message translates to:
+  /// **'Active assignment'**
+  String get staffActiveAssignment;
+
+  /// No description provided for @staffPhoneAssistedEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'PHONE-ASSISTED ORDERING'**
+  String get staffPhoneAssistedEyebrow;
+
+  /// No description provided for @staffTakeCallOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a call order'**
+  String get staffTakeCallOrder;
+
+  /// No description provided for @staffStartNewSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Start new session'**
+  String get staffStartNewSession;
+
+  /// No description provided for @staffOrdersToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders today'**
+  String get staffOrdersToday;
+
+  /// No description provided for @staffConsentFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Consent first'**
+  String get staffConsentFirst;
+
+  /// No description provided for @staffConsentFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture customer consent before placing an order.'**
+  String get staffConsentFirstBody;
+
+  /// No description provided for @staffExactNumbersOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact numbers only'**
+  String get staffExactNumbersOnly;
+
+  /// No description provided for @staffExactNumbersBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching by name or partial number is not available.'**
+  String get staffExactNumbersBody;
+
+  /// No description provided for @staffReadItBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Read it back'**
+  String get staffReadItBack;
+
+  /// No description provided for @staffStoreOpsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'STORE OPERATIONS'**
+  String get staffStoreOpsEyebrow;
+
+  /// No description provided for @staffKeepOpsMoving.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep operations moving'**
+  String get staffKeepOpsMoving;
+
+  /// No description provided for @staffViewExceptions.
+  ///
+  /// In en, this message translates to:
+  /// **'View exceptions'**
+  String get staffViewExceptions;
+
+  /// No description provided for @staffPickExceptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick exceptions'**
+  String get staffPickExceptions;
+
+  /// No description provided for @staffDeliveryFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery failures'**
+  String get staffDeliveryFailures;
+
+  /// No description provided for @staffNeedsDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a decision'**
+  String get staffNeedsDecision;
+
+  /// No description provided for @staffIndependentDecisions.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent decisions'**
+  String get staffIndependentDecisions;
+
+  /// No description provided for @staffIndependentDecisionsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot review your own submitted request.'**
+  String get staffIndependentDecisionsBody;
+
+  /// No description provided for @staffSafetyHoldTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory safety hold'**
+  String get staffSafetyHoldTitle;
+
+  /// No description provided for @staffDispatchBlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dispatch blocked'**
+  String get staffDispatchBlockedTitle;
+
+  /// No description provided for @staffDispatchBlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Affected picked units must be physically unpicked.'**
+  String get staffDispatchBlockedBody;
+
+  /// No description provided for @staffNoRepeatDeductionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No repeated deduction'**
+  String get staffNoRepeatDeductionTitle;
+
+  /// No description provided for @staffNoRepeatDeductionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A reattempt does not dispatch the same stock again.'**
+  String get staffNoRepeatDeductionBody;
+
+  /// No description provided for @staffPickTaskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick'**
+  String get staffPickTaskTitle;
+
+  /// No description provided for @staffDeliveryTaskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get staffDeliveryTaskTitle;
+
+  /// No description provided for @staffResumePicking.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume picking'**
+  String get staffResumePicking;
+
+  /// No description provided for @staffDeliveryCashConfirmNote.
+  ///
+  /// In en, this message translates to:
+  /// **'After recording the cash, verify the customer\'s delivery code.'**
+  String get staffDeliveryCashConfirmNote;
+
+  /// No description provided for @staffConsentedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Consented'**
+  String get staffConsentedLabel;
+
+  /// No description provided for @staffDecisionRequestsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjustment requests'**
+  String get staffDecisionRequestsSubtitle;
+
+  /// No description provided for @staffConnectionErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection unavailable'**
+  String get staffConnectionErrorTitle;
+
+  /// No description provided for @staffChangedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'The package label changed'**
+  String get staffChangedLabel;
+
+  /// No description provided for @staffChooseReceiptOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to select'**
+  String get staffChooseReceiptOption;
+
+  /// No description provided for @staffLabelPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Label photo {number}'**
+  String staffLabelPhoto(int number);
+
+  /// No description provided for @staffNoSupplierMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No supplier found. Check the name or ask the person who sets up suppliers.'**
+  String get staffNoSupplierMatch;
+
+  /// No description provided for @staffPickAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick recorded'**
+  String get staffPickAccepted;
+
+  /// No description provided for @staffNextPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Next item to pick'**
+  String get staffNextPick;
+
+  /// No description provided for @staffReadyForRider.
+  ///
+  /// In en, this message translates to:
+  /// **'Packed and ready for rider assignment'**
+  String get staffReadyForRider;
+
+  /// No description provided for @staffBagsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Bags left to scan: {count}'**
+  String staffBagsLeft(int count);
+
+  /// No description provided for @staffWaitingForReattempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the manager to review this delivery'**
+  String get staffWaitingForReattempt;
+
+  /// No description provided for @staffReturnToReceiving.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring the bags back to Receiving'**
+  String get staffReturnToReceiving;
+
+  /// No description provided for @staffDeliveryVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery verified'**
+  String get staffDeliveryVerified;
+
+  /// No description provided for @staffOpenDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Open delivery'**
+  String get staffOpenDelivery;
+
+  /// No description provided for @staffAdminWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform work in Admin Web'**
+  String get staffAdminWeb;
+
+  /// No description provided for @staffAdminHandoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Admin Web to manage stores, staff access and policies.'**
+  String get staffAdminHandoff;
+
+  /// No description provided for @staffUpiPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment is still pending. Check again after the customer pays.'**
+  String get staffUpiPending;
+
+  /// No description provided for @staffRefreshExpiredQuote.
+  ///
+  /// In en, this message translates to:
+  /// **'The quote expired. Get a fresh quote and read it back to the customer.'**
+  String get staffRefreshExpiredQuote;
+
+  /// No description provided for @staffScanPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan package'**
+  String get staffScanPackage;
+
+  /// No description provided for @staffPackagePhotoHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add clear photos of the packaging and printed label. Read the label with the available extraction service or enter details manually.'**
+  String get staffPackagePhotoHelp;
+
+  /// No description provided for @staffCheckProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Check product details'**
+  String get staffCheckProduct;
+
+  /// No description provided for @staffEnterStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter stock quantity'**
+  String get staffEnterStock;
+
+  /// No description provided for @staffSendToManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to manager'**
+  String get staffSendToManager;
+
+  /// No description provided for @staffLabelRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Label scanned. Check the suggested details.'**
+  String get staffLabelRead;
+
+  /// No description provided for @staffLabelReadUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The app could not read this label. Enter the details manually.'**
+  String get staffLabelReadUnavailable;
+
+  /// No description provided for @staffNeedsValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing'**
+  String get staffNeedsValue;
+
+  /// No description provided for @staffMoreProductDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'More product details'**
+  String get staffMoreProductDetails;
+
+  /// No description provided for @staffResolveProductConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Some label values differ. Check the details against the package.'**
+  String get staffResolveProductConflicts;
+
+  /// No description provided for @staffStockReviewHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the details against the package, then enter the stock quantity and send everything to the manager.'**
+  String get staffStockReviewHelp;
+
+  /// No description provided for @staffCheckedAgainstPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver checked the details against the package before entering stock.'**
+  String get staffCheckedAgainstPackage;
+
+  /// No description provided for @staffNeedPackagePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan or upload a clear label photo first.'**
+  String get staffNeedPackagePhoto;
+
+  /// No description provided for @staffNeedProductBasics.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Check product details and enter the product name and whether it is packaged food.'**
+  String get staffNeedProductBasics;
+
+  /// No description provided for @staffDraftStockInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the supplier, storage bin, and purchase reference before sending.'**
+  String get staffDraftStockInvalid;
+
+  /// No description provided for @staffFieldPhotoMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a clear label or back-of-pack photo to confirm the product details.'**
+  String get staffFieldPhotoMismatch;
+
+  /// No description provided for @staffDraftValuesInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the product details. A pack size needs both an amount and a unit.'**
+  String get staffDraftValuesInvalid;
+
+  /// No description provided for @staffPurchaseDoesNotMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that the purchase reference matches the supplier and product.'**
+  String get staffPurchaseDoesNotMatch;
+
+  /// No description provided for @receiverNavReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive'**
+  String get receiverNavReceive;
+
+  /// No description provided for @receiverReceiveProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive products'**
+  String get receiverReceiveProducts;
+
+  /// No description provided for @receiverReceiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan incoming products and record each batch.'**
+  String get receiverReceiveHint;
+
+  /// No description provided for @receiverStartDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Start receiving'**
+  String get receiverStartDelivery;
+
+  /// No description provided for @receiverContinueDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue receiving'**
+  String get receiverContinueDelivery;
+
+  /// No description provided for @receiverFinishDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish receiving'**
+  String get receiverFinishDelivery;
+
+  /// No description provided for @receiverReceiptsRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted receipts'**
+  String get receiverReceiptsRecorded;
+
+  /// No description provided for @receiverSavedWorkRemains.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved registrations remain available in Activity.'**
+  String get receiverSavedWorkRemains;
+
+  /// No description provided for @receiverAddPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add photo'**
+  String get receiverAddPhoto;
+
+  /// No description provided for @receiverCameraLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera — label photo (saved securely)'**
+  String get receiverCameraLabel;
+
+  /// No description provided for @receiverGalleryOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery — upload online'**
+  String get receiverGalleryOnline;
+
+  /// No description provided for @receiverSubmissionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the printed product information and evidence before submitting. Submission is not approval or release for sale.'**
+  String get receiverSubmissionWarning;
+
+  /// No description provided for @receiverInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory'**
+  String get receiverInventory;
+
+  /// No description provided for @receiverInventoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'View batches and stock quantities'**
+  String get receiverInventoryHint;
+
+  /// No description provided for @receiverMySubmissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Product submissions'**
+  String get receiverMySubmissions;
+
+  /// No description provided for @receiverSubmissionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume work or check review results'**
+  String get receiverSubmissionsHint;
+
+  /// No description provided for @receiverSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Synchronization'**
+  String get receiverSync;
+
+  /// No description provided for @receiverReceiptSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock received'**
+  String get receiverReceiptSuccess;
+
+  /// No description provided for @receiverBarcodeOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Barcode type / manual options'**
+  String get receiverBarcodeOptions;
+
+  /// No description provided for @receiverManufacturerCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturer barcode (GTIN)'**
+  String get receiverManufacturerCode;
+
+  /// No description provided for @receiverStoreCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Store barcode'**
+  String get receiverStoreCode;
+
+  /// No description provided for @receiverFindProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a product manually'**
+  String get receiverFindProduct;
+
+  /// No description provided for @receiverMatchAndReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Product matches — receive stock'**
+  String get receiverMatchAndReceive;
+
+  /// No description provided for @receiverRegisterProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Register product'**
+  String get receiverRegisterProduct;
+
+  /// No description provided for @receiverVerifyDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify printed details'**
+  String get receiverVerifyDetails;
+
+  /// No description provided for @receiverVerifyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select each observed value and confirm it against the actual packaging.'**
+  String get receiverVerifyHint;
+
+  /// No description provided for @receiverSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitted for approval'**
+  String get receiverSubmitted;
+
+  /// No description provided for @receiverSubmittedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The registration is submitted. If stock is received, it remains on hold until independent verification and release.'**
+  String get receiverSubmittedHint;
+
+  /// No description provided for @receiverReceiveOnHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive stock on hold'**
+  String get receiverReceiveOnHold;
+
+  /// No description provided for @receiverScanNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan next product'**
+  String get receiverScanNext;
+
+  /// No description provided for @receiverNoPendingUploads.
+  ///
+  /// In en, this message translates to:
+  /// **'No uploads waiting'**
+  String get receiverNoPendingUploads;
+
+  /// No description provided for @receiverRecentUploads.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted uploads'**
+  String get receiverRecentUploads;
+
+  /// No description provided for @receiverNeedsAttention.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs attention'**
+  String get receiverNeedsAttention;
+
+  /// No description provided for @receiverUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfinished'**
+  String get receiverUnfinished;
+
+  /// No description provided for @receiverNeedsChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs changes'**
+  String get receiverNeedsChanges;
+
+  /// No description provided for @receiverReadyToSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready for submission'**
+  String get receiverReadyToSubmit;
+
+  /// No description provided for @receiverApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get receiverApproved;
+
+  /// No description provided for @receiverRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get receiverRejected;
+
+  /// No description provided for @receiverClosedDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed registration'**
+  String get receiverClosedDraft;
+
+  /// No description provided for @receiverInventoryLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing up to 200 matching batches. Refine your search to find a specific product or location.'**
+  String get receiverInventoryLimited;
+
+  /// No description provided for @receiverAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get receiverAvailable;
+
+  /// No description provided for @receiverOnHold.
+  ///
+  /// In en, this message translates to:
+  /// **'On hold'**
+  String get receiverOnHold;
+
+  /// No description provided for @receiverExpiry.
+  ///
+  /// In en, this message translates to:
+  /// **'Expiry'**
+  String get receiverExpiry;
+
+  /// No description provided for @receiverSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get receiverSynced;
+
+  /// No description provided for @receiverConfirmBeforeReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the product name and whether it is packaged food, and resolve any conflicting label values before continuing.'**
+  String get receiverConfirmBeforeReview;
+
+  /// No description provided for @receiverMrpRupees.
+  ///
+  /// In en, this message translates to:
+  /// **'Printed MRP per pack (₹)'**
+  String get receiverMrpRupees;
+
+  /// No description provided for @receiverSelectBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Find product or batch'**
+  String get receiverSelectBatch;
+
+  /// No description provided for @receiverAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options'**
+  String get receiverAdvanced;
+
+  /// No description provided for @receiverUnknownLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Location unavailable'**
+  String get receiverUnknownLocation;
+
+  /// No description provided for @receiverDamageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the affected batch and bin, enter the quantity and attach a photo.'**
+  String get receiverDamageHint;
+
+  /// No description provided for @receiverRetryDamage.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry same damage report'**
+  String get receiverRetryDamage;
+
+  /// No description provided for @receiverRetryDamageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The report is saved securely before submission. Retry the same report if the response is interrupted; do not create a duplicate.'**
+  String get receiverRetryDamageHint;
+
+  /// No description provided for @receiverDamageRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Damage report recorded'**
+  String get receiverDamageRecorded;
+
+  /// No description provided for @receiverDamageRecordedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The server accepted the report. Follow the stock safety and review instructions.'**
+  String get receiverDamageRecordedHint;
+
+  /// No description provided for @receiverStartCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Start stock count'**
+  String get receiverStartCount;
+
+  /// No description provided for @receiverResumeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'View or resume last count'**
+  String get receiverResumeCount;
+
+  /// No description provided for @receiverPhysical.
+  ///
+  /// In en, this message translates to:
+  /// **'Physical'**
+  String get receiverPhysical;
+
+  /// No description provided for @receiverSellable.
+  ///
+  /// In en, this message translates to:
+  /// **'Sellable'**
+  String get receiverSellable;
+
+  /// No description provided for @receiverReserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Reserved'**
+  String get receiverReserved;
+
+  /// No description provided for @receiverPicked.
+  ///
+  /// In en, this message translates to:
+  /// **'Picked'**
+  String get receiverPicked;
+
+  /// No description provided for @receiverOriginalBin.
+  ///
+  /// In en, this message translates to:
+  /// **'Original receiving bin'**
+  String get receiverOriginalBin;
+
+  /// No description provided for @receiverViewBins.
+  ///
+  /// In en, this message translates to:
+  /// **'View current bins'**
+  String get receiverViewBins;
+
+  /// No description provided for @receiverSearchInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'Search product, batch or bin'**
+  String get receiverSearchInventory;
+
+  /// No description provided for @receiverAllBatches.
+  ///
+  /// In en, this message translates to:
+  /// **'All results'**
+  String get receiverAllBatches;
+
+  /// No description provided for @receiverHeldBatches.
+  ///
+  /// In en, this message translates to:
+  /// **'On hold'**
+  String get receiverHeldBatches;
+
+  /// No description provided for @receiverExpiryBatches.
+  ///
+  /// In en, this message translates to:
+  /// **'With expiry date'**
+  String get receiverExpiryBatches;
+
+  /// No description provided for @receiverBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get receiverBack;
+
+  /// No description provided for @receiverContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get receiverContinue;
+
+  /// No description provided for @receiverStepPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get receiverStepPhotos;
+
+  /// No description provided for @receiverStepDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get receiverStepDetails;
+
+  /// No description provided for @receiverStepVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get receiverStepVerify;
+
+  /// No description provided for @receiverStepSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get receiverStepSubmit;
+
+  /// No description provided for @receiverSessionRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue the saved delivery'**
+  String get receiverSessionRestored;
+
+  /// No description provided for @receiverCountQuantityRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the physical quantity counted before submitting.'**
+  String get receiverCountQuantityRequired;
+
+  /// No description provided for @receiverCountNeedsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'This saved count needs attention. Review the last count before starting another.'**
+  String get receiverCountNeedsReview;
+
+  /// No description provided for @receiverBatchStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch status'**
+  String get receiverBatchStatus;
+
+  /// No description provided for @receiverHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety hold'**
+  String get receiverHeld;
+
+  /// No description provided for @receiverLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Released batch'**
+  String get receiverLive;
+
+  /// No description provided for @receiverExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get receiverExpired;
+
+  /// No description provided for @receiverPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting verification'**
+  String get receiverPending;
+
+  /// No description provided for @receiverRejectedLot.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get receiverRejectedLot;
+
+  /// No description provided for @receiverNewPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get receiverNewPhoto;
+
+  /// No description provided for @receiverSyncCaution.
+  ///
+  /// In en, this message translates to:
+  /// **'Only saved drafts and evidence are retried automatically. Stock receipts and damage reports require confirmation.'**
+  String get receiverSyncCaution;
+
+  /// No description provided for @receiverGalleryPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a photo'**
+  String get receiverGalleryPhoto;
+
+  /// No description provided for @receiverReturnConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm physical return'**
+  String get receiverReturnConfirm;
+
+  /// No description provided for @receiverReviewedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get receiverReviewedCount;
+
+  /// No description provided for @receiverDiscardRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear rejected report'**
+  String get receiverDiscardRejected;
+
+  /// No description provided for @receiverDiscardRejectedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear this saved report only after checking the rejected result. This does not change any server inventory.'**
+  String get receiverDiscardRejectedHint;
+
+  /// No description provided for @receiver3Review.
+  ///
+  /// In en, this message translates to:
+  /// **'Review product information'**
+  String get receiver3Review;
+
+  /// No description provided for @receiver3ReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check each value against its packaging photo. Edit anything incorrect before confirming.'**
+  String get receiver3ReviewHint;
+
+  /// No description provided for @receiver3Food.
+  ///
+  /// In en, this message translates to:
+  /// **'Packaged food'**
+  String get receiver3Food;
+
+  /// No description provided for @receiver3NonFood.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-food product'**
+  String get receiver3NonFood;
+
+  /// No description provided for @receiver3Classify.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the product type'**
+  String get receiver3Classify;
+
+  /// No description provided for @receiver3FoodHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ingredients, nutrition and allergens'**
+  String get receiver3FoodHint;
+
+  /// No description provided for @receiver3NonFoodHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal care, cleaning and household products'**
+  String get receiver3NonFoodHint;
+
+  /// No description provided for @receiver3SelectReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all reviewable values'**
+  String get receiver3SelectReviewed;
+
+  /// No description provided for @receiver3Attest.
+  ///
+  /// In en, this message translates to:
+  /// **'I checked the selected values against their indicated packaging photos.'**
+  String get receiver3Attest;
+
+  /// No description provided for @receiver3ConfirmSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm selected fields'**
+  String get receiver3ConfirmSelected;
+
+  /// No description provided for @receiver3Conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicting values — choose the correct one'**
+  String get receiver3Conflict;
+
+  /// No description provided for @receiver3PickEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the photo that proves this value'**
+  String get receiver3PickEvidence;
+
+  /// No description provided for @receiver3EvidenceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the appropriate packaging or batch photo before confirming.'**
+  String get receiver3EvidenceMissing;
+
+  /// No description provided for @receiver3Verified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get receiver3Verified;
+
+  /// No description provided for @receiver3Unverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs verification'**
+  String get receiver3Unverified;
+
+  /// No description provided for @receiver3AuditReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified against product packaging'**
+  String get receiver3AuditReason;
+
+  /// No description provided for @receiver3ReviewReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver reviewed and confirmed the product label.'**
+  String get receiver3ReviewReason;
+
+  /// No description provided for @receiver3ReviewRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Review these fields before continuing:'**
+  String get receiver3ReviewRequired;
+
+  /// No description provided for @receiver3Photos.
+  ///
+  /// In en, this message translates to:
+  /// **'Packaging photos'**
+  String get receiver3Photos;
+
+  /// No description provided for @receiver3Front.
+  ///
+  /// In en, this message translates to:
+  /// **'Front packaging'**
+  String get receiver3Front;
+
+  /// No description provided for @receiver3Back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back / product label'**
+  String get receiver3Back;
+
+  /// No description provided for @receiver3LotPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch, dates and stamped MRP'**
+  String get receiver3LotPhoto;
+
+  /// No description provided for @receiver3OtherPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Other label photo'**
+  String get receiver3OtherPhoto;
+
+  /// No description provided for @receiver3PhotoAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Attached — not yet extracted'**
+  String get receiver3PhotoAttached;
+
+  /// No description provided for @receiver3PhotoSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Extraction completed'**
+  String get receiver3PhotoSuccess;
+
+  /// No description provided for @receiver3PhotoEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No readable fields — use a clearer photo or enter manually.'**
+  String get receiver3PhotoEmpty;
+
+  /// No description provided for @receiver3PhotoTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Extraction timed out — retry'**
+  String get receiver3PhotoTimeout;
+
+  /// No description provided for @receiver3PhotoDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'OCR service is not configured'**
+  String get receiver3PhotoDisabled;
+
+  /// No description provided for @receiver3PhotoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Extraction failed — retry or check server logs'**
+  String get receiver3PhotoFailed;
+
+  /// No description provided for @receiver3ExtractAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Read all pending / failed photos'**
+  String get receiver3ExtractAll;
+
+  /// No description provided for @receiver3Processing.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading label…'**
+  String get receiver3Processing;
+
+  /// No description provided for @receiver3PhotoRetention.
+  ///
+  /// In en, this message translates to:
+  /// **'Attached evidence is retained for audit. Add a clearer photo to correct it.'**
+  String get receiver3PhotoRetention;
+
+  /// No description provided for @receiver3Required.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get receiver3Required;
+
+  /// No description provided for @receiver3Optional.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional details'**
+  String get receiver3Optional;
+
+  /// No description provided for @receiver3SupplierNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier not listed?'**
+  String get receiver3SupplierNeeded;
+
+  /// No description provided for @receiver3SupplierHandoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare supplier registration request'**
+  String get receiver3SupplierHandoff;
+
+  /// No description provided for @receiver3SupplierNote.
+  ///
+  /// In en, this message translates to:
+  /// **'New suppliers must be registered and approved by a Manager before stock can be received. This prepares a request to share with your Manager; it does not create a supplier record.'**
+  String get receiver3SupplierNote;
+
+  /// No description provided for @receiver3SupplierName.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier company name'**
+  String get receiver3SupplierName;
+
+  /// No description provided for @receiver3SupplierPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact number'**
+  String get receiver3SupplierPhone;
+
+  /// No description provided for @receiver3SupplierGst.
+  ///
+  /// In en, this message translates to:
+  /// **'GSTIN (if applicable)'**
+  String get receiver3SupplierGst;
+
+  /// No description provided for @receiver3SupplierAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Business address'**
+  String get receiver3SupplierAddress;
+
+  /// No description provided for @receiver3SupplierCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy request for Manager'**
+  String get receiver3SupplierCopy;
+
+  /// No description provided for @receiver3SupplierCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Request copied. Send it to your Manager with the supporting invoice.'**
+  String get receiver3SupplierCopied;
+
+  /// No description provided for @receiver3Quantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Received units'**
+  String get receiver3Quantity;
+
+  /// No description provided for @receiver3DamagePackaging.
+  ///
+  /// In en, this message translates to:
+  /// **'Packaging damaged'**
+  String get receiver3DamagePackaging;
+
+  /// No description provided for @receiver3DamageLeak.
+  ///
+  /// In en, this message translates to:
+  /// **'Leakage'**
+  String get receiver3DamageLeak;
+
+  /// No description provided for @receiver3DamageExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get receiver3DamageExpired;
+
+  /// No description provided for @receiver3DamageBroken.
+  ///
+  /// In en, this message translates to:
+  /// **'Broken product'**
+  String get receiver3DamageBroken;
+
+  /// No description provided for @receiver3DamageSeal.
+  ///
+  /// In en, this message translates to:
+  /// **'Seal broken'**
+  String get receiver3DamageSeal;
+
+  /// No description provided for @receiver3Other.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get receiver3Other;
+
+  /// No description provided for @receiver3PrintedDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Printed date (as shown on packaging)'**
+  String get receiver3PrintedDate;
+
+  /// No description provided for @receiver3Category.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get receiver3Category;
+
+  /// No description provided for @receiver3Tax.
+  ///
+  /// In en, this message translates to:
+  /// **'Tax classification'**
+  String get receiver3Tax;
+
+  /// No description provided for @receiver3Change.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get receiver3Change;
+
+  /// No description provided for @receiver3PickSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose supplier'**
+  String get receiver3PickSupplier;
+
+  /// No description provided for @receiver3Set.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigned — tap to view or change'**
+  String get receiver3Set;
+
+  /// No description provided for @receiver3Source.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get receiver3Source;
+
+  /// No description provided for @receiver3NoValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Not captured'**
+  String get receiver3NoValue;
+
+  /// No description provided for @receiver3ContinueReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to submission'**
+  String get receiver3ContinueReview;
+
+  /// No description provided for @receiver3Submit.
+  ///
+  /// In en, this message translates to:
+  /// **'Send for manager approval'**
+  String get receiver3Submit;
+
+  /// No description provided for @receiver3FinishReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the required fields and resolve conflicts first.'**
+  String get receiver3FinishReview;
+
+  /// No description provided for @receiver3Correction.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct value'**
+  String get receiver3Correction;
+
+  /// No description provided for @receiver3CorrectionReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason for correction or conflict resolution'**
+  String get receiver3CorrectionReason;
+
+  /// No description provided for @receiver3Manual.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter or edit missing values'**
+  String get receiver3Manual;
+
+  /// No description provided for @receiver3EvidenceType.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo type'**
+  String get receiver3EvidenceType;
+
+  /// No description provided for @receiver3SelectBin.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a storage bin'**
+  String get receiver3SelectBin;
+
+  /// No description provided for @receiver3DamageReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Select damage reason'**
+  String get receiver3DamageReason;
+
+  /// No description provided for @receiver3FoodOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Food-specific declarations'**
+  String get receiver3FoodOnly;
+
+  /// No description provided for @receiver3NotApplicable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not applicable'**
+  String get receiver3NotApplicable;
+
+  /// No description provided for @receiver3MissingEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching evidence'**
+  String get receiver3MissingEvidence;
+
+  /// No description provided for @receiver3ImageSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose camera or gallery'**
+  String get receiver3ImageSource;
+
+  /// No description provided for @receiver3PendingUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo queued for secure upload. Retry from Sync if offline.'**
+  String get receiver3PendingUpload;
+
+  /// No description provided for @receiver3ChooseUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose quantity unit'**
+  String get receiver3ChooseUnit;
+
+  /// No description provided for @receiver3ManualConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'A correction creates a new observation. Select it in the conflict section and record the reason.'**
+  String get receiver3ManualConflict;
+
+  /// No description provided for @receiver3ViewPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'View evidence photo'**
+  String get receiver3ViewPhoto;
+
+  /// No description provided for @receiver3PackMrp.
+  ///
+  /// In en, this message translates to:
+  /// **'Lot-stamped MRP (₹)'**
+  String get receiver3PackMrp;
+
+  /// No description provided for @receiverDeleteEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete entry'**
+  String get receiverDeleteEntry;
+
+  /// No description provided for @receiverDeleteEntryConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {product} from your active submissions? Its audit history and photos will be retained. Entries with received stock or Manager decisions cannot be deleted.'**
+  String receiverDeleteEntryConfirm(String product);
+
+  /// No description provided for @receiverEntryDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry removed.'**
+  String get receiverEntryDeleted;
+
+  /// No description provided for @receiverDeleteSyncFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync pending photos before deleting an entry.'**
+  String get receiverDeleteSyncFirst;
+
+  /// No description provided for @receiverDeleteManagerDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'This product already has a Manager decision or listing. Ask your Manager to handle changes.'**
+  String get receiverDeleteManagerDecision;
+
+  /// No description provided for @receiverDeleteStockReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock has already been received for this product. Ask your Manager to resolve it through inventory.'**
+  String get receiverDeleteStockReceived;
+
+  /// No description provided for @staffDeleteBag.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete bag'**
+  String get staffDeleteBag;
+
+  /// No description provided for @staffDeleteBagConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this unsealed bag? Take any products out of it. They will remain picked and can be packed into another bag. The old label cannot be reused.'**
+  String get staffDeleteBagConfirm;
+
+  /// No description provided for @staffKeepBag.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep bag'**
+  String get staffKeepBag;
+
+  /// No description provided for @staffOrderProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Order progress'**
+  String get staffOrderProgress;
+
+  /// No description provided for @staffAwaitManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Unresolved items ? awaiting Manager resolution'**
+  String get staffAwaitManager;
+
+  /// No description provided for @staffSealAllBags.
+  ///
+  /// In en, this message translates to:
+  /// **'Seal every active bag before completing packing.'**
+  String get staffSealAllBags;
+
+  /// No description provided for @staffBagContentsIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Pack all collected products before completing packing.'**
+  String get staffBagContentsIncomplete;
+
+  /// No description provided for @staffDeliveryDelayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery window unavailable'**
+  String get staffDeliveryDelayTitle;
+
+  /// No description provided for @staffDeliveryDelayBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting Manager resolution. Your Manager can reschedule or cancel this order. Refresh after the decision.'**
+  String get staffDeliveryDelayBody;
+
+  /// No description provided for @staffReturnCancellation.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancellation requested'**
+  String get staffReturnCancellation;
+
+  /// No description provided for @staffReturnCancellationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Return the listed products before the Manager finalizes cancellation.'**
+  String get staffReturnCancellationBody;
+
+  /// No description provided for @staffReturnAwaitManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting Manager review. Refresh to see the latest status.'**
+  String get staffReturnAwaitManager;
+
+  /// No description provided for @staffReturnReasonSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock safety return'**
+  String get staffReturnReasonSafety;
+
+  /// No description provided for @staffReturnReasonCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Order cancellation'**
+  String get staffReturnReasonCancel;
+
+  /// No description provided for @staffReturnQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity to return'**
+  String get staffReturnQuantity;
+
+  /// No description provided for @staffReturnShelf.
+  ///
+  /// In en, this message translates to:
+  /// **'Original inventory location'**
+  String get staffReturnShelf;
+
+  /// No description provided for @staffReturnBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch'**
+  String get staffReturnBatch;
+
+  /// No description provided for @staffReturnVerifyBag.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Verify bag labels'**
+  String get staffReturnVerifyBag;
+
+  /// No description provided for @staffReturnNoBag.
+  ///
+  /// In en, this message translates to:
+  /// **'No bag label is required for this return.'**
+  String get staffReturnNoBag;
+
+  /// No description provided for @staffReturnScanBag.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan bag label'**
+  String get staffReturnScanBag;
+
+  /// No description provided for @staffReturnWrongBag.
+  ///
+  /// In en, this message translates to:
+  /// **'This label does not belong to the required bags.'**
+  String get staffReturnWrongBag;
+
+  /// No description provided for @staffReturnAllBags.
+  ///
+  /// In en, this message translates to:
+  /// **'All required bag labels verified'**
+  String get staffReturnAllBags;
+
+  /// No description provided for @staffReturnInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Inspect the product'**
+  String get staffReturnInspect;
+
+  /// No description provided for @staffReturnIntact.
+  ///
+  /// In en, this message translates to:
+  /// **'Intact and undamaged'**
+  String get staffReturnIntact;
+
+  /// No description provided for @staffReturnDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged or unsafe'**
+  String get staffReturnDamaged;
+
+  /// No description provided for @staffReturnIntactNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to the indicated shelf only if eligible. The server checks eligibility again.'**
+  String get staffReturnIntactNote;
+
+  /// No description provided for @staffReturnDamagedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep damaged or unsafe items separate from sellable stock at the indicated inventory location. The system records blocked stock.'**
+  String get staffReturnDamagedNote;
+
+  /// No description provided for @staffReturnPhysical.
+  ///
+  /// In en, this message translates to:
+  /// **'3. Confirm physical return'**
+  String get staffReturnPhysical;
+
+  /// No description provided for @staffReturnPhysicalCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'I verified the product, batch and quantity and physically returned the items as instructed.'**
+  String get staffReturnPhysicalCheck;
+
+  /// No description provided for @staffReturnSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm return'**
+  String get staffReturnSubmit;
+
+  /// No description provided for @staffReturnBagMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Bag verification failed. Refresh the return task and scan the required labels again.'**
+  String get staffReturnBagMismatch;
+
+  /// No description provided for @staffReturnStockMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock details changed. Refresh the return task before trying again.'**
+  String get staffReturnStockMismatch;
+
+  /// No description provided for @receiverVerifyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check product details'**
+  String get receiverVerifyTitle;
+
+  /// No description provided for @receiverVerifyIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Review required issues first. Compare the suggested value with the actual packaging.'**
+  String get receiverVerifyIntro;
+
+  /// No description provided for @receiverVerifyProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification progress'**
+  String get receiverVerifyProgress;
+
+  /// No description provided for @receiverVerifyRequiredRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'required fields to resolve'**
+  String get receiverVerifyRequiredRemaining;
+
+  /// No description provided for @receiverVerifyOptionalRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'additional fields to check'**
+  String get receiverVerifyOptionalRemaining;
+
+  /// No description provided for @receiverVerifyPriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with the required checks'**
+  String get receiverVerifyPriority;
+
+  /// No description provided for @receiverVerifyPriorityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve conflicting values and missing required details. You can review additional fields before submitting.'**
+  String get receiverVerifyPriorityHint;
+
+  /// No description provided for @receiverVerifyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required check'**
+  String get receiverVerifyRequired;
+
+  /// No description provided for @receiverVerifyAdditional.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional check'**
+  String get receiverVerifyAdditional;
+
+  /// No description provided for @receiverVerifyChooseField.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a field to review'**
+  String get receiverVerifyChooseField;
+
+  /// No description provided for @receiverVerifyChooseValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the value printed on the package.'**
+  String get receiverVerifyChooseValue;
+
+  /// No description provided for @receiverVerifyCompareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare this value with the evidence photo.'**
+  String get receiverVerifyCompareHint;
+
+  /// No description provided for @receiverVerifyEnteredValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded value'**
+  String get receiverVerifyEnteredValue;
+
+  /// No description provided for @receiverVerifyEditValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit value'**
+  String get receiverVerifyEditValue;
+
+  /// No description provided for @receiverVerifyProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Packaging evidence'**
+  String get receiverVerifyProof;
+
+  /// No description provided for @receiverVerifyConfirmHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm only after checking this value against the packaging photo.'**
+  String get receiverVerifyConfirmHint;
+
+  /// No description provided for @receiverVerifyConfirmMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches packaging ? confirm'**
+  String get receiverVerifyConfirmMatch;
+
+  /// No description provided for @receiverVerifyConflictReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver selected the matching value after comparing conflicting observations against packaging evidence.'**
+  String get receiverVerifyConflictReason;
+
+  /// No description provided for @receiverVerifyBatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review other values on this photo'**
+  String get receiverVerifyBatchTitle;
+
+  /// No description provided for @receiverVerifyBatchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check every value listed below against this same photo. Edit any incorrect value before confirming the group.'**
+  String get receiverVerifyBatchHint;
+
+  /// No description provided for @receiverVerifyConfirmBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm all listed values match'**
+  String get receiverVerifyConfirmBatch;
+
+  /// No description provided for @receiverVerifyFields.
+  ///
+  /// In en, this message translates to:
+  /// **'fields'**
+  String get receiverVerifyFields;
+
+  /// No description provided for @receiverVerifyNextField.
+  ///
+  /// In en, this message translates to:
+  /// **'Next field'**
+  String get receiverVerifyNextField;
+
+  /// No description provided for @receiverVerifyCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified fields'**
+  String get receiverVerifyCompleted;
+
+  /// No description provided for @receiverVerifyReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Required checks complete'**
+  String get receiverVerifyReady;
+
+  /// No description provided for @receiverVerifyReadyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'You can continue to submission. Manager approval is still required.'**
+  String get receiverVerifyReadyHint;
+
+  /// No description provided for @receiverVerifyMissingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the value as printed on the product. Then verify it against evidence.'**
+  String get receiverVerifyMissingHint;
+
+  /// No description provided for @receiverVerifyPurchaseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the purchase reference and supplier against the receiving session.'**
+  String get receiverVerifyPurchaseHint;
+
+  /// No description provided for @receiverVerifyClassificationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a valid registered classification using Edit value.'**
+  String get receiverVerifyClassificationHint;
+
+  /// No description provided for @receiverVerifyPhotoUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo unavailable. Retry or open the original photo.'**
+  String get receiverVerifyPhotoUnavailable;
+
+  /// No description provided for @receiverVerifyPhotoZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Open / zoom photo'**
+  String get receiverVerifyPhotoZoom;
+
+  /// No description provided for @receiverVerifyPhotoRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry photo'**
+  String get receiverVerifyPhotoRetry;
+
+  /// No description provided for @receiverVerifyDeclarationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what the package actually declares. Do not guess missing information.'**
+  String get receiverVerifyDeclarationHint;
+
+  /// No description provided for @receiverVerifyNutrient.
+  ///
+  /// In en, this message translates to:
+  /// **'Nutrient name'**
+  String get receiverVerifyNutrient;
+
+  /// No description provided for @receiverVerifyNutrientValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount printed'**
+  String get receiverVerifyNutrientValue;
+
+  /// No description provided for @receiverVerifyRda.
+  ///
+  /// In en, this message translates to:
+  /// **'% RDA (optional)'**
+  String get receiverVerifyRda;
+
+  /// No description provided for @receiverVerifyAddNutrient.
+  ///
+  /// In en, this message translates to:
+  /// **'Add nutrient'**
+  String get receiverVerifyAddNutrient;
+
+  /// No description provided for @receiverVerifyRemoveNutrient.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove nutrient'**
+  String get receiverVerifyRemoveNutrient;
+
+  /// No description provided for @receiverVerifyListHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter one item per line. You can paste the printed list.'**
+  String get receiverVerifyListHint;
+
+  /// No description provided for @supplierNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Register new supplier'**
+  String get supplierNew;
+
+  /// No description provided for @supplierHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the supplier information and attach the actual supporting invoice. Your Manager will review this request.'**
+  String get supplierHint;
+
+  /// No description provided for @supplierInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Supporting invoice photo (required)'**
+  String get supplierInvoice;
+
+  /// No description provided for @supplierAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo selected'**
+  String get supplierAttached;
+
+  /// No description provided for @supplierCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get supplierCamera;
+
+  /// No description provided for @supplierGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery'**
+  String get supplierGallery;
+
+  /// No description provided for @supplierPhotoError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to use this photo. Select a JPEG or PNG up to 8 MiB.'**
+  String get supplierPhotoError;
+
+  /// No description provided for @supplierSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit for approval'**
+  String get supplierSubmit;
+
+  /// No description provided for @supplierSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitting?'**
+  String get supplierSending;
+
+  /// No description provided for @supplierSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier request submitted to your Manager.'**
+  String get supplierSent;
+
+  /// No description provided for @supplierHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'My supplier requests'**
+  String get supplierHistory;
+
+  /// No description provided for @supplierRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier requests'**
+  String get supplierRequests;
+
+  /// No description provided for @supplierPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get supplierPending;
+
+  /// No description provided for @supplierApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get supplierApproved;
+
+  /// No description provided for @supplierRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get supplierRejected;
+
+  /// No description provided for @supplierReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review supplier'**
+  String get supplierReview;
+
+  /// No description provided for @supplierApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve supplier'**
+  String get supplierApprove;
+
+  /// No description provided for @supplierReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject supplier'**
+  String get supplierReject;
+
+  /// No description provided for @supplierReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Review reason'**
+  String get supplierReason;
+
+  /// No description provided for @supplierReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the supplier details and supporting invoice before approving.'**
+  String get supplierReviewHint;
+
+  /// No description provided for @supplierNoRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'No requests in this category.'**
+  String get supplierNoRequests;
+
+  /// No description provided for @supplierRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh requests'**
+  String get supplierRefresh;
+
+  /// No description provided for @supplierNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get supplierNext;
+
+  /// No description provided for @supplierBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get supplierBack;
+
+  /// No description provided for @supplierInvoiceOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'View supporting invoice'**
+  String get supplierInvoiceOpen;
+
+  /// No description provided for @supplierInvoiceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice photo could not be loaded.'**
+  String get supplierInvoiceFailed;
+
+  /// No description provided for @supplierDecisionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier decision saved.'**
+  String get supplierDecisionSaved;
+
+  /// No description provided for @supplierDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'This supplier already exists or a request is pending. Search the supplier list or check request history.'**
+  String get supplierDuplicate;
+
+  /// No description provided for @staffPickPhysicalCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the physical product and batch at the assigned bin. Confirm only the quantity you actually picked. If anything is missing, damaged or different, use Report short pick.'**
+  String get staffPickPhysicalCheck;
+
+  /// No description provided for @staffPickConfirmQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm picked quantity'**
+  String get staffPickConfirmQuantity;
+
+  /// No description provided for @receiverReturnsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Returns'**
+  String get receiverReturnsSection;
+
+  /// No description provided for @receiverFailedDeliveryReturns.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed delivery returns'**
+  String get receiverFailedDeliveryReturns;
+
+  /// No description provided for @receiverFailedDeliveryReturnsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive undelivered bags'**
+  String get receiverFailedDeliveryReturnsHint;
+
+  /// No description provided for @receiverCustomerProductReturns.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer product returns'**
+  String get receiverCustomerProductReturns;
+
+  /// No description provided for @receiverCustomerProductReturnsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive products after delivery'**
+  String get receiverCustomerProductReturnsHint;
+
+  /// No description provided for @receiverGridDamageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Report damaged stock'**
+  String get receiverGridDamageHint;
+
+  /// No description provided for @receiverGridSubmissionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume or review submissions'**
+  String get receiverGridSubmissionsHint;
 }
 
 class _AppLocalizationsDelegate

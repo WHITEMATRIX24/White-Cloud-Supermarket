@@ -1,0 +1,14 @@
+﻿import assert from 'node:assert/strict';
+import {targetFor,actionForms} from '../src/features/operations/api/contract';
+import {workspaces} from '../src/features/operations/api/workspaces';
+import {queueSources} from '../src/features/operations/components/task-centre';
+const prefix='/v1/manager/stores/{store_id}';
+const workspace='51f0b227-f868-465d-9ad5-6782bea264ef',id='7b211a3b-7f7b-4eca-bd60-e66f6c981111';
+for(const route of [prefix+'/categories',prefix+'/category-requests'])assert(targetFor('GET',route,new URLSearchParams({workspace})));
+assert(targetFor('POST',prefix+'/categories',new URLSearchParams({workspace})));
+assert(targetFor('PUT',prefix+'/categories/{category_id}',new URLSearchParams({workspace,category_id:id})));
+assert(targetFor('POST',prefix+'/category-requests/{request_id}/decision',new URLSearchParams({workspace,request_id:id})));
+assert(actionForms([prefix+'/categories',prefix+'/categories/{category_id}',prefix+'/category-requests/{request_id}/decision'],false).length===3);
+assert(workspaces.catalogue.views.some(v=>v.title==='Categories'&&v.path===prefix+'/categories'));
+assert(queueSources.some(q=>q.id==='categories'&&q.match({status:'PENDING'})&&!q.match({status:'APPROVED'})));
+console.log('PASS: normal Manager category routes, category workspace, and pending task link');

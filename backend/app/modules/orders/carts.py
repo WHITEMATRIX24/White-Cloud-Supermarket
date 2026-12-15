@@ -10,7 +10,7 @@ from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.catalogue.publication import checkout_offer
 from app.modules.identity.addresses import lock_address_owner, owned_address
-from app.modules.orders.models import Cart, CartItem
+from app.modules.orders.models import Cart, CartItem, CheckoutQuote, Order
 from app.modules.platform.delivery_availability import select_delivery_store
 from app.modules.platform.serviceability import serving_areas
 
@@ -64,6 +64,7 @@ class CartLineView(BaseModel):
 
 class CartView(CartReference):
     items: list[CartLineView]
+    pending_order_id: UUID | None = None
 
 
 async def cart_query(
@@ -97,6 +98,27 @@ def require_cart_revision(cart: Cart, revision: int) -> None:
         raise CommandProblem(409, "CART_REVISION_CONFLICT")
 
 
+async def pending_cart_order(db: AsyncSession, cart: Cart) -> UUID | None:
+    if cart.channel != "APP":
+        return None
+    return await db.scalar(
+        select(Order.id)
+        .join(CheckoutQuote, CheckoutQuote.id == Order.quote_id)
+        .where(
+            CheckoutQuote.cart_id == cart.id,
+            Order.status.in_(("PENDING_PAYMENT", "PAYMENT_EXPIRED")),
+        )
+        .order_by(Order.created_at.desc())
+        .limit(1)
+    )
+
+
+async def require_editable_cart(db: AsyncSession, cart: Cart, revision: int) -> None:
+    require_cart_revision(cart, revision)
+    if await pending_cart_order(db, cart):
+        raise CommandProblem(409, "CART_PAYMENT_PENDING")
+
+
 async def display_cart(db: AsyncSession, cart: Cart, at: datetime) -> CartView:
     rows = []
     for line in await cart_lines(db, cart.id):
@@ -120,7 +142,11 @@ async def display_cart(db: AsyncSession, cart: Cart, at: datetime) -> CartView:
                 status=status,
             )
         )
-    return CartView(**CartReference.model_validate(cart).model_dump(), items=rows)
+    return CartView(
+        **CartReference.model_validate(cart).model_dump(),
+        items=rows,
+        pending_order_id=await pending_cart_order(db, cart),
+    )
 
 
 async def _store_for_address(
@@ -174,7 +200,7 @@ async def change_address(
 ) -> CartReference:
     await lock_address_owner(db, owner)
     cart = await cart_query(db, owner, cart_id, lock=True)
-    require_cart_revision(cart, body.expected_revision)
+    await require_editable_cart(db, cart, body.expected_revision)
     now = datetime.now(UTC)
     target = await _store_for_address(db, owner, body.address_id, now)
     if target != cart.store_id:
@@ -202,7 +228,7 @@ async def change_line(
     channel: CartChannel = "APP",
 ) -> CartReference:
     cart = await cart_query(db, owner, cart_id, lock=True, channel=channel)
-    require_cart_revision(cart, body.expected_revision)
+    await require_editable_cart(db, cart, body.expected_revision)
     row = await db.get(CartItem, (cart_id, sku_id))
     if action == "add" and row:
         raise CommandProblem(409, "CART_SKU_ALREADY_EXISTS")

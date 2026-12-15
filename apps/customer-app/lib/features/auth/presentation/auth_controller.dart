@@ -41,6 +41,7 @@ final customerAuthProvider = Provider<CustomerAuth>((ref) {
 
 final authControllerProvider = AsyncNotifierProvider<AuthController, String?>(
   AuthController.new,
+  retry: (_, _) => null,
 );
 
 class AuthController extends AsyncNotifier<String?> {

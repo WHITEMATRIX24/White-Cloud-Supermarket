@@ -56,12 +56,51 @@ export function rows(value: unknown): RecordRow[] {
   return Array.isArray(object.items) ? rows(object.items) : [object];
 }
 
+const friendlyLabels: Record<string, string> = {
+  product_name: 'Product',
+  sku_code: 'SKU code',
+  reserved: 'Reserved',
+  original_bin_code: 'Shelf / bin',
+  available: 'Available to sell',
+  public_ref: 'Order reference',
+  safety_blocked: 'Safety hold',
+  approval: 'Product approval',
+  authenticity: 'Authenticity check',
+  ineligibility: 'Sale restrictions',
+  normalized_barcode: 'Barcode',
+  expected_revision: 'Record revision',
+  expected_decision_id: 'Previous decision',
+  product_version_id: 'Product version ID',
+  evidence_ids: 'Supporting evidence',
+  price_paise: 'Selling price (₹)',
+  mrp_paise: 'Printed MRP (₹)',
+  pack_mrp_paise: 'Batch MRP (₹)',
+  blocked_on_hand: 'On hold',
+  sellable_on_hand: 'Sellable stock',
+  physical_on_hand: 'Physical stock',
+  picked_for_orders: 'Picked for orders',
+  batch_no: 'Batch number',
+  expires_on: 'Expiry date',
+  is_packaged_food: 'Packaged food',
+  request_id: 'Request reference',
+  starts_at: 'Starts on',
+  ends_at: 'Ends on',
+  risk_reasons: 'Outstanding concerns',
+  reason: 'Reason for decision',
+  submitted_version_id: 'Submitted product version'
+};
 export function label(value: string) {
-  return value.replaceAll('_', ' ').replace(/^./, (initial) => initial.toUpperCase());
+  return (
+    friendlyLabels[value] ??
+    value
+      .replaceAll('_', ' ')
+      .replaceAll('-', ' ')
+      .replace(/^./, (initial) => initial.toUpperCase())
+  );
 }
 
 export function formatValue(key: string, value: unknown): string {
-  if (value == null) return '—';
+  if (value == null) return ['approval', 'authenticity'].includes(key) ? 'Awaiting review' : '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number' && key.endsWith('_paise')) {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(
@@ -84,6 +123,13 @@ export function formatValue(key: string, value: unknown): string {
   if (Array.isArray(value)) return value.map((entry) => formatValue(key, entry)).join(', ') || '—';
   if (typeof value === 'object') {
     const row = value as RecordRow;
+    if (
+      typeof row.state === 'string' &&
+      ['CAPTURED', 'NOT_DECLARED', 'NOT_APPLICABLE', 'UNCAPTURED'].includes(row.state)
+    ) {
+      if (row.state === 'CAPTURED') return formatValue(key, row.value);
+      return label(row.state.toLowerCase());
+    }
     return typeof row.outcome === 'string' ? formatValue('status', row.outcome) : 'View details';
   }
   return String(value);

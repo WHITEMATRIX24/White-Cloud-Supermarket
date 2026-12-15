@@ -24,7 +24,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="White Cloud">
-  <meta name="theme-color" content="#3A3987">
+  <meta name="theme-color" content="#483DB4">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
@@ -32,8 +32,52 @@
 
   <title>White Cloud Supermarket</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #26216a;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .wc-launch {
+      position: fixed;
+      inset: 0;
+      isolation: isolate;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 24px;
+      box-sizing: border-box;
+      background: linear-gradient(150deg, #483db4, #26216a);
+    }
+    .wc-launch::before, .wc-launch::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: min(380px, 90vw);
+      aspect-ratio: 1;
+      border-radius: 50%;
+    }
+    .wc-launch::before { left: -87px; bottom: -100px; background: #372f91; }
+    .wc-launch::after { right: -110px; bottom: -150px; background: #2eafa6; }
+    .wc-launch-mark {
+      width: min(258px, 75vw);
+      height: auto;
+    }
+    .wc-launch-name { color: #58ded0; font-size: 12px; font-weight: 700; letter-spacing: 3.4px; }
+    .wc-launch-tagline { margin-top: 16px; color: #fffB; font-size: 15px; text-align: center; }
+  </style>
 </head>
 <body>
+  <div class="wc-launch" aria-label="Loading White Cloud Supermarket">
+    <img class="wc-launch-mark" src="assets/packages/white_cloud_brand/derived/horizontal-transparent.png" alt="">
+    <div class="wc-launch-name">CLOUD SUPERMARKET</div>
+    <div class="wc-launch-tagline">Everyday essentials, delivered.</div>
+  </div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
@@ -42,6 +86,11 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    window.addEventListener('flutter-first-frame', () => {
+      document.querySelector('.wc-launch')?.remove();
+    }, { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

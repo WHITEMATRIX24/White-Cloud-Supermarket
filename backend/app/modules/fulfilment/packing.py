@@ -1,3 +1,4 @@
+import json
 from collections import Counter
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -8,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
+from app.modules.audit.service import record_event
 from app.modules.delivery.models import DeliveryTask
 from app.modules.delivery_capacity.allocations import live_capacity
 from app.modules.fulfilment.models import (
@@ -54,6 +56,9 @@ async def _packing_task(
     require_picker(task, actor)
     if order.status != "PICKING" or order.safety_blocked:
         raise CommandProblem(409, "ORDER_UNAVAILABLE_FOR_PACKING")
+    capacity = await live_capacity(db, order.id)
+    if capacity is None or capacity[1].ends_at <= datetime.now(UTC) or capacity[1].status != "OPEN":
+        raise CommandProblem(409, "DELIVERY_WINDOW_UNAVAILABLE")
     return task, order
 
 
@@ -110,6 +115,37 @@ async def add_to_bag(
     else:
         row.quantity += body.quantity
     bag_event(db, bag, actor, key, "ADD_ITEM")
+    return BagView.model_validate(bag)
+
+
+async def delete_open_bag(
+    db: AsyncSession, store: UUID, task_id: UUID, bag_id: UUID, actor: UUID, key: UUID
+) -> BagView:
+    task, _ = await _packing_task(db, store, task_id, actor)
+    bag = await bag_for_task(db, task, bag_id)
+    if bag.state != "OPEN":
+        raise CommandProblem(409, "ORDER_BAG_NOT_OPEN")
+    contents = list(await db.scalars(select(BagItem).where(BagItem.bag_id == bag.id)))
+    record_event(
+        db,
+        action="fulfilment.bag.delete_open",
+        outcome="SUCCESS",
+        target_type="order_bag",
+        target_id=bag.id,
+        actor_user_id=actor,
+        store_id=store,
+        request_id=key,
+        facts={
+            "released_items": json.dumps(
+                [{"scan_id": str(i.pick_scan_id), "quantity": i.quantity} for i in contents]
+            )
+        },
+    )
+    # Retain immutable contents and label history. VOIDED releases packing
+    # assignments; VOID_OPEN identifies bags emptied before sealing.
+    bag.state = "VOIDED"
+    bag_event(db, bag, actor, key, "VOID_OPEN")
+    await db.flush()
     return BagView.model_validate(bag)
 
 

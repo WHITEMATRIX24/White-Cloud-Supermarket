@@ -11,6 +11,7 @@ celery_app = Celery(
         "app.worker.commerce_tasks",
         "app.worker.payment_tasks",
         "app.worker.notification_tasks",
+        "app.worker.operational_tasks",
     ],
 )
 celery_app.conf.update(
@@ -22,6 +23,8 @@ celery_app.conf.update(
     task_acks_late=True,
     worker_prefetch_multiplier=1,
     beat_schedule={
+        "operational-automation": {"task": "operations.automate", "schedule": 15},
+        "mobile-push-notifications": {"task": "notifications.push", "schedule": 15},
         "transactional-notifications": {"task": "notifications.deliver", "schedule": 60},
         "assisted-payment-links": {"task": "payments.assisted_links", "schedule": 60},
         "payment-reconciliation-and-refunds": {

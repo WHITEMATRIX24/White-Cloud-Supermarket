@@ -35,6 +35,7 @@ typedef Service = ({
 typedef Product = ({
   String id,
   String version,
+  String? storeId,
   String name,
   String brand,
   String categoryId,
@@ -74,9 +75,11 @@ typedef Cart = ({
   String storeId,
   int revision,
   List<CartLine> lines,
+  String? pendingOrderId,
 });
 typedef Tax = ({int cgst, int sgst, int igst, int cess, int gross});
 typedef OrderLine = ({
+  String? skuId,
   String name,
   int quantity,
   int unitPrice,
@@ -98,6 +101,7 @@ typedef Quote = ({
   int addedTax,
   int totalTax,
   int payable,
+  List<String> paymentModes,
 });
 typedef OrderRef = ({
   String id,
@@ -147,8 +151,9 @@ typedef SupportCase = ({
   String category,
   String state,
   List<SupportMessage> messages,
+  String? returnStatus,
 });
-typedef SupportMessage = ({String text, DateTime at});
+typedef SupportMessage = ({String text, DateTime at, String? sender});
 typedef InvoiceLine = ({String name, int quantity, int gross, Tax tax});
 typedef Invoice = ({
   String number,

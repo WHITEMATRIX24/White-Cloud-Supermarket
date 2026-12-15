@@ -9,6 +9,7 @@ from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.delivery.proof_models import DoorPayment
 from app.modules.delivery.returns_models import CashSettlement, CashSettlementItem
+from app.modules.identity.staff_models import StaffProfile
 from app.modules.orders.carts import Body
 from app.modules.orders.models import Order
 from app.modules.platform.stores import lock_operating_store
@@ -41,6 +42,45 @@ class SettlementDetail(SettlementView):
     reviewed_at: datetime | None
     review_reason: str | None
     order_ids: list[UUID]
+
+
+class CashCollectionView(BaseModel):
+    order_id: UUID
+    public_ref: str
+    rider_id: UUID
+    rider_name: str | None
+    amount_paise: int
+    collected_at: datetime
+
+
+async def unsettled_collections(
+    db: AsyncSession, store: UUID, after: UUID | None, limit: int
+) -> list[CashCollectionView]:
+    query = (
+        select(DoorPayment, Order.public_ref, StaffProfile.display_name)
+        .join(Order, Order.id == DoorPayment.order_id)
+        .outerjoin(StaffProfile, StaffProfile.user_id == DoorPayment.rider_id)
+        .outerjoin(CashSettlementItem, CashSettlementItem.order_id == DoorPayment.order_id)
+        .where(
+            Order.store_id == store,
+            DoorPayment.method == "CASH",
+            CashSettlementItem.order_id.is_(None),
+        )
+    )
+    if after:
+        query = query.where(DoorPayment.order_id > after)
+    rows = (await db.execute(query.order_by(DoorPayment.order_id).limit(limit))).all()
+    return [
+        CashCollectionView(
+            order_id=p.order_id,
+            public_ref=ref,
+            rider_id=p.rider_id,
+            rider_name=name,
+            amount_paise=p.amount_paise,
+            collected_at=p.collected_at,
+        )
+        for p, ref, name in rows
+    ]
 
 
 async def settlement_detail(db: AsyncSession, store: UUID, identifier: UUID) -> SettlementDetail:

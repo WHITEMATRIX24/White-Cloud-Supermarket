@@ -52,6 +52,7 @@ export interface ActionForm {
   fields: ActionField[];
   queryStore: boolean;
   multipart: boolean;
+  fixedAction?: string;
 }
 
 function resolve(schema: Schema): Schema {
@@ -116,7 +117,12 @@ export function actionForms(templates: string[], superAdmin: boolean): ActionFor
         fields: [
           ...params
             .filter((entry) => entry.in === 'path' && entry.name !== 'store_id')
-            .map((entry) => field(entry.name, entry.schema, true, 'path')),
+            .map((entry) => {
+              const parameter = field(entry.name, entry.schema, true, 'path');
+              if (entry.name === 'action' && path.includes('/ingestion/'))
+                return { ...parameter, choices: ['request-correction'] };
+              return parameter;
+            }),
           ...Object.entries(schema.properties ?? {})
             .filter(([key]) => key !== 'store_id' || path.startsWith('/v1/admin/'))
             .map(([key, value]) =>

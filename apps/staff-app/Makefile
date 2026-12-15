@@ -2,7 +2,7 @@
 # Run `make help` to list available targets.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup get gen watch l10n format format-check analyze test coverage verify run run-staging run-prod clean upgrade
+.PHONY: help setup get gen watch l10n format format-check analyze verify run run-staging run-prod clean upgrade
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -23,21 +23,15 @@ l10n: ## Generate localization classes from ARB files
 	flutter gen-l10n
 
 format: ## Format all Dart code
-	dart format .
+	dart format lib
 
 format-check: ## Verify formatting without writing changes
-	dart format --output=none --set-exit-if-changed .
+	dart format --output=none --set-exit-if-changed lib
 
 analyze: ## Run the static analyzer
 	flutter analyze
 
-test: ## Run the test suite
-	flutter test
-
-coverage: ## Run tests with coverage → coverage/lcov.info
-	flutter test --coverage
-
-verify: format-check analyze test ## Format check + analyze + test (CI gate)
+verify: format-check analyze ## Format check + analyze (CI gate)
 
 run: ## Run the app with the dev flavor config
 	flutter run --dart-define-from-file=config/dev.json

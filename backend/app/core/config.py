@@ -10,6 +10,7 @@ from pydantic import (
     SecretStr,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,7 +30,7 @@ class ProviderSettings(BaseModel):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_name: str = "White Cloud API"
     app_env: str = "local"
@@ -40,6 +41,11 @@ class Settings(BaseSettings):
     staff_mfa_encryption_key: SecretStr | None = None
     customer_otp_secret: SecretStr | None = None
     ingestion_barcode_providers: list[ProviderSettings] = Field(default_factory=list, max_length=4)
+    gemini_api_key: SecretStr | None = None
+    marketing_brave_api_key: SecretStr | None = None
+    marketing_free_search_enabled: bool = True
+    gemini_model: str = Field(default="gemini-2.5-flash", pattern=r"^[A-Za-z0-9._-]{1,64}$")
+    gemini_timeout_seconds: float = Field(default=10.0, gt=0, le=25)
 
     @field_validator("ingestion_barcode_providers")
     @classmethod
@@ -71,9 +77,19 @@ class Settings(BaseSettings):
     assisted_session_minutes: int = Field(default=20, ge=5, le=60)
     assisted_max_order_paise: int = Field(default=1_000_000, gt=0)
     assisted_pay_at_door_store_ids: list[UUID] = Field(default_factory=list)
+    customer_pay_at_door_store_ids: list[UUID] = Field(default_factory=list)
+    customer_pay_at_door_max_paise: int = Field(default=1_000_000, gt=0)
     delivery_otp_secret: SecretStr | None = None
     delivery_max_attempts: int = Field(default=2, ge=1, le=5)
+    auto_picker_assignment: bool = False
+    auto_rider_assignment: bool = False
+    auto_invoice_issuance: bool = False
+    notification_push_provider: Literal["disabled", "local", "fcm"] = "disabled"
+    firebase_project_id: str | None = Field(default=None, pattern=r"^[a-z0-9-]{4,64}$")
+    firebase_credentials_file: str | None = None
     notification_sms_provider: Literal["disabled", "local", "msg91"] = "disabled"
+    local_mailpit_host: str | None = None
+    local_mailpit_port: int = Field(default=1025, ge=1, le=65535)
     notification_max_attempts: int = Field(default=5, ge=1, le=10)
     msg91_auth_key: SecretStr | None = None
     msg91_callback_token: SecretStr | None = None
@@ -92,6 +108,28 @@ class Settings(BaseSettings):
     s3_access_key: str
     s3_secret_key: str
     s3_region: str = "ap-south-1"
+
+    @model_validator(mode="after")
+    def verify_runtime_environment(self):
+        if self.notification_push_provider == "fcm" and not (
+            self.firebase_project_id and self.firebase_credentials_file
+        ):
+            raise ValueError("FCM requires project ID and credentials path")
+        if self.app_env in {"local", "test"}:
+            return self
+        if len(self.secret_key) < 32:
+            raise ValueError("A separate secret key of at least 32 characters is required")
+        if (
+            self.checkout_payment_provider != "disabled"
+            or self.notification_sms_provider == "local"
+            or self.notification_push_provider == "local"
+            or self.assisted_sms_local_enabled
+            or self.local_mailpit_host is not None
+        ):
+            raise ValueError(
+                "Test payment and notification providers require a local or test environment"
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -49,35 +49,36 @@ class HttpStockCount implements StockCountRepository {
   );
 
   @override
+  Future<Result<int>> damageRevision(String lot) => _api.request(
+    'GET',
+    '$_root/lots/$lot',
+    (body) => jsonObject(body)['revision'] as int,
+    cancelToken: _reads,
+  );
+
+  @override
   Future<Result<String>> reportDamage({
     required String lot,
     required String bin,
     required int quantity,
     required String reason,
     required String evidence,
-  }) async {
-    final revision = await _api.request(
-      'GET',
-      '$_root/lots/$lot',
-      (body) => jsonObject(body)['revision'] as int,
-      cancelToken: _reads,
-    );
-    if (revision case Err(:final failure)) return Result.err(failure);
-    if (_reads.isCancelled) return const Result.err(NetworkFailure());
-    return _commands.send(
-      '$_root/damage-reports',
-      (body) => jsonObject(body)['id'] as String,
-      body: {
-        'lot_id': lot,
-        'bin_id': bin,
-        'quantity': quantity,
-        'reason': reason,
-        'evidence_id': evidence,
-        'expected_revision': revision.valueOrNull,
-        'cause': 'DAMAGE',
-      },
-    );
-  }
+    required int revision,
+    required String key,
+  }) => _commands.send(
+    '$_root/damage-reports',
+    (body) => jsonObject(body)['id'] as String,
+    durableKey: key,
+    body: {
+      'lot_id': lot,
+      'bin_id': bin,
+      'quantity': quantity,
+      'reason': reason,
+      'evidence_id': evidence,
+      'expected_revision': revision,
+      'cause': 'DAMAGE',
+    },
+  );
 
   @override
   void cancelReads() => _reads.cancel();
@@ -122,6 +123,9 @@ CountSession _decode(Object? body) {
             revision: line['revision'] as int,
             expected: line['expected'] as int,
             observed: line['observed'] as int?,
+            productName: line['product_name'] as String?,
+            batch: line['batch_no'] as String?,
+            binCode: line['bin_code'] as String?,
           );
         })
         .toList(growable: false),

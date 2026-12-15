@@ -25,7 +25,10 @@ typedef PickWork = ({
   TaskSummary task,
   int revision,
   List<PickAllocation> allocations,
+  int requiredUnits,
   bool safetyBlocked,
+  String? orderStatus,
+  List<String> blockingReasons,
   List<AcceptedScan> scans,
   List<ExistingBag> bags,
 });
@@ -37,11 +40,36 @@ typedef AcceptedScan = ({
   int inCustody,
   int unpicked,
   int dispatched,
+  String? productName,
+  String? skuCode,
+  String? batch,
+  String? binCode,
 });
 typedef PackedItem = ({String scan, int quantity});
 typedef ExistingBag = ({Bag bag, List<PackedItem> items});
-typedef ShortPick = ({String id, String state, int missing, int unresolved});
-typedef UnpickWork = ({String id, String scan, String reason, int quantity});
+typedef ShortPick = ({
+  String id,
+  String state,
+  int missing,
+  int unresolved,
+  String? productName,
+  String? reason,
+});
+typedef UnpickWork = ({
+  String id,
+  String scan,
+  String reason,
+  int quantity,
+  String sku,
+  String lot,
+  String bin,
+  String productName,
+  String skuCode,
+  String batch,
+  String binCode,
+  Uri? image,
+  List<String> bagLabels,
+});
 typedef RiderWork = ({
   TaskSummary task,
   int revision,
@@ -100,6 +128,7 @@ abstract interface class WorkRepository {
   Future<Result<List<ShortPick>>> shortages(String task);
   Future<Result<Bag>> createBag(String task);
   Future<Result<Bag>> bagItem(String task, String bag, String scan, int count);
+  Future<Result<Bag>> deleteBag(String task, String bag);
   Future<Result<Bag>> seal(String task, Bag bag, String scannedLabel);
   Future<Result<void>> pack(PickWork work);
   Future<Result<List<UnpickWork>>> unpick(String task);

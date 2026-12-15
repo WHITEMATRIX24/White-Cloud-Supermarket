@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
-import 'package:white_cloud_customer/core/widgets/empty_view.dart';
+import 'package:white_cloud_customer/core/widgets/customer_design.dart';
+
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
@@ -35,35 +37,19 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
         (address == null && !(_form.currentState?.validate() ?? false))) {
       return;
     }
-    final shop = ref.read(shopProvider);
-    final keys = ref.read(commandKeysProvider);
     final postalCode = address?.fields.postalCode ?? _postal.text;
     setState(() {
       _busy = true;
-      _error = null;
       _availability = null;
+      _error = null;
     });
-    final estimate = address == null
-        ? await shop.service(postalCode)
-        : await shop.estimate(address.id);
-    if (!mounted) return;
-    final availability = estimate.valueOrNull;
-    Object? error = estimate.failureOrNull;
-    if (address != null && availability?.serviceable == true) {
-      final response = await shop.cart();
-      if (!mounted) return;
-      final cart = response.valueOrNull;
-      error = response.failureOrNull;
-      if (cart != null && cart.addressId != address.id) {
-        final saved = await keys.run((
-          'address',
-          cart.id,
-          cart.revision,
-          address.id,
-        ), (key) => shop.changeAddress(cart, address.id, key));
-        error = saved.failureOrNull;
-      }
-    }
+    final (availability, error) = address == null
+        ? await _checkPostal(postalCode)
+        : await checkSavedDeliveryAddress(
+            ref,
+            address,
+            isCurrent: () => mounted,
+          );
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -73,19 +59,25 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
     if (availability == null || error != null || !availability.serviceable) {
       return;
     }
-    ref.read(deliveryContextProvider.notifier).select((
-      address: address,
-      postalCode: postalCode,
-      service: availability,
-    ));
-    ref.invalidate(cartProvider);
-    if (address != null) {
+    if (address == null) {
+      ref.read(deliveryContextProvider.notifier).select((
+        address: null,
+        postalCode: postalCode,
+        service: availability,
+      ));
+      ref.invalidate(cartProvider);
+    } else {
       if (context.canPop()) {
         context.pop();
       } else {
         context.go('/');
       }
     }
+  }
+
+  Future<(Service?, Object?)> _checkPostal(String postalCode) async {
+    final result = await ref.read(shopProvider).service(postalCode);
+    return (result.valueOrNull, result.failureOrNull);
   }
 
   Future<void> _manage(Address address, {required bool archive}) async {
@@ -140,46 +132,74 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
     final strings = context.l10n;
     final signedIn = ref.watch(customerIdProvider) != null;
     final available = _availability;
+    final serviceable = available?.serviceable == true;
     return ShopPage(
-      title: strings.shopAddress,
-      child: ListView(
-        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-        children: [
+      title: strings.redesignDeliveryLocation,
+      child: CustomerActionLayout(
+        raised: false,
+        body: [
+          CloudBanner(
+            CloudArt.scooter,
+            Text(
+              strings.redesignWhereDelivery,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(strings.redesignPinHelp),
+          const SizedBox(height: 14),
+          Text(
+            strings.postalCode,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: 6),
           Form(
             key: _form,
             child: TextFormField(
               controller: _postal,
+              enabled: !_busy,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               maxLength: 6,
-              decoration: InputDecoration(labelText: strings.postalCode),
+              onChanged: (_) {
+                if (available != null || _error != null) {
+                  setState(() {
+                    _availability = null;
+                    _error = null;
+                  });
+                }
+              },
+              onFieldSubmitted: (_) => _check(null),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.location_on_outlined),
+                hintText: strings.cloudPin,
+                counterText: '',
+              ),
               validator: (value) =>
                   validPostal(value ?? '') ? null : strings.postalInvalid,
             ),
           ),
-          OutlinedButton(
-            onPressed: _busy ? null : () => _check(null),
-            child: Text(strings.checkArea),
-          ),
           if (_busy) const LinearProgressIndicator(),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: BrandMetrics.spacingSm,
-              ),
+              padding: const EdgeInsets.only(top: 12),
               child: Text(
                 failureText(context, _error),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          if (available != null) ...[
-            DeliverySummary(available),
-            if (available.serviceable)
-              FilledButton(
-                onPressed: () => context.go('/'),
-                child: Text(strings.shopBrowse),
-              ),
-          ],
+          if (available != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: serviceable && available.isOpen && available.hasCapacity
+                  ? CustomerNote(
+                      icon: Icons.check_circle,
+                      title: strings.redesignServiceable,
+                      body: strings.redesignAddressHelp,
+                      mint: true,
+                    )
+                  : DeliverySummary(available),
+            ),
           const SizedBox(height: BrandMetrics.spacingLg),
           if (signedIn) ...[
             Text(
@@ -187,8 +207,8 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: BrandMetrics.spacingSm),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.add_location_alt_outlined),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.add_circle_outline),
               label: Text(strings.addAddress),
               onPressed: _busy ? null : () => context.push('/addresses/new'),
             ),
@@ -196,10 +216,7 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
               ref.watch(addressesProvider),
               retry: () => ref.invalidate(addressesProvider),
               builder: (addresses) => addresses.isEmpty
-                  ? EmptyView(
-                      message: strings.addressEmpty,
-                      icon: Icons.location_on_outlined,
-                    )
+                  ? CloudEmpty(CloudArt.house, strings.addressEmpty)
                   : Column(
                       children: [
                         for (final address in addresses)
@@ -255,15 +272,93 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
                       ],
                     ),
             ),
-          ] else
-            FilledButton(
-              onPressed: () => context.push('/login'),
-              child: Text(strings.shopSignIn),
+          ],
+        ],
+        footer: [
+          CustomerPrimaryButton(
+            label: serviceable
+                ? (!signedIn
+                      ? strings.shopBrowse
+                      : strings.redesignAddDeliveryAddress)
+                : strings.checkArea,
+            onPressed: _busy
+                ? null
+                : serviceable
+                ? () => !signedIn
+                      ? context.go('/')
+                      : context.push('/addresses/new')
+                : () => _check(null),
+          ),
+          if (serviceable)
+            TextButton(
+              onPressed: () =>
+                  !signedIn ? context.push('/addresses/new') : context.go('/'),
+              child: Text(
+                !signedIn
+                    ? strings.redesignAddDeliveryAddress
+                    : strings.shopBrowse,
+              ),
+            ),
+          if (!serviceable &&
+              ref.watch(resolvedDeliveryProvider).asData?.value != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      ref.read(deliveryContextProvider.notifier).clear();
+                      ref
+                          .read(browseAllStoresProvider.notifier)
+                          .setEnabled(value: true);
+                      context.go('/');
+                    },
+              child: Text(strings.redesignBrowseAllStores),
             ),
         ],
       ),
     );
   }
+}
+
+Future<(Service?, Object?)> checkSavedDeliveryAddress(
+  WidgetRef ref,
+  Address address, {
+  required bool Function() isCurrent,
+}) async {
+  final shop = ref.read(shopProvider);
+  final keys = ref.read(commandKeysProvider);
+  final customer = ref.read(customerIdProvider);
+  final estimate = await shop.estimate(address.id);
+  final service = estimate.valueOrNull;
+  if (!isCurrent() ||
+      ref.read(customerIdProvider) != customer ||
+      service?.serviceable != true) {
+    return (service, estimate.failureOrNull);
+  }
+  final response = await shop.cart();
+  if (!isCurrent() || ref.read(customerIdProvider) != customer) {
+    return (null, null);
+  }
+  if (response.failureOrNull case final error?) return (service, error);
+  final cart = response.valueOrNull;
+  if (cart != null && cart.addressId != address.id) {
+    final saved = await keys.run((
+      'address',
+      cart.id,
+      cart.revision,
+      address.id,
+    ), (key) => shop.changeAddress(cart, address.id, key));
+    if (!isCurrent() || ref.read(customerIdProvider) != customer) {
+      return (null, null);
+    }
+    if (saved.failureOrNull case final error?) return (service, error);
+  }
+  ref.read(deliveryContextProvider.notifier).select((
+    address: address,
+    postalCode: address.fields.postalCode,
+    service: service!,
+  ));
+  ref.invalidate(cartProvider);
+  return (service, null);
 }
 
 bool validPostal(String value) => RegExp(r'^[1-9][0-9]{5}$').hasMatch(value);
@@ -347,7 +442,10 @@ class _AddressForm extends ConsumerStatefulWidget {
 
 class _AddressFormState extends ConsumerState<_AddressForm> {
   final _form = GlobalKey<FormState>();
+  int _openSection = 0;
+  final _anchor = GlobalKey();
   late final List<TextEditingController> _fields;
+
   bool _busy = false;
   bool _default = false;
   Object? _failure;
@@ -383,7 +481,23 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
   }
 
   Future<void> _save() async {
-    if (_busy || !(_form.currentState?.validate() ?? false)) return;
+    if (_busy) return;
+    if (!(_form.currentState?.validate() ?? false)) {
+      final missingAddress =
+          [8, 3, 4, 5, 6, 7].any((i) => _fields[i].text.trim().isEmpty) ||
+          !validPostal(_fields[8].text.trim());
+      setState(() => _openSection = missingAddress ? 0 : 1);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _anchor.currentContext;
+        if (mounted && target != null) {
+          Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+      return;
+    }
     final values = _fields.map((field) => field.text.trim()).toList();
     final editing = widget.address;
     final phone = values[2];
@@ -450,65 +564,158 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
       strings.addressInstructions,
     ];
     const limits = [40, 120, 32, 160, 160, 120, 100, 100, 6, 160, 500];
-    return ListView(
-      padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-      children: [
-        Form(
-          key: _form,
+    Widget field(int index) => Padding(
+      padding: const EdgeInsets.only(bottom: BrandMetrics.spacingMd),
+      child: TextFormField(
+        controller: _fields[index],
+        enabled: !_busy,
+        maxLength: limits[index],
+        keyboardType: index == 8
+            ? TextInputType.number
+            : index == 2
+            ? TextInputType.phone
+            : TextInputType.text,
+        decoration: InputDecoration(labelText: labels[index], counterText: ''),
+        validator: (value) {
+          final text = value?.trim() ?? '';
+          if (index == 8 && !validPostal(text)) {
+            return strings.postalInvalid;
+          }
+          if (index == 2 &&
+              !RegExp(r'^(?:\+91)?[6-9][0-9]{9}$').hasMatch(text)) {
+            return strings.mobileValidation;
+          }
+          if (index < 9 && text.isEmpty) {
+            return strings.requiredField;
+          }
+          return null;
+        },
+      ),
+    );
+    Widget section(
+      int index,
+      IconData icon,
+      String title,
+      String? hint,
+      List<Widget> fields,
+    ) {
+      final expanded = _openSection == index;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Card(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var index = 0; index < labels.length; index++)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: BrandMetrics.spacingMd,
+              Semantics(
+                expanded: expanded,
+                child: ListTile(
+                  key: expanded ? _anchor : null,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 14,
                   ),
-                  child: TextFormField(
-                    controller: _fields[index],
-                    enabled: !_busy,
-                    maxLength: limits[index],
-                    keyboardType: index == 8
-                        ? TextInputType.number
-                        : index == 2
-                        ? TextInputType.phone
-                        : TextInputType.text,
-                    decoration: InputDecoration(
-                      labelText: labels[index],
-                      counterText: '',
-                    ),
-                    validator: (value) {
-                      final text = value?.trim() ?? '';
-                      if (index == 8 && !validPostal(text)) {
-                        return strings.postalInvalid;
-                      }
-                      if (index == 2 &&
-                          !RegExp(r'^(?:\+91)?[6-9][0-9]{9}$').hasMatch(text)) {
-                        return strings.mobileValidation;
-                      }
-                      if (index < 9 && text.isEmpty) {
-                        return strings.requiredField;
-                      }
-                      return null;
-                    },
+                  leading: CircleAvatar(
+                    backgroundColor: CustomerColors.mint,
+                    foregroundColor: CustomerColors.indigo,
+                    child: Icon(icon),
+                  ),
+                  title: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  subtitle: hint == null ? null : Text(hint),
+                  trailing: Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                  ),
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                    setState(() => _openSection = expanded ? -1 : index);
+                  },
+                ),
+              ),
+              Offstage(
+                offstage: !expanded,
+                child: ExcludeFocus(
+                  excluding: !expanded,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Column(children: fields),
                   ),
                 ),
-              if (widget.address == null)
-                SwitchListTile(
-                  title: Text(strings.setDefault),
-                  value: _default,
-                  onChanged: _busy
-                      ? null
-                      : (enabled) => setState(() => _default = enabled),
-                ),
-              if (_failure != null) Text(failureText(context, _failure)),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(_busy ? strings.shopWorking : strings.shopSave),
               ),
             ],
           ),
         ),
-      ],
+      );
+    }
+
+    return Material(
+      color: const Color(0xfff8f3ff),
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    section(
+                      0,
+                      Icons.location_on_outlined,
+                      strings.shopAddress,
+                      null,
+                      [
+                        for (final i in [8, 3, 4, 5]) field(i),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: field(6)),
+                            const SizedBox(width: 10),
+                            Expanded(child: field(7)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    section(
+                      1,
+                      Icons.person_outline,
+                      strings.cloudRecipient,
+                      strings.cloudRecipientHint,
+                      [field(0), field(1), field(2)],
+                    ),
+                    section(
+                      2,
+                      Icons.article_outlined,
+                      strings.cloudNotes,
+                      strings.cloudNotesHint,
+                      [field(9), field(10)],
+                    ),
+                    if (widget.address == null)
+                      SwitchListTile(
+                        title: Text(strings.setDefault),
+                        value: _default,
+                        onChanged: _busy
+                            ? null
+                            : (enabled) => setState(() => _default = enabled),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (_failure != null) Text(failureText(context, _failure)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+              child: FilledButton(
+                onPressed: _busy ? null : _save,
+                child: Text(
+                  _busy ? strings.shopWorking : strings.cloudSaveAddress,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

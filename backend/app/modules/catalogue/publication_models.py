@@ -154,6 +154,15 @@ class StorePriceVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class StorePriceSupersession(Base):
+    __tablename__ = "store_price_supersessions"
+
+    price_id: Mapped[UUID] = mapped_column(ForeignKey("store_price_versions.id"), primary_key=True)
+    effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    reason: Mapped[str] = mapped_column(String(500))
+
+
 class PublicationCommand(Base):
     __tablename__ = "publication_commands"
 

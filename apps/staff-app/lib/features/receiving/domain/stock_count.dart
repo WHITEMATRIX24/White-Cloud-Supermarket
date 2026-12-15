@@ -8,6 +8,9 @@ typedef CountLine = ({
   int revision,
   int expected,
   int? observed,
+  String? productName,
+  String? batch,
+  String? binCode,
 });
 typedef CountSession = ({
   String id,
@@ -39,12 +42,15 @@ abstract interface class StockCountRepository {
   });
   Future<Result<CountSession>> get(String id);
   Future<Result<CountSession>> submit(PendingCount pending);
+  Future<Result<int>> damageRevision(String lot);
   Future<Result<String>> reportDamage({
     required String lot,
     required String bin,
     required int quantity,
     required String reason,
     required String evidence,
+    required int revision,
+    required String key,
   });
   void cancelReads();
 }

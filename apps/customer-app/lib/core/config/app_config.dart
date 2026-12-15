@@ -16,13 +16,30 @@ abstract final class AppConfig {
 
   static bool get isProd => flavor == Flavor.prod;
 
+  static bool _isDevHost(String host) {
+    if (const {'10.0.2.2', '127.0.0.1', 'localhost'}.contains(host)) {
+      return true;
+    }
+    final parts = host.split('.');
+    if (parts.length != 4) return false;
+    final octets = parts.map(int.tryParse).toList(growable: false);
+    if (octets.any((octet) => octet == null || octet < 0 || octet > 255)) {
+      return false;
+    }
+    final a = octets[0]!;
+    final b = octets[1]!;
+    return a == 10 ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168);
+  }
+
   static Uri get apiOrigin {
     final value = Uri.tryParse(apiBaseUrl);
     final local =
         flavor == Flavor.dev &&
         value != null &&
         value.scheme == 'http' &&
-        const {'10.0.2.2', '127.0.0.1', 'localhost'}.contains(value.host);
+        _isDevHost(value.host);
     if (value == null ||
         value.host.isEmpty ||
         value.userInfo.isNotEmpty ||

@@ -31,6 +31,7 @@ from app.modules.delivery.returns_models import ReturnReceipt
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
 from app.modules.identity.customer_models import CustomerProfile
 from app.modules.identity.customer_otp import OtpSender
+from app.modules.notifications.events import staff_notice
 from app.modules.notifications.providers import otp_sender
 from app.modules.orders.adjustments import adjusted_payable
 from app.modules.orders.carts import Body
@@ -375,6 +376,14 @@ async def authorize_reattempt(
         resource_user_id=body.rider_id,
     ):
         raise CommandProblem(409, "RIDER_NOT_ELIGIBLE")
+    staff_notice(
+        db,
+        user=body.rider_id,
+        store=store,
+        event_type="DELIVERY_ASSIGNED",
+        task=task.id,
+        request=key,
+    )
     task.rider_id = body.rider_id
     task.state = "ASSIGNED"
     order.revision += 1

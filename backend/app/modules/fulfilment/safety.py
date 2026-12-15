@@ -49,6 +49,9 @@ async def _maintain_picks(db, order: Order, at: datetime, key: UUID) -> None:
         order.safety_blocked = True
         await _exception(db, order, "PICK_CUSTODY_RECONCILIATION_REQUIRED", order.id, key)
         return
+    if capacity[1].ends_at <= at or capacity[1].status != "OPEN":
+        order.safety_blocked = True
+        await _exception(db, order, "CAPACITY_WINDOW_UNAVAILABLE", capacity[1].id, key)
     await lock_reservation_skus(db, (item.sku_id for item in await order_items(db, order.id)))
     picked = await picked_allocations(db, task.id)
     unsafe = await unsafe_stock(

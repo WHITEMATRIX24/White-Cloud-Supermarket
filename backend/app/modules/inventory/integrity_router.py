@@ -5,13 +5,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, computed_field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.catalogue.commands import authorize, claim
+from app.modules.catalogue.media_models import ProductMedia
+from app.modules.catalogue.models import ProductVersion, Sku, SkuBarcode
 from app.modules.catalogue.router import (
     READ_ERRORS,
     WRITE_ERRORS,
@@ -34,7 +36,7 @@ from app.modules.inventory.integrity_models import (
     LotBinBalance,
     ReconciliationRun,
 )
-from app.modules.inventory.models import Lot, StoreInventory
+from app.modules.inventory.models import Bin, Lot, StoreInventory
 from app.modules.inventory.reconciliation import reconcile
 from app.modules.platform.stores import active_store_timezone
 
@@ -77,6 +79,9 @@ class Summary(Balances):
     store_id: UUID
     sku_id: UUID
     version: int
+    product_name: str | None = None
+    sku_code: str | None = None
+    pack_size: str | None = None
 
 
 class LotView(Balances):
@@ -91,6 +96,10 @@ class LotView(Balances):
     status: str
     safety_hold: bool
     blocked_cause: str
+    product_name: str | None = None
+    pack_size: str | None = None
+    original_bin_code: str | None = None
+    media_id: UUID | None = None
 
 
 class HoldView(Record):
@@ -102,6 +111,7 @@ class BinView(Balances):
     lot_id: UUID
     bin_id: UUID
     holds: list[HoldView] = []
+    bin_code: str | None = None
 
 
 class LotDetail(LotView):
@@ -125,6 +135,9 @@ class CountLineView(Record):
     evidence_id: UUID | None
     remarks: str | None
     observed_at: datetime | None
+    product_name: str | None = None
+    batch_no: str | None = None
+    bin_code: str | None = None
 
 
 class CountView(Record):
@@ -145,11 +158,15 @@ class CountDetail(CountView):
 
 
 class RequestView(Record):
+    product_name: str | None = None
+    batch_no: str | None = None
+    bin_code: str | None = None
     id: UUID
     store_id: UUID
     lot_id: UUID
     bin_id: UUID
     count_line_id: UUID | None
+    damage_observation_id: UUID | None = None
     maker_id: UUID
     reviewer_id: UUID | None
     evidence_id: UUID
@@ -165,6 +182,9 @@ class RequestView(Record):
 
 
 class DamageView(Record):
+    product_name: str | None = None
+    batch_no: str | None = None
+    bin_code: str | None = None
     id: UUID
     store_id: UUID
     lot_id: UUID
@@ -178,6 +198,17 @@ class DamageView(Record):
     deferred: bool
     request_id: UUID
     created_at: datetime
+
+
+class DamageDisposalView(BaseModel):
+    observation: DamageView
+    product_name: str
+    batch_no: str
+    bin_code: str
+    expected_revision: int
+    blocked_quantity: int
+    request: RequestView | None
+    blocker: str | None
 
 
 class TransferView(BaseModel):
@@ -264,19 +295,144 @@ def _page[T: BaseModel](rows: list, view: type[T], limit: int, *, key: str = "id
     )
 
 
+async def _inventory_display_metadata(db: Db, store_id: UUID, items: list) -> None:
+    """Read existing lot identity and bin names in bounded, store-scoped queries."""
+    lot_ids = {getattr(item, "lot_id", item.id) for item in items}
+    bin_ids = {item.bin_id for item in items}
+    if not items:
+        return
+    lots = {
+        lot_id: (name, batch)
+        for lot_id, name, batch in (
+            await db.execute(
+                select(Lot.id, ProductVersion.name, Lot.batch_no)
+                .join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+                .where(Lot.store_id == store_id, Lot.id.in_(lot_ids))
+            )
+        ).all()
+    }
+    bins = dict(
+        (
+            await db.execute(
+                select(Bin.id, Bin.code).where(Bin.store_id == store_id, Bin.id.in_(bin_ids))
+            )
+        ).all()
+    )
+    for item in items:
+        meta = lots.get(getattr(item, "lot_id", item.id))
+        if meta:
+            item.product_name = meta[0]
+            if not isinstance(item, LotView):
+                item.batch_no = meta[1]
+        if isinstance(item, LotView):
+            item.original_bin_code = bins.get(item.bin_id)
+        else:
+            item.bin_code = bins.get(item.bin_id)
+
+
 @router.get(PREFIX + "/summaries", responses=READ_ERRORS)
 async def summaries(
-    store_id: UUID, db: Db, actor: Actor, after: UUID | None = None, limit: Limit = 50
+    store_id: UUID,
+    db: Db,
+    actor: Actor,
+    after: UUID | None = None,
+    limit: Limit = 50,
+    q: Annotated[str, Query(max_length=100)] = "",
+    sort_by: Literal["product_name", "physical_on_hand", "available", "blocked_on_hand", "sku_code"]
+    | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    stock_state: Literal["AVAILABLE", "OUT_OF_STOCK", "BLOCKED"] | None = None,
+    min_available: Annotated[int | None, Query(ge=0)] = None,
+    max_available: Annotated[int | None, Query(ge=0)] = None,
 ) -> Page[Summary]:
     await authorize(db, actor, store_id, READ)
-    rows = await _rows(
-        db,
-        select(StoreInventory).where(StoreInventory.store_id == store_id),
-        StoreInventory.sku_id,
-        after,
-        limit,
+    latest_version = (
+        select(ProductVersion.id)
+        .where(ProductVersion.sku_id == StoreInventory.sku_id)
+        .order_by(ProductVersion.version.desc(), ProductVersion.id)
+        .limit(1)
+        .correlate(StoreInventory)
+        .scalar_subquery()
     )
-    return _page(rows, Summary, limit, key="sku_id")
+    stmt = (
+        select(
+            StoreInventory,
+            Sku.sku_code,
+            ProductVersion.name,
+            ProductVersion.net_quantity,
+            ProductVersion.quantity_unit,
+        )
+        .join(Sku, Sku.id == StoreInventory.sku_id)
+        .outerjoin(ProductVersion, ProductVersion.id == latest_version)
+        .where(
+            StoreInventory.store_id == store_id,
+            or_(StoreInventory.physical_on_hand > 0, Sku.is_active),
+        )
+    )
+    if q.strip():
+        search = q.strip()
+        stmt = stmt.where(
+            or_(
+                ProductVersion.name.icontains(search, autoescape=True),
+                ProductVersion.brand.icontains(search, autoescape=True),
+                select(SkuBarcode.id)
+                .where(
+                    SkuBarcode.sku_id == StoreInventory.sku_id,
+                    SkuBarcode.retired_at.is_(None),
+                    SkuBarcode.normalized_code.icontains(search, autoescape=True),
+                )
+                .exists(),
+                Sku.sku_code.icontains(search, autoescape=True),
+            )
+        )
+    available = StoreInventory.sellable_on_hand - StoreInventory.reserved
+    if stock_state == "AVAILABLE":
+        stmt = stmt.where(available > 0)
+    elif stock_state == "OUT_OF_STOCK":
+        stmt = stmt.where(available == 0)
+    elif stock_state == "BLOCKED":
+        stmt = stmt.where(StoreInventory.blocked_on_hand > 0)
+    if min_available is not None:
+        stmt = stmt.where(available >= min_available)
+    if max_available is not None:
+        stmt = stmt.where(available <= max_available)
+    if min_available is not None and max_available is not None and min_available > max_available:
+        raise CommandProblem(422, "INVALID_QUANTITY_RANGE")
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = {
+            "product_name": ProductVersion.name,
+            "physical_on_hand": StoreInventory.physical_on_hand,
+            "available": available,
+            "blocked_on_hand": StoreInventory.blocked_on_hand,
+            "sku_code": Sku.sku_code,
+        }[sort_by or "product_name"]
+        stmt = stmt.order_by(
+            (col.asc() if direction == "asc" else col.desc()).nulls_last(), StoreInventory.sku_id
+        ).offset(offset)
+    else:
+        if after:
+            stmt = stmt.where(StoreInventory.sku_id > after)
+        stmt = stmt.order_by(StoreInventory.sku_id)
+    rows = (await db.execute(stmt.limit(limit + 1))).all()
+    return Page(
+        items=[
+            Summary(
+                **Summary.model_validate(stock).model_dump(
+                    exclude={"available", "product_name", "sku_code", "pack_size"}
+                ),
+                product_name=name,
+                sku_code=code,
+                pack_size=f"{quantity.normalize():f} {unit}"
+                if quantity is not None and unit
+                else None,
+            )
+            for stock, code, name, quantity, unit in rows[:limit]
+        ],
+        next_after=rows[limit - 1][0].sku_id if len(rows) > limit else None,
+    )
 
 
 @router.get(PREFIX + "/lots", responses=READ_ERRORS)
@@ -288,9 +444,76 @@ async def lots(
     bin_id: UUID | None = None,
     after: UUID | None = None,
     limit: Limit = 50,
+    q: Annotated[str, Query(max_length=100)] = "",
+    sort_by: Literal[
+        "product_name", "physical_on_hand", "available", "blocked_on_hand", "batch_no", "expires_on"
+    ]
+    | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    stock_state: Literal["AVAILABLE", "OUT_OF_STOCK", "BLOCKED"] | None = None,
+    min_available: Annotated[int | None, Query(ge=0)] = None,
+    max_available: Annotated[int | None, Query(ge=0)] = None,
+    expires_before: date | None = None,
+    shelf: Annotated[str | None, Query(max_length=100)] = None,
 ) -> Page[LotView]:
     await authorize(db, actor, store_id, READ)
-    stmt = select(Lot).where(Lot.store_id == store_id)
+    media_id = (
+        select(ProductMedia.id)
+        .where(
+            ProductMedia.store_id == store_id,
+            ProductMedia.version_id == Lot.product_version_id,
+            ProductMedia.state == "PUBLISHED",
+        )
+        .order_by(ProductMedia.display_order, ProductMedia.id)
+        .limit(1)
+        .correlate(Lot)
+        .scalar_subquery()
+    )
+    stmt = (
+        select(
+            Lot,
+            ProductVersion.name,
+            ProductVersion.net_quantity,
+            ProductVersion.quantity_unit,
+            Bin.code,
+            media_id,
+        )
+        .join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+        .join(Bin, (Bin.id == Lot.bin_id) & (Bin.store_id == store_id))
+        .where(
+            Lot.store_id == store_id,
+            or_(
+                Lot.physical_on_hand > 0,
+                select(Sku.id).where(Sku.id == Lot.sku_id, Sku.is_active).exists(),
+            ),
+        )
+    )
+    if q.strip():
+        search = q.strip()
+        stmt = stmt.where(
+            or_(
+                ProductVersion.name.icontains(search, autoescape=True),
+                ProductVersion.brand.icontains(search, autoescape=True),
+                select(SkuBarcode.id)
+                .where(
+                    SkuBarcode.sku_id == Lot.sku_id,
+                    SkuBarcode.retired_at.is_(None),
+                    SkuBarcode.normalized_code.icontains(search, autoescape=True),
+                )
+                .exists(),
+                Lot.batch_no.icontains(search, autoescape=True),
+                select(LotBinBalance.lot_id)
+                .join(Bin, (Bin.id == LotBinBalance.bin_id) & (Bin.store_id == store_id))
+                .where(
+                    LotBinBalance.lot_id == Lot.id,
+                    LotBinBalance.store_id == store_id,
+                    Bin.code.icontains(search, autoescape=True),
+                )
+                .correlate(Lot)
+                .exists(),
+            )
+        )
     if sku_id:
         stmt = stmt.where(Lot.sku_id == sku_id)
     if bin_id:
@@ -304,7 +527,76 @@ async def lots(
             )
             .exists()
         )
-    return _page(await _rows(db, stmt, Lot.id, after, limit), LotView, limit)
+    available = Lot.sellable_on_hand - Lot.reserved
+    if stock_state == "AVAILABLE":
+        stmt = stmt.where(available > 0)
+    elif stock_state == "OUT_OF_STOCK":
+        stmt = stmt.where(available == 0)
+    elif stock_state == "BLOCKED":
+        stmt = stmt.where(Lot.blocked_on_hand > 0)
+    if min_available is not None:
+        stmt = stmt.where(available >= min_available)
+    if max_available is not None:
+        stmt = stmt.where(available <= max_available)
+    if min_available is not None and max_available is not None and min_available > max_available:
+        raise CommandProblem(422, "INVALID_QUANTITY_RANGE")
+    if expires_before:
+        stmt = stmt.where(Lot.expires_on <= expires_before)
+    if shelf:
+        stmt = stmt.where(
+            select(LotBinBalance.lot_id)
+            .join(Bin, (Bin.id == LotBinBalance.bin_id) & (Bin.store_id == store_id))
+            .where(
+                LotBinBalance.store_id == store_id,
+                LotBinBalance.lot_id == Lot.id,
+                LotBinBalance.physical_on_hand > 0,
+                Bin.code.icontains(shelf, autoescape=True),
+            )
+            .correlate(Lot)
+            .exists()
+        )
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = {
+            "product_name": ProductVersion.name,
+            "physical_on_hand": Lot.physical_on_hand,
+            "available": available,
+            "blocked_on_hand": Lot.blocked_on_hand,
+            "batch_no": Lot.batch_no,
+            "expires_on": Lot.expires_on,
+        }[sort_by or "product_name"]
+        stmt = stmt.order_by(
+            (col.asc() if direction == "asc" else col.desc()).nulls_last(), Lot.id
+        ).offset(offset)
+    else:
+        if after:
+            stmt = stmt.where(Lot.id > after)
+        stmt = stmt.order_by(Lot.id)
+    rows = (await db.execute(stmt.limit(limit + 1))).all()
+    return Page(
+        items=[
+            LotView(
+                **LotView.model_validate(lot).model_dump(
+                    exclude={
+                        "available",
+                        "product_name",
+                        "pack_size",
+                        "original_bin_code",
+                        "media_id",
+                    }
+                ),
+                product_name=name,
+                pack_size=f"{quantity.normalize():f} {unit}"
+                if quantity is not None and unit
+                else None,
+                original_bin_code=code,
+                media_id=image,
+            )
+            for lot, name, quantity, unit, code, image in rows[:limit]
+        ],
+        next_after=rows[limit - 1][0].id if len(rows) > limit else None,
+    )
 
 
 @router.get(PREFIX + "/lots/{lot_id}", responses=READ_ERRORS)
@@ -313,12 +605,13 @@ async def lot_detail(store_id: UUID, lot_id: UUID, db: Db, actor: Actor) -> LotD
     # One SQL statement provides a coherent snapshot of the counters and cause quantities.
     rows = (
         await db.execute(
-            select(Lot, StoreInventory.version, LotBinBalance, BlockedCustody)
+            select(Lot, StoreInventory.version, LotBinBalance, BlockedCustody, Bin.code)
             .join(
                 StoreInventory,
                 (StoreInventory.store_id == Lot.store_id) & (StoreInventory.sku_id == Lot.sku_id),
             )
             .outerjoin(LotBinBalance, LotBinBalance.lot_id == Lot.id)
+            .outerjoin(Bin, (Bin.id == LotBinBalance.bin_id) & (Bin.store_id == store_id))
             .outerjoin(
                 BlockedCustody,
                 (BlockedCustody.lot_id == LotBinBalance.lot_id)
@@ -331,12 +624,13 @@ async def lot_detail(store_id: UUID, lot_id: UUID, db: Db, actor: Actor) -> LotD
     if not rows:
         raise CommandProblem(404, "LOT_NOT_FOUND")
     bins = {}
-    for _, _, bin_row, hold in rows:
+    for _, _, bin_row, hold, code in rows:
         if bin_row:
             view = bins.setdefault(bin_row.bin_id, BinView.model_validate(bin_row))
+            view.bin_code = code
             if hold:
                 view.holds.append(HoldView.model_validate(hold))
-    lot, revision, _, _ = rows[0]
+    lot, revision, _, _, _ = rows[0]
     return LotDetail(
         **LotView.model_validate(lot).model_dump(exclude={"available"}),
         revision=revision,
@@ -382,6 +676,7 @@ async def expiry(
                     expiry_state=assessed,
                 )
             )
+    await _inventory_display_metadata(db, store_id, items)
     return Page(
         items=items, next_after=candidates[limit - 1].id if len(candidates) > limit else None
     )
@@ -397,8 +692,16 @@ async def _timezone(db: AsyncSession, store_id: UUID) -> str:
 async def _count_detail(db: Db, session: CountSession) -> CountDetail:
     lines = (
         await db.execute(
-            select(*CountLine.__table__.c, Lot.sku_id)
+            select(
+                *CountLine.__table__.c,
+                Lot.sku_id,
+                Lot.batch_no,
+                ProductVersion.name.label("product_name"),
+                Bin.code.label("bin_code"),
+            )
             .join(Lot, Lot.id == CountLine.lot_id)
+            .join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+            .join(Bin, (Bin.id == CountLine.bin_id) & (Bin.store_id == session.store_id))
             .where(CountLine.session_id == session.id)
             .order_by(CountLine.lot_id, CountLine.bin_id)
         )
@@ -437,7 +740,20 @@ async def list_counts(
     return _page(
         await _rows(
             db,
-            select(CountSession).where(CountSession.store_id == store_id),
+            select(CountSession).where(
+                CountSession.store_id == store_id,
+                or_(
+                    CountSession.submitted_at.is_not(None),
+                    select(CountLine.id)
+                    .join(Lot, Lot.id == CountLine.lot_id)
+                    .join(Sku, Sku.id == Lot.sku_id)
+                    .where(
+                        CountLine.session_id == CountSession.id,
+                        or_(Sku.is_active, Lot.physical_on_hand > 0),
+                    )
+                    .exists(),
+                ),
+            ),
             CountSession.id,
             after,
             limit,
@@ -524,12 +840,62 @@ async def list_requests(
     pending_only: bool = True,
     after: UUID | None = None,
     limit: Limit = 50,
+    q: Annotated[str, Query(max_length=100)] = "",
+    sort_by: Literal["created_at", "quantity", "cause", "product_name", "state", "kind"]
+    | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    cause: Annotated[str | None, Query(max_length=32)] = None,
+    min_quantity: Annotated[int | None, Query(ge=0)] = None,
+    request_state: Literal["PENDING", "APPROVED", "REJECTED"] | None = None,
 ) -> Page[RequestView]:
     await authorize(db, actor, store_id, REVIEW)
     stmt = select(InventoryRequest).where(InventoryRequest.store_id == store_id)
-    if pending_only:
+    if request_state:
+        stmt = stmt.where(InventoryRequest.state == request_state)
+    elif pending_only:
         stmt = stmt.where(InventoryRequest.state == "PENDING")
-    return _page(await _rows(db, stmt, InventoryRequest.id, after, limit), RequestView, limit)
+    if q.strip() or sort_by == "product_name":
+        stmt = stmt.join(
+            Lot, (Lot.id == InventoryRequest.lot_id) & (Lot.store_id == store_id)
+        ).join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+    if q.strip():
+        stmt = stmt.where(
+            or_(
+                ProductVersion.name.icontains(q.strip(), autoescape=True),
+                Lot.batch_no.icontains(q.strip(), autoescape=True),
+            )
+        )
+    if cause:
+        stmt = stmt.where(InventoryRequest.cause == cause)
+    if min_quantity is not None:
+        stmt = stmt.where(InventoryRequest.quantity >= min_quantity)
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = {
+            "created_at": InventoryRequest.created_at,
+            "quantity": InventoryRequest.quantity,
+            "cause": InventoryRequest.cause,
+            "product_name": ProductVersion.name,
+            "state": InventoryRequest.state,
+            "kind": InventoryRequest.kind,
+        }[sort_by or "created_at"]
+        found = list(
+            await db.scalars(
+                stmt.order_by(
+                    (col.asc() if direction == "asc" else col.desc()).nulls_last(),
+                    InventoryRequest.id,
+                )
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        )
+    else:
+        found = await _rows(db, stmt, InventoryRequest.id, after, limit)
+    page = _page(found, RequestView, limit)
+    await _inventory_display_metadata(db, store_id, page.items)
+    return page
 
 
 @router.post(MANAGER + "/requests/{request_id}/decision")
@@ -568,11 +934,124 @@ async def damage(
 
 @router.get(MANAGER + "/damage-reports", responses=READ_ERRORS)
 async def list_damage(
-    store_id: UUID, db: Db, actor: Actor, after: UUID | None = None, limit: Limit = 50
+    store_id: UUID,
+    db: Db,
+    actor: Actor,
+    after: UUID | None = None,
+    limit: Limit = 50,
+    q: Annotated[str, Query(max_length=100)] = "",
+    sort_by: Literal["created_at", "quantity", "cause", "product_name"] | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    cause: Annotated[str | None, Query(max_length=32)] = None,
+    min_quantity: Annotated[int | None, Query(ge=0)] = None,
 ) -> Page[DamageView]:
     await authorize(db, actor, store_id, REVIEW)
     stmt = select(DamageObservation).where(DamageObservation.store_id == store_id)
-    return _page(await _rows(db, stmt, DamageObservation.id, after, limit), DamageView, limit)
+    if q.strip() or sort_by == "product_name":
+        stmt = stmt.join(
+            Lot, (Lot.id == DamageObservation.lot_id) & (Lot.store_id == store_id)
+        ).join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+    if q.strip():
+        stmt = stmt.where(
+            or_(
+                ProductVersion.name.icontains(q.strip(), autoescape=True),
+                Lot.batch_no.icontains(q.strip(), autoescape=True),
+            )
+        )
+    if cause:
+        stmt = stmt.where(DamageObservation.cause == cause)
+    if min_quantity is not None:
+        stmt = stmt.where(DamageObservation.quantity >= min_quantity)
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = {
+            "created_at": DamageObservation.created_at,
+            "quantity": DamageObservation.quantity,
+            "cause": DamageObservation.cause,
+            "product_name": ProductVersion.name,
+        }[sort_by or "created_at"]
+        found = list(
+            await db.scalars(
+                stmt.order_by(
+                    (col.asc() if direction == "asc" else col.desc()).nulls_last(),
+                    DamageObservation.id,
+                )
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        )
+    else:
+        found = await _rows(db, stmt, DamageObservation.id, after, limit)
+    page = _page(found, DamageView, limit)
+    await _inventory_display_metadata(db, store_id, page.items)
+    return page
+
+
+@router.get(MANAGER + "/damage-reports/{observation_id}/disposal", responses=READ_ERRORS)
+async def damage_disposal_plan(
+    store_id: UUID, observation_id: UUID, db: Db, actor: Actor
+) -> DamageDisposalView:
+    await authorize(db, actor, store_id, REVIEW)
+    report = await operations.damage_record(db, store_id, observation_id)
+    lot = await db.get(Lot, report.lot_id)
+    summary = await db.get(StoreInventory, (store_id, lot.sku_id))
+    product = await db.get(ProductVersion, lot.product_version_id)
+    location = await db.get(Bin, report.bin_id)
+    hold = await db.get(BlockedCustody, (report.lot_id, report.bin_id, "DAMAGE"))
+    quantity = hold.quantity if hold else 0
+    request = await operations.damage_disposal_status(db, report)
+    blocker = None
+    if not request or request.state == "REJECTED":
+        blocker = (
+            "A different authorized employee must review your own damage report."
+            if report.actor_id == actor.user_id
+            else await operations.damage_disposal_blocker(db, report)
+        )
+        if not blocker and (lot.safety_hold or lot.reserved or lot.picked_for_orders):
+            blocker = "Resolve stock allocations or safety holds first."
+        if not blocker and quantity < report.quantity:
+            blocker = "Damaged quantity is no longer held in this bin. Reconcile stock first."
+    return DamageDisposalView(
+        observation=DamageView.model_validate(report),
+        product_name=product.name,
+        batch_no=lot.batch_no,
+        bin_code=location.code,
+        expected_revision=summary.version,
+        blocked_quantity=quantity,
+        request=RequestView.model_validate(request) if request else None,
+        blocker=blocker,
+    )
+
+
+@router.post(MANAGER + "/damage-reports/{observation_id}/disposal/approve")
+async def approve_damage_disposal(
+    store_id: UUID,
+    observation_id: UUID,
+    body: operations.DamageDisposalApproval,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> RequestView:
+    async def execute() -> RequestView:
+        return RequestView.model_validate(
+            await operations.approve_damage_disposal(
+                db, store_id, observation_id, actor.user_id, key, body
+            )
+        )
+
+    return await _write(
+        db,
+        actor,
+        key,
+        store_id,
+        REVIEW,
+        f"damage:{observation_id}:disposal:approve",
+        body,
+        RequestView,
+        execute,
+    )
 
 
 @router.post(PREFIX + "/bin-transfers")

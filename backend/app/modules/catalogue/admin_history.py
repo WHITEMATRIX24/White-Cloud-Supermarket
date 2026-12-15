@@ -12,6 +12,7 @@ from app.modules.authenticity.models import LotAuthenticityDecision, ProductAuth
 from app.modules.catalogue.publication_models import (
     ProductDataDecision,
     StoreListing,
+    StorePriceSupersession,
     StorePriceVersion,
 )
 from app.modules.catalogue.router import READ_ERRORS, Actor, Db, WorkflowRoute
@@ -141,6 +142,14 @@ async def operational_history(
         if after:
             query = query.where(StorePriceVersion.id > after)
         records = list(await db.scalars(query.order_by(StorePriceVersion.id).limit(limit + 1)))
+        supersessions = {
+            entry.price_id: entry.effective_at
+            for entry in await db.scalars(
+                select(StorePriceSupersession).where(
+                    StorePriceSupersession.price_id.in_([r.id for r in records])
+                )
+            )
+        }
         entries = [
             HistoryEntry(
                 id=row.id,
@@ -153,7 +162,7 @@ async def operational_history(
                 resource_id=row.listing_id,
                 price_paise=row.price_paise,
                 starts_at=row.starts_at,
-                ends_at=row.ends_at,
+                ends_at=supersessions.get(row.id, row.ends_at),
             )
             for row in records[:limit]
         ]

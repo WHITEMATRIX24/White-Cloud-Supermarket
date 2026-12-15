@@ -95,12 +95,27 @@ class OfflineEvidence {
     String draft, {
     required bool local,
     int? revision,
+    String category = 'LABEL',
   }) async {
     if (!offlineEvidenceSupported ||
         bytes.isEmpty ||
         bytes.length > maxBytes ||
         !_uuid.hasMatch(draft) ||
-        !const {'image/jpeg', 'image/png'}.contains(mime)) {
+        !const {'image/jpeg', 'image/png'}.contains(mime) ||
+        !const {
+          'LABEL',
+          'FRONT',
+          'BACK',
+          'LOT',
+          'PRINTED_MRP',
+          'INGREDIENTS',
+          'NUTRITION',
+          'ALLERGEN',
+          'REGULATORY',
+          'BATCH_MANUFACTURE',
+          'EXPIRY',
+          'PRODUCT_IMAGE',
+        }.contains(category)) {
       return const Result.err(ServerFailure(code: 'LABEL_FILE_INVALID'));
     }
     try {
@@ -116,7 +131,7 @@ class OfflineEvidence {
         'draft': draft,
         'local': local,
         'mime': mime,
-        'category': 'LABEL',
+        'category': category,
         'checksum': sha256.convert(bytes).toString(),
         'captured': DateTime.now().toUtc().toIso8601String(),
         'revision': ?revision,

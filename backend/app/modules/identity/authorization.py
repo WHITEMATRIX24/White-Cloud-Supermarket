@@ -55,6 +55,7 @@ class PermissionCode(StrEnum):
 class ActorContext:
     user_id: UUID
     mfa_verified: bool = False
+    session_id: UUID | None = None
 
 
 async def has_permission(

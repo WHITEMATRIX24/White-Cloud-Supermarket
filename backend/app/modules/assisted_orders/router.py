@@ -10,7 +10,7 @@ from sqlalchemy import or_, select
 from app.core.config import settings
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
-from app.modules.assisted_orders import service
+from app.modules.assisted_orders import manage, service
 from app.modules.assisted_orders.models import (
     AssistedOrderSession,
     AssistedPaymentMessage,
@@ -348,4 +348,75 @@ async def confirm(
         body,
         service.AssistedOrderView,
         execute,
+    )
+
+
+@router.get("/sessions/{session_id}/order")
+async def manage_order(
+    store_id: UUID, session_id: UUID, db: Db, actor: Actor
+) -> manage.ManageOrder:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    return await manage.detail(db, actor.user_id, store_id, session_id)
+
+
+@router.post("/sessions/{session_id}/order/revise")
+async def revise_order(
+    store_id: UUID,
+    session_id: UUID,
+    body: manage.ManageAction,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> manage.RevisionResult:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"assisted:{session_id}:revise",
+        body,
+        manage.RevisionResult,
+        lambda: manage.revise(db, actor.user_id, store_id, session_id, body, key),
+    )
+
+
+@router.post("/sessions/{session_id}/order/cancel")
+async def cancel_placed_order(
+    store_id: UUID,
+    session_id: UUID,
+    body: manage.ManageAction,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> service.OrderRef:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"assisted:{session_id}:cancel",
+        body,
+        service.OrderRef,
+        lambda: manage.cancel(db, actor.user_id, store_id, session_id, body, key),
+    )
+
+
+@router.post("/sessions/{session_id}/order/resend")
+async def resend_order_link(
+    store_id: UUID,
+    session_id: UUID,
+    body: manage.ManageAction,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> service.OrderRef:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"assisted:{session_id}:resend",
+        body,
+        service.OrderRef,
+        lambda: manage.resend(db, actor.user_id, store_id, session_id, body, key),
     )

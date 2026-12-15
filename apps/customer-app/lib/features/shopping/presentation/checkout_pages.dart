@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
+import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/address_pages.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/catalogue_pages.dart'
+    show ProductPicture;
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
@@ -49,59 +53,172 @@ class _CartPageState extends ConsumerState<CartPage> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     return ShopPage(
-      title: strings.tabCart,
+      title: strings.redesignMyCart,
+      showAppBar: false,
       child: ShopAsync(
         ref.watch(cartProvider),
         retry: () => ref.invalidate(cartProvider),
         builder: (cart) {
           if (cart == null || cart.lines.isEmpty) {
-            return EmptyView(
-              message: strings.cartEmpty,
-              icon: Icons.shopping_cart_outlined,
-              actionLabel: strings.shopBrowse,
-              onAction: () => context.go('/'),
+            return Center(
+              child: SingleChildScrollView(
+                child: CloudEmpty(
+                  CloudArt.cart,
+                  strings.cartEmpty,
+                  action: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                    ),
+                    onPressed: () => context.go('/'),
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(Icons.arrow_forward),
+                    label: Text(strings.shopBrowse),
+                  ),
+                ),
+              ),
             );
           }
+          final pending = cart.pendingOrderId;
           final subtotal = cart.lines.fold<int>(
             0,
             (sum, line) =>
                 sum + (line.currentPrice ?? line.advisoryPrice) * line.quantity,
           );
+          final units = cart.lines.fold<int>(
+            0,
+            (sum, line) => sum + line.quantity,
+          );
           final selected = ref.watch(resolvedDeliveryProvider).value?.address;
-          return _PurchaseLayout(
+          final fee = selected?.id == cart.addressId
+              ? ref
+                    .watch(_workloadProvider((cart.addressId, units)))
+                    .value
+                    ?.feePaise
+              : null;
+          final saving = cart.lines.fold(0, (sum, line) {
+            final product = ref
+                .watch(productProvider((cart.storeId, line.sku)))
+                .value;
+            final price = line.currentPrice ?? line.advisoryPrice;
+            return sum +
+                (product != null && product.mrp > price
+                    ? (product.mrp - price) * line.quantity
+                    : 0);
+          });
+          return CustomerActionLayout(
+            raised: false,
             body: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      strings.redesignMyCart,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  StatusPill(strings.redesignItems(units)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (pending != null) ...[
+                CustomerNote(
+                  icon: Icons.schedule_rounded,
+                  title: strings.cartPendingTitle,
+                  body: strings.cartPendingBody,
+                ),
+                const SizedBox(height: 12),
+              ],
+              Card(
+                child: Column(
+                  children: [
+                    for (final (index, line) in cart.lines.indexed) ...[
+                      if (index > 0) const Divider(indent: 14, endIndent: 14),
+                      _CartItem(
+                        cart: cart,
+                        line: line,
+                        busy: _busy || pending != null,
+                        onQuantity: (count) => _quantity(cart, line, count),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.location_on_outlined),
-                  title: Text(strings.shopAddress),
+                  leading: const CustomerBadge(
+                    Icons.location_on_outlined,
+                    mint: true,
+                  ),
+                  title: Text(
+                    selected?.id == cart.addressId
+                        ? '${strings.shopDeliverTo} ${selected!.fields.label}'
+                        : strings.shopAddress,
+                  ),
                   subtitle: Text(
                     selected?.id == cart.addressId
-                        ? selected!.fields.label
+                        ? '${selected!.fields.locality} · ${selected.fields.postalCode}'
                         : strings.chooseCartAddress,
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/delivery'),
+                  onTap: pending == null
+                      ? () => context.push('/delivery')
+                      : null,
                 ),
               ),
               if (_error != null) Text(failureText(context, _error)),
-              for (final line in cart.lines)
-                _CartItem(
-                  cart: cart,
-                  line: line,
-                  busy: _busy,
-                  onQuantity: (count) => _quantity(cart, line, count),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.redesignBill,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      AmountRow(strings.cartEstSubtotal, subtotal),
+                      if (fee != null) ...[
+                        AmountRow(strings.feeEstimate, fee),
+                        const Divider(),
+                        AmountRow(
+                          strings.redesignEstimatedTotal,
+                          subtotal + fee,
+                          strong: true,
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Text(
+                        strings.cartAvailability,
+                        style: const TextStyle(color: CustomerColors.muted),
+                      ),
+                      if (saving > 0) ...[
+                        const SizedBox(height: 8),
+                        CustomerNote(
+                          icon: Icons.check_rounded,
+                          title: strings.redesignSave(compactMoney(saving)),
+                          mint: true,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
+              ),
             ],
             footer: [
-              AmountRow(strings.cartEstSubtotal, subtotal, strong: true),
-              Text(strings.cartAvailability),
-              FilledButton(
-                onPressed:
-                    _busy ||
-                        cart.lines.any((line) => line.status == 'UNAVAILABLE')
+              CustomerPrimaryButton(
+                label: pending != null
+                    ? strings.cartResumeOrder
+                    : strings.redesignCheckout,
+                onPressed: pending != null
+                    ? () => context.push('/orders/$pending')
+                    : _busy ||
+                          cart.lines.any((line) => line.status == 'UNAVAILABLE')
                     ? null
                     : () => context.push('/checkout'),
-                child: Text(strings.checkoutTitle),
               ),
             ],
           );
@@ -128,50 +245,100 @@ class _CartItem extends ConsumerWidget {
     final strings = context.l10n;
     final product = ref.watch(productProvider((cart.storeId, line.sku))).value;
     final price = line.currentPrice ?? line.advisoryPrice;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              product?.name ?? strings.cartUnknownProduct,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Text(money(price)),
-            if (line.status != 'AVAILABLE')
-              StatusPill(
-                line.status == 'PRICE_CHANGED'
-                    ? strings.priceChanged
-                    : strings.productUnavailable,
-                warning: true,
+    return Padding(
+      padding: const EdgeInsets.all(13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 74,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: ColoredBox(
+                color: const Color(0xffdceef8),
+                child: product == null
+                    ? const SizedBox(
+                        height: 74,
+                        child: Icon(Icons.inventory_2_outlined),
+                      )
+                    : ProductPicture(
+                        store: cart.storeId,
+                        product: product,
+                        height: 74,
+                      ),
               ),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  tooltip: strings.productDecrease,
-                  onPressed: busy || line.quantity <= 1
-                      ? null
-                      : () => onQuantity(line.quantity - 1),
-                  icon: const Icon(Icons.remove),
+                Text(
+                  product?.name ?? strings.cartUnknownProduct,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text('${line.quantity}'),
-                IconButton(
-                  tooltip: strings.productIncrease,
-                  onPressed: busy || line.quantity >= line.available
-                      ? null
-                      : () => onQuantity(line.quantity + 1),
-                  icon: const Icon(Icons.add),
-                ),
-                TextButton(
-                  onPressed: busy ? null : () => onQuantity(0),
-                  child: Text(strings.shopRemove),
+                if (product != null)
+                  Text(
+                    '${product.netQuantity} ${product.unit}',
+                    style: const TextStyle(color: CustomerColors.muted),
+                  ),
+                if (cart.pendingOrderId == null && line.status != 'AVAILABLE')
+                  StatusPill(
+                    line.status == 'PRICE_CHANGED'
+                        ? strings.priceChanged
+                        : strings.productUnavailable,
+                    warning: true,
+                  ),
+                Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      compactMoney(price),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: CustomerColors.lavender,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: line.quantity == 1
+                                ? strings.shopRemove
+                                : strings.productDecrease,
+                            onPressed: busy
+                                ? null
+                                : () => onQuantity(line.quantity - 1),
+                            icon: const Icon(Icons.remove, size: 17),
+                          ),
+                          Text(
+                            '${line.quantity}',
+                            style: const TextStyle(
+                              color: CustomerColors.indigo,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: strings.productIncrease,
+                            onPressed: busy || line.quantity >= line.available
+                                ? null
+                                : () => onQuantity(line.quantity + 1),
+                            icon: const Icon(Icons.add, size: 17),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -194,6 +361,8 @@ class CheckoutPage extends ConsumerStatefulWidget {
 
 class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   Quote? _quote;
+  String _paymentMode = 'ONLINE';
+  Service? _addressService;
   bool _busy = false;
   bool _uncertain = false;
   Object? _error;
@@ -223,6 +392,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     setState(() {
       _busy = false;
       _quote = response.valueOrNull;
+      if (!(_quote?.paymentModes.contains(_paymentMode) ?? false)) {
+        _paymentMode = 'ONLINE';
+      }
       _error = response.failureOrNull;
     });
     if (_quote == null) {
@@ -249,12 +421,13 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       'place',
       quote.id,
       quote.cartRevision,
-    ), (key) => shop.place(quote, key));
+      _paymentMode,
+    ), (key) => shop.place(quote, key, paymentMode: _paymentMode));
     if (!mounted) return;
     final result = placed.valueOrNull;
     if (result != null) {
       ref.invalidate(cartProvider);
-      context.go('/orders/${result.id}');
+      context.go('/orders/${result.id}?placed=1');
       return;
     }
     final failure = placed.failureOrNull;
@@ -269,6 +442,27 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       if (!uncertain) _quote = null;
     });
     if (!uncertain) ref.invalidate(cartProvider);
+  }
+
+  Future<void> _selectAddress(Address address) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _quote = null;
+      _error = null;
+      _addressService = null;
+    });
+    final (service, error) = await checkSavedDeliveryAddress(
+      ref,
+      address,
+      isCurrent: () => mounted,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+      _addressService = service?.serviceable == false ? service : null;
+    });
   }
 
   @override
@@ -308,6 +502,23 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
               onAction: () => context.go('/cart'),
             );
           }
+          if (cart.pendingOrderId case final pending?) {
+            return CustomerActionLayout(
+              body: [
+                CustomerNote(
+                  icon: Icons.schedule_rounded,
+                  title: strings.cartPendingTitle,
+                  body: strings.cartPendingBody,
+                ),
+              ],
+              footer: [
+                CustomerPrimaryButton(
+                  label: strings.cartResumeOrder,
+                  onPressed: () => context.go('/orders/$pending'),
+                ),
+              ],
+            );
+          }
           final selection = ref.watch(resolvedDeliveryProvider).value;
           final address = selection?.address;
           final hasAddress =
@@ -326,61 +537,203 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
             (sum, line) => sum + line.quantity,
           );
           final workload = (cart.addressId, units);
-          return _PurchaseLayout(
+          final workloadRead = hasAddress
+              ? ref.watch(_workloadProvider(workload))
+              : null;
+          final estimatedFee = workloadRead?.value?.feePaise;
+          final estimatedItems = cart.lines.fold<int>(
+            0,
+            (value, line) =>
+                value +
+                (line.currentPrice ?? line.advisoryPrice) * line.quantity,
+          );
+          final step = quote == null || expired ? 1 : 2;
+          return CustomerActionLayout(
             body: [
-              Card(
-                child: ListTile(
-                  title: Text(strings.shopAddress),
-                  subtitle: Text(
-                    hasAddress
-                        ? '${address!.fields.building}, ${address.fields.street}, ${address.fields.postalCode}'
-                        : strings.chooseCartAddress,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/delivery'),
+              CheckoutSteps(step: step),
+              const SizedBox(height: 13),
+              Text(
+                strings.redesignCheckoutStep(step),
+                style: const TextStyle(
+                  color: CustomerColors.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .8,
                 ),
               ),
-              if (hasAddress && quote == null)
+              Text(
+                step == 1 ? strings.shopAddress : strings.redesignReviewOrder,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 11),
+              ShopAsync(
+                ref.watch(addressesProvider),
+                retry: () => ref.invalidate(addressesProvider),
+                builder: (addresses) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 9,
+                  children: [
+                    for (final entry in addresses)
+                      _CheckoutAddress(
+                        address: entry,
+                        selected: hasAddress && address?.id == entry.id,
+                        onSelect: _busy || hasAddress && address?.id == entry.id
+                            ? null
+                            : () => _selectAddress(entry),
+                      ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.add),
+                      onPressed: _busy
+                          ? null
+                          : () => context.push('/addresses/new'),
+                      label: Text(strings.redesignAddDeliveryAddress),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_addressService case final service?)
+                DeliverySummary(service)
+              else if (workloadRead != null && quote == null)
                 ShopAsync(
-                  ref.watch(_workloadProvider(workload)),
+                  workloadRead,
                   retry: () => ref.invalidate(_workloadProvider(workload)),
-                  builder: DeliverySummary.new,
+                  builder: (service) =>
+                      service.serviceable &&
+                          service.isOpen &&
+                          service.hasCapacity
+                      ? CustomerNote(
+                          icon: Icons.local_shipping_outlined,
+                          title: strings.redesignEstimate,
+                          body: service.window == null
+                              ? strings.redesignEstimateBody
+                              : '${windowLabel(service.window!)}\n${strings.redesignEstimateBody}',
+                          mint: true,
+                        )
+                      : DeliverySummary(service),
                 ),
-              if (_error != null) Text(failureText(context, _error)),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    failureText(context, _error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               if (quote != null) ...[
-                for (final line in quote.lines)
-                  AmountRow('${line.name} × ${line.quantity}', line.tax.gross),
-                const Divider(),
-                AmountRow(strings.checkoutSubtotal, quote.merchandise),
-                AmountRow(strings.checkoutDelivery, quote.deliveryFee),
-                AmountRow(strings.checkoutTax, quote.totalTax),
-                if (quote.addedTax > 0)
-                  AmountRow(strings.checkoutTaxAdded, quote.addedTax),
-                _Taxes(quote),
-                const SizedBox(height: BrandMetrics.spacingMd),
+                const SizedBox(height: 12),
                 Text(
-                  '${strings.deliveryWindow} · ${windowLabel(quote.window)}',
+                  strings.checkoutPaymentMethod,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                Text(
-                  expired
-                      ? strings.quoteExpired
-                      : '${strings.checkoutExpires} · ${dateLabel(quote.expiresAt)}',
+                const SizedBox(height: 8),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const CustomerBadge(
+                          Icons.credit_card_outlined,
+                        ),
+                        title: Text(strings.redesignOnlinePayment),
+                        subtitle: Text(strings.redesignPaymentOptions),
+                        trailing: Icon(
+                          _paymentMode == 'ONLINE'
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: CustomerColors.indigo,
+                        ),
+                        selected: _paymentMode == 'ONLINE',
+                        onTap: _busy || expired
+                            ? null
+                            : () => setState(() => _paymentMode = 'ONLINE'),
+                      ),
+                      if (quote.paymentModes.contains('PAY_AT_DOOR')) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const CustomerBadge(
+                            Icons.payments_outlined,
+                            mint: true,
+                          ),
+                          title: Text(strings.checkoutCashOnDelivery),
+                          subtitle: Text(strings.checkoutCashOnDeliveryBody),
+                          trailing: Icon(
+                            _paymentMode == 'PAY_AT_DOOR'
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            color: CustomerColors.indigo,
+                          ),
+                          selected: _paymentMode == 'PAY_AT_DOOR',
+                          onTap: _busy || expired
+                              ? null
+                              : () => setState(
+                                  () => _paymentMode = 'PAY_AT_DOOR',
+                                ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strings.redesignBill,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        for (final line in quote.lines)
+                          AmountRow(
+                            '${line.name} × ${line.quantity}',
+                            line.tax.gross,
+                          ),
+                        const Divider(),
+                        AmountRow(strings.checkoutSubtotal, quote.merchandise),
+                        AmountRow(strings.checkoutDelivery, quote.deliveryFee),
+                        AmountRow(strings.checkoutTax, quote.totalTax),
+                        if (quote.addedTax > 0)
+                          AmountRow(strings.checkoutTaxAdded, quote.addedTax),
+                        _Taxes(quote),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${strings.deliveryWindow} · ${windowLabel(quote.window)}',
+                        ),
+                        Text(
+                          expired
+                              ? strings.quoteExpired
+                              : '${strings.checkoutExpires} · ${dateLabel(quote.expiresAt)}',
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ],
             footer: [
               if (quote != null)
-                AmountRow(strings.checkoutPayable, quote.payable, strong: true),
-              if (quote != null && !expired)
-                FilledButton(
-                  onPressed: _busy ? null : () => _place(quote),
-                  child: Text(strings.checkoutPlace),
-                )
-              else
-                FilledButton(
-                  onPressed: _busy || !hasAddress ? null : () => _review(cart),
-                  child: Text(strings.checkoutReview),
+                AmountRow(strings.checkoutPayable, quote.payable, strong: true)
+              else if (estimatedFee != null)
+                AmountRow(
+                  strings.redesignEstimatedTotal,
+                  estimatedItems + estimatedFee,
+                  strong: true,
                 ),
+              CustomerPrimaryButton(
+                label: quote != null && !expired
+                    ? (_paymentMode == 'PAY_AT_DOOR'
+                          ? strings.checkoutPlaceCod
+                          : strings.checkoutPlace)
+                    : strings.redesignReviewOrder,
+                onPressed: _busy || !hasAddress
+                    ? null
+                    : quote != null && !expired
+                    ? () => _place(quote)
+                    : () => _review(cart),
+              ),
               if (_busy) const LinearProgressIndicator(),
             ],
           );
@@ -390,49 +743,45 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   }
 }
 
-class _PurchaseLayout extends StatelessWidget {
-  const _PurchaseLayout({required this.body, required this.footer});
+class _CheckoutAddress extends StatelessWidget {
+  const _CheckoutAddress({
+    required this.address,
+    required this.selected,
+    required this.onSelect,
+  });
 
-  final List<Widget> body;
-  final List<Widget> footer;
+  final Address address;
+  final bool selected;
+  final VoidCallback? onSelect;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final summary = DecoratedBox(
+  Widget build(BuildContext context) => Card(
+    child: DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.outlineVariant)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: BrandMetrics.spacingSm,
-          children: footer,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: selected ? CustomerColors.indigo : Colors.transparent,
+          width: 1.5,
         ),
       ),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final useInlineFooter =
-            constraints.maxHeight < 460 ||
-            MediaQuery.textScalerOf(context).scale(16) > 23;
-        final list = ListView(
-          padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-          children: [...body, if (useInlineFooter) summary],
-        );
-        if (useInlineFooter) return list;
-        return Column(
-          children: [
-            Expanded(child: list),
-            summary,
-          ],
-        );
-      },
-    );
-  }
+      child: ListTile(
+        leading: const CustomerBadge(Icons.home_outlined, size: 40),
+        title: Text(
+          address.fields.label,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        subtitle: Text(
+          '${address.fields.street} · ${address.fields.postalCode}',
+        ),
+        trailing: Icon(
+          selected ? Icons.check_circle : Icons.radio_button_unchecked,
+          color: CustomerColors.indigo,
+        ),
+        selected: selected,
+        onTap: onSelect,
+      ),
+    ),
+  );
 }
 
 class _Taxes extends StatelessWidget {

@@ -1,5 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:white_cloud_staff/core/theme/app_spacing.dart';
+import 'package:white_cloud_staff/core/theme/app_theme.dart';
 
 /// A titled section header with an optional subtitle and trailing action.
 ///
@@ -29,8 +30,9 @@ class SectionHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: 18,
+                    color: StaffColors.ink,
                   ),
                 ),
                 if (subtitle != null)

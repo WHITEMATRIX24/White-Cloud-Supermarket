@@ -31,3 +31,27 @@ async def deliver_notifications() -> int:
 )
 def dispatch() -> int:
     return run(deliver_notifications())
+
+
+async def deliver_push_notifications() -> int:
+    from app.modules.notifications.push import deliver_push, push_provider
+
+    provider = push_provider()
+    if provider is None:
+        return 0
+    engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
+    try:
+        return await deliver_push(async_sessionmaker(engine, expire_on_commit=False), provider)
+    finally:
+        await engine.dispose()
+
+
+@celery_app.task(
+    name="notifications.push",
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 5},
+    reject_on_worker_lost=True,
+)
+def dispatch_push() -> int:
+    return run(deliver_push_notifications())

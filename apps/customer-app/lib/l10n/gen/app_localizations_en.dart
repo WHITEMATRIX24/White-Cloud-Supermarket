@@ -77,10 +77,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newToWhiteCloud => 'New to White Cloud?';
 
   @override
-  String get createCustomerAccount => 'Create account';
+  String get createCustomerAccount => 'Create Account';
 
   @override
-  String get continueAsGuest => 'Continue as guest';
+  String get continueAsGuest => 'Continue as Guest';
+
+  @override
+  String get authOr => 'or';
+
+  @override
+  String get signInAction => 'Sign In';
+
+  @override
+  String get featureFastDelivery => 'Fast Delivery';
+
+  @override
+  String get featureBestPrices => 'Best Prices';
+
+  @override
+  String get featureWideSelection => 'Wide Selection';
+
+  @override
+  String get brandFooterTagline => 'Groceries Made Simple, Anytime, Anywhere.';
 
   @override
   String get welcomeTagline => 'Your everyday supermarket in the cloud.';
@@ -135,13 +153,28 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get otpField => 'Verification code';
+  String get otpField => 'OTP / Password';
+
+  @override
+  String get otpHint => 'Enter OTP or password';
 
   @override
   String get otpValidation => 'Enter all six digits.';
 
   @override
-  String get mobileField => 'Mobile number';
+  String get mobileField => 'Phone Number';
+
+  @override
+  String get mobileHint => '+91 987 654 3210';
+
+  @override
+  String get mobileHintFocused => '987 654 3210';
+
+  @override
+  String get showSecret => 'Show code';
+
+  @override
+  String get hideSecret => 'Hide code';
 
   @override
   String get mobileValidation => 'Enter a valid 10-digit Indian mobile number.';
@@ -695,4 +728,412 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get documentUnavailable => 'Unable to open the document action.';
+
+  @override
+  String get redesignSplash => 'Everyday essentials, delivered.';
+
+  @override
+  String get redesignWelcome => 'Everyday\nessentials.';
+
+  @override
+  String get redesignEffortless => 'Made effortless.';
+
+  @override
+  String get redesignDiscover => 'Discover groceries';
+
+  @override
+  String get redesignDiscoverBody => 'Browse approved products near you';
+
+  @override
+  String get redesignConfidence => 'Shop with confidence';
+
+  @override
+  String get redesignConfidenceBody => 'Clear prices and order updates';
+
+  @override
+  String get redesignGetStarted => 'Get started';
+
+  @override
+  String get redesignBrowseGuest => 'Browse as guest';
+
+  @override
+  String get redesignWelcomeBack => 'Welcome';
+
+  @override
+  String get redesignBack => 'back.';
+
+  @override
+  String get redesignLoginPrompt => 'Enter your mobile number to continue.';
+
+  @override
+  String get redesignMobile => 'Mobile number';
+
+  @override
+  String get redesignSendOtp => 'Send OTP';
+
+  @override
+  String get redesignVerifyNumber => 'Verify your number';
+
+  @override
+  String get redesignCheckPhone => 'Check your phone';
+
+  @override
+  String get redesignVerify => 'Verify & continue';
+
+  @override
+  String get redesignChangeNumber => 'Change mobile number';
+
+  @override
+  String get redesignContinueGuest => 'Continue as guest';
+
+  @override
+  String get redesignDeliveryLocation => 'Delivery location';
+
+  @override
+  String get redesignDeliveringTo => 'Delivering to';
+
+  @override
+  String get redesignWhereDelivery => 'Where should we deliver?';
+
+  @override
+  String get redesignPinHelp =>
+      'Enter your PIN code to check whether your address is serviceable.';
+
+  @override
+  String get redesignServiceable => 'Good news, we deliver here.';
+
+  @override
+  String get redesignAddressHelp => 'Add your delivery address to continue.';
+
+  @override
+  String get redesignAddDeliveryAddress => 'Add delivery address';
+
+  @override
+  String get redesignEveryday => 'Everyday';
+
+  @override
+  String get redesignEssentials => 'Everyday essentials';
+
+  @override
+  String get redesignStockUp => 'Stock up on essentials.';
+
+  @override
+  String get redesignSearch => 'Search groceries and essentials';
+
+  @override
+  String get redesignExplore => 'Explore the aisles';
+
+  @override
+  String get redesignExploreBody => 'All the essentials, neatly organized.';
+
+  @override
+  String get redesignCategorySearch => 'Find a category';
+
+  @override
+  String get redesignBrowse => 'Browse';
+
+  @override
+  String get redesignCurrentStore => 'Current store';
+
+  @override
+  String redesignSave(String amount) {
+    return 'Save $amount';
+  }
+
+  @override
+  String get redesignMyCart => 'My cart';
+
+  @override
+  String get redesignBill => 'Bill summary';
+
+  @override
+  String get redesignCheckout => 'Proceed to checkout';
+
+  @override
+  String redesignCheckoutStep(int step) {
+    return 'STEP $step OF 3';
+  }
+
+  @override
+  String get redesignReviewOrder => 'Review order';
+
+  @override
+  String get redesignEstimate => 'Delivery estimate';
+
+  @override
+  String get redesignEstimateBody =>
+      'The earliest window is calculated by the store. It is an estimate, not a booked slot.';
+
+  @override
+  String get redesignPaySecurely => 'Pay securely';
+
+  @override
+  String get redesignPaymentPartner =>
+      'Complete payment using our payment partner.';
+
+  @override
+  String get redesignAmountToPay => 'Amount to pay';
+
+  @override
+  String get redesignOnlinePayment => 'Online payment';
+
+  @override
+  String get redesignPaymentOptions =>
+      'UPI, card or other options at the provider.';
+
+  @override
+  String get redesignPaymentVerification =>
+      'Payment is confirmed only after verification by White Cloud.';
+
+  @override
+  String get redesignSecurePage => 'Open secure payment page';
+
+  @override
+  String get redesignAllSet => 'You\'re all set!';
+
+  @override
+  String get redesignConfirmedBody =>
+      'Your order has been confirmed. We’ll keep you updated as it moves through the store.';
+
+  @override
+  String get redesignOrderReference => 'Order reference';
+
+  @override
+  String get redesignTrackOrder => 'Track order';
+
+  @override
+  String get redesignContinueShopping => 'Continue shopping';
+
+  @override
+  String get redesignMyOrders => 'My orders';
+
+  @override
+  String get redesignAll => 'All';
+
+  @override
+  String get redesignActive => 'Active';
+
+  @override
+  String get redesignCompleted => 'Completed';
+
+  @override
+  String get redesignViewInvoice => 'View invoice';
+
+  @override
+  String get redesignOnItsWay => 'On its way';
+
+  @override
+  String get redesignEditProfile => 'Edit profile';
+
+  @override
+  String get redesignVerifiedMobile => 'Verified mobile';
+
+  @override
+  String get redesignLogOut => 'Log out';
+
+  @override
+  String get redesignIngredients => 'Ingredients & allergens';
+
+  @override
+  String get redesignIngredientsBody => 'See approved label declarations';
+
+  @override
+  String get redesignNutrition => 'Nutrition information';
+
+  @override
+  String get redesignStorage => 'Storage & manufacturer';
+
+  @override
+  String get redesignStorageBody => 'Product and package details';
+
+  @override
+  String redesignItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String redesignProductCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count products',
+      one: '1 product',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get redesignEstimatedTotal => 'Estimated total';
+
+  @override
+  String get redesignPaid => 'Paid';
+
+  @override
+  String get redesignOrderHold =>
+      'Your order is on hold. Check order details or contact support.';
+
+  @override
+  String get redesignCloudSupermarket => 'Cloud Supermarket';
+
+  @override
+  String get redesignBrowsingLabel => 'Browsing';
+
+  @override
+  String get redesignAllStores => 'All stores · Enter PIN code';
+
+  @override
+  String get redesignAllStoresShort => 'All stores';
+
+  @override
+  String get redesignAllStoresNote =>
+      'Showing products across all stores. Enter your PIN code for store inventory.';
+
+  @override
+  String get redesignBrowseAllStores => 'Browse all stores';
+
+  @override
+  String get auroraBrand => 'White Cloud';
+
+  @override
+  String get auroraSupermarket => 'Supermarket';
+
+  @override
+  String get auroraGreeting => 'Welcome to White Cloud';
+
+  @override
+  String auroraGreetingName(String name) {
+    return 'Hello, $name!';
+  }
+
+  @override
+  String get auroraGreetingBody => 'Let\'s stock up on freshness.';
+
+  @override
+  String get auroraHeroTitle => 'Freshness has a new';
+
+  @override
+  String get auroraHeroAccent => 'address.';
+
+  @override
+  String get auroraHeroBody =>
+      'Everyday essentials with a little White Cloud magic.';
+
+  @override
+  String get auroraExplore => 'Explore now';
+
+  @override
+  String get auroraFarmTitle => 'Farm fresh picks';
+
+  @override
+  String get auroraFarmBody => 'Explore fruits and vegetables.';
+
+  @override
+  String get auroraPicked => 'Picked for you';
+
+  @override
+  String get auroraBreakfastTitle => 'Breakfast essentials';
+
+  @override
+  String get auroraBreakfastBody => 'Start your day the fresh way.';
+
+  @override
+  String get auroraQuickActions => 'Quick actions';
+
+  @override
+  String get auroraStockTitle => 'Stock up & save';
+
+  @override
+  String get auroraStockBody => 'Browse everyday pantry essentials.';
+
+  @override
+  String get cartPendingTitle => 'Your items are saved';
+
+  @override
+  String get cartPendingBody =>
+      'An online order is awaiting payment or final confirmation. Resume or cancel it from the order page. Unpurchased items stay in your cart.';
+
+  @override
+  String get cartResumeOrder => 'View pending order';
+
+  @override
+  String get checkoutPaymentMethod => 'Payment method';
+
+  @override
+  String get checkoutCashOnDelivery => 'Cash on Delivery (COD)';
+
+  @override
+  String get checkoutCashOnDeliveryBody =>
+      'Pay the delivery partner when your order arrives.';
+
+  @override
+  String get checkoutPlaceCod => 'Place order ? Cash on delivery';
+
+  @override
+  String get checkoutCodUnavailable =>
+      'Cash on Delivery is not available for this store or order total. Review your order again.';
+
+  @override
+  String get noticeDeliveryRescheduled =>
+      'Your delivery has been rescheduled. Open your order to see the new delivery window.';
+
+  @override
+  String get supportChatYou => 'You';
+
+  @override
+  String get supportChatTeam => 'White Cloud support';
+
+  @override
+  String get cloudNameHint => 'This name appears on your account.';
+
+  @override
+  String get cloudPin => '6-digit PIN code';
+
+  @override
+  String get cloudRecipient => 'Recipient details';
+
+  @override
+  String get cloudRecipientHint => 'Address label, name and phone';
+
+  @override
+  String get cloudNotes => 'Delivery notes';
+
+  @override
+  String get cloudNotesHint => 'Landmark and instructions (optional)';
+
+  @override
+  String get cloudSaveAddress => 'Save address';
+
+  @override
+  String get cloudNotifications => 'Notifications';
+
+  @override
+  String get cloudAlerts => 'Phone alerts';
+
+  @override
+  String get cloudRequested => 'Phone alerts requested on this device';
+
+  @override
+  String get cloudPush => 'Get push notifications on this device.';
+
+  @override
+  String get cloudUnavailable =>
+      'Phone alerts are unavailable in this build. Your inbox still works.';
+
+  @override
+  String get cloudDisable => 'Disable';
+
+  @override
+  String get cloudEnable => 'Enable';
+
+  @override
+  String get cloudNoAlerts => 'No notifications yet';
+
+  @override
+  String get cloudOrderUpdates => 'Your order updates will appear here.';
 }

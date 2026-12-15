@@ -7,6 +7,7 @@ import 'package:white_cloud_staff/core/network/staff_api.dart';
 import 'package:white_cloud_staff/core/storage/secure_store.dart';
 import 'package:white_cloud_staff/core/utils/result.dart';
 import 'package:white_cloud_staff/features/auth/domain/staff_auth.dart';
+import 'package:white_cloud_staff/features/notifications/push_client.dart';
 
 class StaffSession extends Interceptor implements StaffAuth {
   StaffSession(this._api, this._store, this._origin);
@@ -242,6 +243,7 @@ class StaffSession extends Interceptor implements StaffAuth {
 
   @override
   Future<Result<void>> logout() async {
+    await clearPushRegistration();
     final result = await _api.request('POST', '/v1/staff/auth/logout', (_) {});
     final cacheFailure = await _clear();
     return cacheFailure == null ? result : Result.err(cacheFailure);

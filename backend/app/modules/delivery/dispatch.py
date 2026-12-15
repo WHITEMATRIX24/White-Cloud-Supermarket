@@ -26,6 +26,7 @@ from app.modules.inventory.reservations import (
     lock_reservation_skus,
     unsafe_stock,
 )
+from app.modules.notifications.events import staff_notice
 from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import OrderRef, append_history
 from app.modules.orders.lifecycle import lock_order, order_items
@@ -129,7 +130,7 @@ async def require_rider(
 
 
 def audit_assignment(
-    db: AsyncSession, task: DeliveryTask, actor: UUID, key: UUID, action: str
+    db: AsyncSession, task: DeliveryTask, actor: UUID | None, key: UUID, action: str
 ) -> None:
     db.add(
         RiderAssignmentEvent(
@@ -150,9 +151,11 @@ def audit_assignment(
 
 
 async def assign_rider(
-    db: AsyncSession, store: UUID, task_id: UUID, actor: UUID, key: UUID, body: RiderInput
+    db: AsyncSession, store: UUID, task_id: UUID, actor: UUID | None, key: UUID, body: RiderInput
 ) -> DeliveryTaskView:
     task, order = await locked_delivery(db, store, task_id)
+    if actor is None and (task.state != "QUEUED" or task.rider_id is not None):
+        raise CommandProblem(409, "DELIVERY_TASK_NOT_ASSIGNABLE")
     if task.state not in {"QUEUED", "ASSIGNED"} or order.status != "PACKED" or order.safety_blocked:
         raise CommandProblem(409, "DELIVERY_TASK_NOT_ASSIGNABLE")
     if not await has_permission(
@@ -164,9 +167,18 @@ async def assign_rider(
     ):
         raise CommandProblem(409, "RIDER_NOT_ELIGIBLE")
     action = "REASSIGNED" if task.rider_id and task.rider_id != body.rider_id else "ASSIGNED"
+    if task.rider_id != body.rider_id:
+        staff_notice(
+            db,
+            user=body.rider_id,
+            store=store,
+            event_type="DELIVERY_ASSIGNED",
+            task=task.id,
+            request=key,
+        )
     task.rider_id = body.rider_id
     task.state = "ASSIGNED"
-    audit_assignment(db, task, actor, key, action)
+    audit_assignment(db, task, actor, key, "AUTO_ASSIGNED" if actor is None else action)
     return DeliveryTaskView.model_validate(task)
 
 
@@ -295,6 +307,8 @@ async def _dispatch_custody(
         or reservation.state != "FIRM"
     ):
         raise CommandProblem(409, "DISPATCH_CUSTODY_RECONCILIATION_REQUIRED")
+    if capacity[1].ends_at <= now or capacity[1].status != "OPEN":
+        raise CommandProblem(409, "DELIVERY_WINDOW_UNAVAILABLE")
     items = await order_items(db, order.id)
     await lock_reservation_skus(db, (item.sku_id for item in items))
     if await active_stock(db, reservation.id):

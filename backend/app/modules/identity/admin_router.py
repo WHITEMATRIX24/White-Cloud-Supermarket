@@ -232,17 +232,17 @@ async def list_staff(
     after: UUID | None = None,
     limit: Limit = 25,
     q: Annotated[str | None, Query(min_length=2, max_length=64)] = None,
+    sort_by: Literal["display_name", "login_name", "employee_code", "status"] | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    account_status: Annotated[str | None, Query(max_length=32)] = None,
 ) -> AccountPage:
     await _authorize(db, actor, PermissionCode.PLATFORM_USERS)
     query = (
         select(StaffProfile, User.status, MfaCredential.staff_id.is_not(None))
         .join(User, User.id == StaffProfile.user_id)
         .outerjoin(MfaCredential, MfaCredential.staff_id == StaffProfile.user_id)
-        .order_by(StaffProfile.user_id)
-        .limit(limit + 1)
     )
-    if after:
-        query = query.where(StaffProfile.user_id > after)
     if q:
         query = query.where(
             or_(
@@ -251,7 +251,25 @@ async def list_staff(
                 StaffProfile.display_name.icontains(q, autoescape=True),
             )
         )
-    rows = (await db.execute(query)).all()
+    if account_status:
+        query = query.where(User.status == account_status)
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = {
+            "display_name": StaffProfile.display_name,
+            "login_name": StaffProfile.login_name,
+            "employee_code": StaffProfile.employee_code,
+            "status": User.status,
+        }[sort_by or "display_name"]
+        query = query.order_by(
+            (col.asc() if direction == "asc" else col.desc()).nulls_last(), StaffProfile.user_id
+        ).offset(offset)
+    else:
+        if after:
+            query = query.where(StaffProfile.user_id > after)
+        query = query.order_by(StaffProfile.user_id)
+    rows = (await db.execute(query.limit(limit + 1))).all()
     grants = await db.scalars(
         select(UserRole)
         .where(

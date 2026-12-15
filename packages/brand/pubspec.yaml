@@ -11,4 +11,6 @@ flutter:
   assets:
     - derived/full.png
     - derived/horizontal.png
+    - derived/horizontal-transparent.png
     - derived/symbol.png
+    - derived/symbol-transparent.png

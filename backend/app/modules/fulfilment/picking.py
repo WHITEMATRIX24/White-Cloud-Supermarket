@@ -10,7 +10,14 @@ from app.modules.audit.service import record_event
 from app.modules.catalogue.media_models import ProductMedia
 from app.modules.catalogue.models import Sku
 from app.modules.delivery_capacity.allocations import consume_capacity, live_capacity
-from app.modules.fulfilment.models import BagItem, OrderBag, PickScan, PickTask, PickTaskItem
+from app.modules.fulfilment.models import (
+    BagEvent,
+    BagItem,
+    OrderBag,
+    PickScan,
+    PickTask,
+    PickTaskItem,
+)
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
 from app.modules.inventory.custody import lock_custody, record_movement
 from app.modules.inventory.models import Bin, Lot
@@ -25,6 +32,7 @@ from app.modules.inventory.reservations import (
     lock_reservation_skus,
     unsafe_stock,
 )
+from app.modules.notifications.events import staff_notice
 from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import append_history
 from app.modules.orders.lifecycle import lock_order
@@ -77,6 +85,10 @@ class AcceptedScan(BaseModel):
     in_custody: int
     unpicked: int
     dispatched: int
+    product_name: str | None = None
+    sku_code: str | None = None
+    batch: str | None = None
+    bin_code: str | None = None
 
 
 class PackedItem(BaseModel):
@@ -92,10 +104,22 @@ class ExistingBag(BaseModel):
     items: list[PackedItem]
 
 
+class PickLineProgress(BaseModel):
+    order_item_id: UUID
+    name: str
+    ordered: int
+    cancelled: int
+    picked: int
+
+
 class PickWork(TaskView):
+    order_status: str
+    order_reference: str
+    lines: list[PickLineProgress]
     order_revision: int
     allocations: list[PlannedAllocation]
     safety_blocked: bool
+    blocking_reasons: list[str] = Field(default_factory=list)
     scans: list[AcceptedScan]
     bags: list[ExistingBag]
 
@@ -166,7 +190,14 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
         .limit(1)
         .scalar_subquery()
     )
-    allocation_ids = [row.id for _, row in allocations]
+    scans = (
+        await db.scalars(
+            select(PickScan)
+            .where(PickScan.task_id == task.id)
+            .order_by(PickScan.created_at, PickScan.id)
+        )
+    ).all()
+    allocation_ids = {row.id for _, row in allocations} | {scan.allocation_id for scan in scans}
     labels = {
         allocation_id: (name, sku_code, batch, bin_code, expiry, image_id)
         for allocation_id, name, sku_code, batch, bin_code, expiry, image_id in await db.execute(
@@ -188,15 +219,15 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
             .where(ReservationAllocation.id.in_(allocation_ids))
         )
     }
-    scans = await db.scalars(
-        select(PickScan)
-        .where(PickScan.task_id == task.id)
-        .order_by(PickScan.created_at, PickScan.id)
-    )
     bag_rows = await db.execute(
         select(OrderBag, BagItem)
         .outerjoin(BagItem, BagItem.bag_id == OrderBag.id)
-        .where(OrderBag.task_id == task.id)
+        .where(
+            OrderBag.task_id == task.id,
+            ~select(BagEvent.id)
+            .where(BagEvent.bag_id == OrderBag.id, BagEvent.action == "VOID_OPEN")
+            .exists(),
+        )
         .order_by(OrderBag.created_at, OrderBag.id, BagItem.pick_scan_id)
     )
     bags: dict[UUID, ExistingBag] = {}
@@ -207,11 +238,60 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
             )
         if item is not None:
             bags[bag.id].items.append(PackedItem.model_validate(item))
+    picked_by_item = dict(
+        (
+            await db.execute(
+                select(
+                    ReservationLine.order_item_id, func.sum(PickScan.quantity - PickScan.unpicked)
+                )
+                .select_from(PickScan)
+                .join(ReservationAllocation, ReservationAllocation.id == PickScan.allocation_id)
+                .join(ReservationLine, ReservationLine.id == ReservationAllocation.line_id)
+                .where(PickScan.task_id == task.id)
+                .group_by(ReservationLine.order_item_id)
+            )
+        ).all()
+    )
+    order_lines = list(
+        await db.scalars(
+            select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id)
+        )
+    )
+    from app.modules.fulfilment.recovery import recovery_view
+
+    recovery = await recovery_view(db, task, order)
     return PickWork(
+        blocking_reasons=recovery.reasons,
+        order_status=order.status,
+        order_reference=order.public_ref,
+        lines=[
+            PickLineProgress(
+                order_item_id=i.id,
+                name=i.name,
+                ordered=i.quantity,
+                cancelled=i.cancelled_quantity,
+                picked=int(picked_by_item.get(i.id, 0)),
+            )
+            for i in order_lines
+        ],
         **TaskView.model_validate(task).model_dump(),
         order_revision=order.revision,
-        safety_blocked=order.safety_blocked,
-        scans=[AcceptedScan.model_validate(scan) for scan in scans],
+        safety_blocked=(order.safety_blocked and order.status not in {"CANCELLED", "DELIVERED"})
+        or bool(
+            recovery.reasons and any(r.startswith("DELIVERY_WINDOW_") for r in recovery.reasons)
+        ),
+        scans=[
+            AcceptedScan.model_validate(scan).model_copy(
+                update=dict(
+                    zip(
+                        ("product_name", "sku_code", "batch", "bin_code"),
+                        labels[scan.allocation_id][:4],
+                        strict=True,
+                    )
+                )
+            )
+            for scan in scans
+        ],
         bags=list(bags.values()),
         allocations=[
             PlannedAllocation(
@@ -239,12 +319,14 @@ async def assign(
     store_id: UUID,
     task_id: UUID,
     picker_id: UUID,
-    actor: UUID,
+    actor: UUID | None,
     key: UUID,
     *,
     manager: bool = False,
 ) -> TaskView:
     task, order = await locked_task(db, store_id, task_id)
+    if actor is None and (task.state != "QUEUED" or task.picker_id is not None):
+        raise CommandProblem(409, "PICK_TASK_ALREADY_ASSIGNED")
     if order.status != "CONFIRMED" or order.safety_blocked:
         raise CommandProblem(409, "ORDER_UNAVAILABLE_FOR_PICKING")
     if task.picker_id is not None and not manager and task.picker_id != picker_id:
@@ -253,11 +335,21 @@ async def assign(
         db, ActorContext(picker_id), PermissionCode.PICK_PACK, store_id=store_id
     ):
         raise CommandProblem(409, "PICKER_NOT_ELIGIBLE")
+    if task.picker_id != picker_id:
+        staff_notice(
+            db,
+            user=picker_id,
+            store=store_id,
+            event_type="PICK_ASSIGNED",
+            task=task.id,
+            request=key,
+        )
     task.picker_id = picker_id
     task.state = "ASSIGNED"
     record_event(
         db,
-        action="fulfilment.task.assign" if manager else "fulfilment.task.claim",
+        action=("fulfilment.task.auto_assign" if actor is None else
+                "fulfilment.task.assign" if manager else "fulfilment.task.claim"),
         outcome="SUCCESS",
         target_type="pick_task",
         target_id=task.id,
@@ -323,6 +415,8 @@ async def record_pick(
     if capacity is None:
         raise CommandProblem(409, "CAPACITY_RECONCILIATION_REQUIRED")
     allocation_capacity, window = capacity
+    if window.ends_at <= datetime.now(UTC) or window.status != "OPEN":
+        raise CommandProblem(409, "DELIVERY_WINDOW_UNAVAILABLE")
     line, allocation = await scanned_allocation(db, order, body)
     if allocation.remaining < body.quantity:
         raise CommandProblem(409, "PICK_QUANTITY_EXCEEDS_RESERVATION")

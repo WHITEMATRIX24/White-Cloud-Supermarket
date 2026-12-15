@@ -65,7 +65,7 @@ class Invoice(Base):
     policy_id: Mapped[UUID] = mapped_column(ForeignKey("invoice_document_policies.id"))
     number: Mapped[str] = mapped_column(String(32))
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    issued_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    issued_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     total_paise: Mapped[int] = mapped_column(BigInteger)
     seller_snapshot: Mapped[dict] = mapped_column(JSONB)
     address_snapshot: Mapped[dict] = mapped_column(JSONB)

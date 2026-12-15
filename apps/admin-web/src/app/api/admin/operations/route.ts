@@ -50,29 +50,69 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
       ) {
         return new Response(null, { status: 422, headers: noCache });
       }
-      const input = await boundedBody(request, target.multipart ? 4 * 1024 * 1024 + 8192 : 65536);
+      const evidenceUpload = template === '/v1/staff/ingestion/evidence';
+      const returnDisposal =
+        template ===
+        '/v1/manager/stores/{store_id}/support-cases/{case_id}/return/disposal/{scan_id}';
+      const maxFileBytes = (evidenceUpload || returnDisposal ? 8 : 4) * 1024 * 1024;
+      const input = await boundedBody(request, target.multipart ? maxFileBytes + 8192 : 65536);
       if (target.multipart) {
         const form = await new Response(input, {
           headers: { 'Content-Type': contentType }
         }).formData();
         const filename = form.get('file');
-        const caption = form.get('alt_text');
-        const displayOrder = form.get('display_order');
-        if (
-          [...form.keys()].some(
-            (name) =>
-              !['file', 'alt_text', 'display_order'].includes(name) ||
-              form.getAll(name).length !== 1
-          ) ||
-          !(filename instanceof File) ||
-          typeof caption !== 'string' ||
-          filename.size > 4 * 1024 * 1024 ||
-          !['image/jpeg', 'image/png', 'image/webp'].includes(filename.type) ||
-          (displayOrder !== null && typeof displayOrder !== 'string')
-        ) {
-          return new Response(null, { status: 422, headers: noCache });
+        if (template === '/v1/staff/ingestion/evidence') {
+          const category = form.get('category');
+          if (
+            !store ||
+            [...form.keys()].some(
+              (name) => !['file', 'category'].includes(name) || form.getAll(name).length !== 1
+            ) ||
+            typeof category !== 'string' ||
+            !['LABEL', 'PRODUCT_IMAGE', 'PRODUCT'].includes(category) ||
+            !(filename instanceof File) ||
+            !filename.size ||
+            filename.size > maxFileBytes ||
+            !['image/jpeg', 'image/png'].includes(filename.type)
+          )
+            return new Response(null, { status: 422, headers: noCache });
+          form.set('store_id', store);
+          body = form;
+        } else if (returnDisposal) {
+          const reason = form.get('reason');
+          if (
+            [...form.keys()].some(
+              (name) => !['file', 'reason'].includes(name) || form.getAll(name).length !== 1
+            ) ||
+            typeof reason !== 'string' ||
+            reason.trim().length < 4 ||
+            reason.length > 240 ||
+            !(filename instanceof File) ||
+            !filename.size ||
+            filename.size > maxFileBytes ||
+            !['image/jpeg', 'image/png'].includes(filename.type)
+          )
+            return new Response(null, { status: 422, headers: noCache });
+          body = form;
+        } else {
+          const caption = form.get('alt_text');
+          const displayOrder = form.get('display_order');
+          if (
+            [...form.keys()].some(
+              (name) =>
+                !['file', 'alt_text', 'display_order'].includes(name) ||
+                form.getAll(name).length !== 1
+            ) ||
+            !(filename instanceof File) ||
+            typeof caption !== 'string' ||
+            filename.size > 4 * 1024 * 1024 ||
+            !['image/jpeg', 'image/png', 'image/webp'].includes(filename.type) ||
+            (displayOrder !== null && typeof displayOrder !== 'string')
+          ) {
+            return new Response(null, { status: 422, headers: noCache });
+          }
+          body = form;
         }
-        body = form;
       } else {
         const payload = z
           .record(z.string(), z.unknown())
@@ -106,6 +146,15 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
         'Content-Security-Policy',
         "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox allow-modals"
       );
+    } else if (
+      type === 'text/csv' &&
+      upstream.ok &&
+      template === reportsOperation &&
+      params.get('output') === 'csv'
+    ) {
+      outgoing.set('Content-Disposition', 'attachment; filename="white-cloud-report.csv"');
+      const truncated = upstream.headers.get('x-report-truncated');
+      if (truncated) outgoing.set('X-Report-Truncated', truncated);
     } else if (
       type &&
       !['application/json', 'application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(

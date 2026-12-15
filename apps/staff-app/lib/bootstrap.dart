@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:white_cloud_staff/core/providers/core_providers.dart';
 import 'package:white_cloud_staff/core/storage/key_value_store.dart';
 import 'package:white_cloud_staff/core/utils/app_logger.dart';
+import 'package:white_cloud_staff/features/notifications/push_client.dart';
 
 /// Boots the app inside a guarded zone with global error handling and the
 /// async dependencies (storage) resolved and injected as provider overrides.
@@ -16,6 +17,7 @@ Future<void> bootstrap(Widget Function() builder) async {
   await runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      await initializePush();
 
       // Route framework errors through our logger.
       FlutterError.onError = (details) {

@@ -16,6 +16,7 @@ from app.modules.assisted_orders.models import (
 from app.modules.audit.service import record_event
 from app.modules.delivery_capacity.allocations import assigned_window
 from app.modules.identity.address_models import CustomerAddress
+from app.modules.identity.addresses import lock_address_owner, owned_address
 from app.modules.identity.customer_models import CustomerProfile
 from app.modules.identity.models import User
 from app.modules.orders import carts, quotes
@@ -156,9 +157,23 @@ async def saved_addresses(db: AsyncSession, session: AssistedOrderSession) -> li
 async def select_address(
     db: AsyncSession, session: AssistedOrderSession, body: carts.CartCreate, key: UUID
 ) -> carts.CartReference:
-    cart = await carts.create_cart(
-        db, session.customer_id, body, key, assisted_store=session.store_id
-    )
+    if session.cart_id:
+        await lock_address_owner(db, session.customer_id)
+        address = await owned_address(db, session.customer_id, body.address_id, active=True)
+        if not any(
+            a.store_id == session.store_id for a in await serving_areas(db, address.postal_code)
+        ):
+            raise CommandProblem(409, "ADDRESS_UNSERVICEABLE")
+        current = await carts.cart_query(
+            db, session.customer_id, session.cart_id, lock=True, channel="PHONE"
+        )
+        await carts.require_editable_cart(db, current, current.revision)
+        current.address_id = address.id
+        cart = await carts._edited(db, current, datetime.now(UTC), key, "address")
+    else:
+        cart = await carts.create_cart(
+            db, session.customer_id, body, key, assisted_store=session.store_id
+        )
     session.cart_id = cart.id
     session.quote_id = None
     audit_session(db, session, "address_select", key)

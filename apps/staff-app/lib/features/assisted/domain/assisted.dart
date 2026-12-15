@@ -39,6 +39,22 @@ typedef CallRecovery = ({
   List<({CallProduct product, int quantity})> items,
 });
 
+typedef ManagedOrder = ({
+  String reference,
+  String state,
+  int revision,
+  int total,
+  String payment,
+  bool canEdit,
+  bool canCancel,
+  bool canResend,
+  DateTime start,
+  DateTime end,
+  List<({String name, int quantity, int gross})> items,
+});
+
+enum ManageAction { revise, cancel, resend }
+
 enum CartEdit { add, update, remove }
 
 enum CallPayment {
@@ -50,6 +66,13 @@ enum CallPayment {
 }
 
 abstract interface class CallRepository {
+  Future<Result<ManagedOrder>> manage(String session);
+  Future<Result<CallSession?>> manageAction(
+    String session,
+    int revision,
+    ManageAction action,
+    String call,
+  );
   Future<Result<CallPolicy>> policy();
   Future<Result<List<CallMonitor>>> monitor();
   Future<Result<CallRecovery>> recover(String session);

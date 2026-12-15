@@ -370,6 +370,13 @@ async def store_orders(
     limit: Limit = 25,
     state: OrderState | None = None,
     q: Annotated[str | None, Query(min_length=2, max_length=48)] = None,
+    sort_by: Literal["created_at", "public_ref", "payable_paise", "status", "window_start"]
+    | None = None,
+    direction: Literal["asc", "desc"] = "asc",
+    offset: Annotated[int, Query(ge=0, le=1000000)] = 0,
+    from_date: datetime | None = None,
+    through_date: datetime | None = None,
+    channel: Literal["APP", "PHONE"] | None = None,
 ) -> Page[OrderSummary]:
     await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
     query = select(Order).where(Order.store_id == store_id)
@@ -377,6 +384,41 @@ async def store_orders(
         query = query.where(Order.status == state)
     if q:
         query = query.where(Order.public_ref.icontains(q, autoescape=True))
+    if channel:
+        query = query.where(Order.channel == channel)
+    for bound, column_filter in (
+        (from_date, lambda v: Order.created_at >= v),
+        (through_date, lambda v: Order.created_at < v),
+    ):
+        if bound:
+            if bound.tzinfo is None:
+                raise CommandProblem(422, "TIMEZONE_REQUIRED")
+            query = query.where(column_filter(bound))
+    if from_date and through_date and from_date >= through_date:
+        raise CommandProblem(422, "INVALID_DATE_RANGE")
+    if sort_by or offset:
+        if after:
+            raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+        col = {
+            "created_at": Order.created_at,
+            "public_ref": Order.public_ref,
+            "payable_paise": Order.payable_paise,
+            "status": Order.status,
+            "window_start": Order.window_start,
+        }[sort_by or "created_at"]
+        result = (
+            await db.scalars(
+                query.order_by(
+                    (col.asc() if direction == "asc" else col.desc()).nulls_last(), Order.id
+                )
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        ).all()
+        return Page(
+            items=[OrderSummary.model_validate(row) for row in result[:limit]],
+            next_after=result[limit - 1].id if len(result) > limit else None,
+        )
     return await _page(db, Order, query, OrderSummary, after, limit)
 
 

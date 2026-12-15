@@ -77,10 +77,29 @@ class AppLocalizationsEs extends AppLocalizations {
   String get newToWhiteCloud => '¿Eres nuevo en White Cloud?';
 
   @override
-  String get createCustomerAccount => 'Crear una cuenta';
+  String get createCustomerAccount => 'Crear cuenta';
 
   @override
   String get continueAsGuest => 'Continuar como invitado';
+
+  @override
+  String get authOr => 'o';
+
+  @override
+  String get signInAction => 'Iniciar sesión';
+
+  @override
+  String get featureFastDelivery => 'Entrega rápida';
+
+  @override
+  String get featureBestPrices => 'Mejores precios';
+
+  @override
+  String get featureWideSelection => 'Amplia selección';
+
+  @override
+  String get brandFooterTagline =>
+      'Compras simples, en cualquier momento y lugar.';
 
   @override
   String get welcomeTagline => 'Tu supermercado de todos los días en la nube.';
@@ -136,13 +155,28 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get otpField => 'Código de verificación';
+  String get otpField => 'OTP / Contraseña';
+
+  @override
+  String get otpHint => 'Ingresa OTP o contraseña';
 
   @override
   String get otpValidation => 'Introduce los seis dígitos.';
 
   @override
-  String get mobileField => 'Número de móvil';
+  String get mobileField => 'Número de teléfono';
+
+  @override
+  String get mobileHint => '+91 987 654 3210';
+
+  @override
+  String get mobileHintFocused => '987 654 3210';
+
+  @override
+  String get showSecret => 'Mostrar código';
+
+  @override
+  String get hideSecret => 'Ocultar código';
 
   @override
   String get mobileValidation =>
@@ -703,4 +737,418 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get documentUnavailable => 'No se pudo abrir la acción del documento.';
+
+  @override
+  String get redesignSplash => 'Productos esenciales, a domicilio.';
+
+  @override
+  String get redesignWelcome => 'Productos esenciales.';
+
+  @override
+  String get redesignEffortless => 'Sin complicaciones.';
+
+  @override
+  String get redesignDiscover => 'Descubre los productos';
+
+  @override
+  String get redesignDiscoverBody => 'Explora productos aprobados cerca de ti';
+
+  @override
+  String get redesignConfidence => 'Compra con confianza';
+
+  @override
+  String get redesignConfidenceBody =>
+      'Precios claros y seguimiento del pedido';
+
+  @override
+  String get redesignGetStarted => 'Empezar';
+
+  @override
+  String get redesignBrowseGuest => 'Explorar como invitado';
+
+  @override
+  String get redesignWelcomeBack => 'Te damos la';
+
+  @override
+  String get redesignBack => 'bienvenida.';
+
+  @override
+  String get redesignLoginPrompt =>
+      'Introduce tu número de móvil para continuar.';
+
+  @override
+  String get redesignMobile => 'Número de móvil';
+
+  @override
+  String get redesignSendOtp => 'Enviar código';
+
+  @override
+  String get redesignVerifyNumber => 'Verifica tu número';
+
+  @override
+  String get redesignCheckPhone => 'Revisa tu teléfono';
+
+  @override
+  String get redesignVerify => 'Verificar y continuar';
+
+  @override
+  String get redesignChangeNumber => 'Cambiar número de móvil';
+
+  @override
+  String get redesignContinueGuest => 'Continuar como invitado';
+
+  @override
+  String get redesignDeliveryLocation => 'Ubicación de entrega';
+
+  @override
+  String get redesignDeliveringTo => 'Entregando en';
+
+  @override
+  String get redesignWhereDelivery => '¿Dónde debemos entregar?';
+
+  @override
+  String get redesignPinHelp =>
+      'Introduce tu código postal para comprobar si podemos entregar en tu dirección.';
+
+  @override
+  String get redesignServiceable => 'Buenas noticias, entregamos aquí.';
+
+  @override
+  String get redesignAddressHelp =>
+      'Añade una dirección de entrega para continuar.';
+
+  @override
+  String get redesignAddDeliveryAddress => 'Añadir dirección de entrega';
+
+  @override
+  String get redesignEveryday => 'A diario';
+
+  @override
+  String get redesignEssentials => 'Productos esenciales';
+
+  @override
+  String get redesignStockUp => 'Abastécete de lo esencial.';
+
+  @override
+  String get redesignSearch => 'Buscar alimentos y productos esenciales';
+
+  @override
+  String get redesignExplore => 'Explora los pasillos';
+
+  @override
+  String get redesignExploreBody =>
+      'Todos los productos esenciales, bien organizados.';
+
+  @override
+  String get redesignCategorySearch => 'Buscar una categoría';
+
+  @override
+  String get redesignBrowse => 'Explorar';
+
+  @override
+  String get redesignCurrentStore => 'Tienda actual';
+
+  @override
+  String redesignSave(String amount) {
+    return 'Ahorra $amount';
+  }
+
+  @override
+  String get redesignMyCart => 'Mi carrito';
+
+  @override
+  String get redesignBill => 'Resumen de compra';
+
+  @override
+  String get redesignCheckout => 'Continuar al pago';
+
+  @override
+  String redesignCheckoutStep(int step) {
+    return 'PASO $step DE 3';
+  }
+
+  @override
+  String get redesignReviewOrder => 'Revisar pedido';
+
+  @override
+  String get redesignEstimate => 'Entrega estimada';
+
+  @override
+  String get redesignEstimateBody =>
+      'La tienda calcula la primera franja disponible. Es una estimación pendiente de confirmación.';
+
+  @override
+  String get redesignPaySecurely => 'Paga de forma segura';
+
+  @override
+  String get redesignPaymentPartner =>
+      'Completa el pago con nuestro proveedor de pagos.';
+
+  @override
+  String get redesignAmountToPay => 'Importe a pagar';
+
+  @override
+  String get redesignOnlinePayment => 'Pago en línea';
+
+  @override
+  String get redesignPaymentOptions =>
+      'UPI, tarjeta u otras opciones del proveedor.';
+
+  @override
+  String get redesignPaymentVerification =>
+      'El pago se confirma cuando White Cloud lo verifica.';
+
+  @override
+  String get redesignSecurePage => 'Abrir página de pago segura';
+
+  @override
+  String get redesignAllSet => '¡Todo listo!';
+
+  @override
+  String get redesignConfirmedBody =>
+      'Se ha confirmado tu pedido. Te mantendremos al tanto de su progreso.';
+
+  @override
+  String get redesignOrderReference => 'Referencia del pedido';
+
+  @override
+  String get redesignTrackOrder => 'Seguir pedido';
+
+  @override
+  String get redesignContinueShopping => 'Seguir comprando';
+
+  @override
+  String get redesignMyOrders => 'Mis pedidos';
+
+  @override
+  String get redesignAll => 'Todos';
+
+  @override
+  String get redesignActive => 'Activos';
+
+  @override
+  String get redesignCompleted => 'Completados';
+
+  @override
+  String get redesignViewInvoice => 'Ver factura';
+
+  @override
+  String get redesignOnItsWay => 'En camino';
+
+  @override
+  String get redesignEditProfile => 'Editar perfil';
+
+  @override
+  String get redesignVerifiedMobile => 'Móvil verificado';
+
+  @override
+  String get redesignLogOut => 'Cerrar sesión';
+
+  @override
+  String get redesignIngredients => 'Ingredientes y alérgenos';
+
+  @override
+  String get redesignIngredientsBody =>
+      'Consulta la información aprobada de la etiqueta';
+
+  @override
+  String get redesignNutrition => 'Información nutricional';
+
+  @override
+  String get redesignStorage => 'Conservación y fabricante';
+
+  @override
+  String get redesignStorageBody => 'Datos del producto y del envase';
+
+  @override
+  String redesignItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count artículos',
+      one: '1 artículo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String redesignProductCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count productos',
+      one: '1 producto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get redesignEstimatedTotal => 'Total estimado';
+
+  @override
+  String get redesignPaid => 'Pagado';
+
+  @override
+  String get redesignOrderHold =>
+      'Tu pedido está en espera. Consulta los detalles o contacta con soporte.';
+
+  @override
+  String get redesignCloudSupermarket => 'Cloud Supermarket';
+
+  @override
+  String get redesignBrowsingLabel => 'Explorando';
+
+  @override
+  String get redesignAllStores => 'Todas las tiendas · Ingresa PIN';
+
+  @override
+  String get redesignAllStoresShort => 'Todas las tiendas';
+
+  @override
+  String get redesignAllStoresNote =>
+      'Mostrando productos de todas las tiendas. Ingresa tu código postal para ver el inventario local.';
+
+  @override
+  String get redesignBrowseAllStores => 'Ver todas las tiendas';
+
+  @override
+  String get auroraBrand => 'White Cloud';
+
+  @override
+  String get auroraSupermarket => 'Supermercado';
+
+  @override
+  String get auroraGreeting => 'Bienvenido a White Cloud';
+
+  @override
+  String auroraGreetingName(String name) {
+    return 'Hola, $name!';
+  }
+
+  @override
+  String get auroraGreetingBody => 'Llena tu cesta de frescura.';
+
+  @override
+  String get auroraHeroTitle => 'La frescura tiene una nueva';
+
+  @override
+  String get auroraHeroAccent => 'direcci?n.';
+
+  @override
+  String get auroraHeroBody =>
+      'Lo esencial de cada d?a con la magia de White Cloud.';
+
+  @override
+  String get auroraExplore => 'Explorar';
+
+  @override
+  String get auroraFarmTitle => 'Selecci?n fresca';
+
+  @override
+  String get auroraFarmBody => 'Explora frutas y verduras.';
+
+  @override
+  String get auroraPicked => 'Elegidos para ti';
+
+  @override
+  String get auroraBreakfastTitle => 'Para el desayuno';
+
+  @override
+  String get auroraBreakfastBody => 'Empieza el d?a con frescura.';
+
+  @override
+  String get auroraQuickActions => 'Accesos r?pidos';
+
+  @override
+  String get auroraStockTitle => 'Abastece y ahorra';
+
+  @override
+  String get auroraStockBody => 'Explora los b?sicos de despensa.';
+
+  @override
+  String get cartPendingTitle => 'Tus productos est?n guardados';
+
+  @override
+  String get cartPendingBody =>
+      'Un pedido en l?nea espera el pago o la confirmaci?n final. Rean?dalo o canc?lalo desde el pedido. Los productos no comprados siguen en tu cesta.';
+
+  @override
+  String get cartResumeOrder => 'Ver pedido pendiente';
+
+  @override
+  String get checkoutPaymentMethod => 'M?todo de pago';
+
+  @override
+  String get checkoutCashOnDelivery => 'Pago en efectivo al recibir';
+
+  @override
+  String get checkoutCashOnDeliveryBody =>
+      'Paga al repartidor cuando llegue tu pedido.';
+
+  @override
+  String get checkoutPlaceCod => 'Realizar pedido ? Pago al recibir';
+
+  @override
+  String get checkoutCodUnavailable =>
+      'El pago al recibir no est? disponible para esta tienda o importe. Revisa tu pedido.';
+
+  @override
+  String get noticeDeliveryRescheduled =>
+      'Se ha reprogramado tu entrega. Consulta el nuevo horario en tu pedido.';
+
+  @override
+  String get supportChatYou => 'T?';
+
+  @override
+  String get supportChatTeam => 'Soporte de White Cloud';
+
+  @override
+  String get cloudNameHint => 'Este nombre aparece en tu cuenta.';
+
+  @override
+  String get cloudPin => 'Código postal de 6 dígitos';
+
+  @override
+  String get cloudRecipient => 'Datos del destinatario';
+
+  @override
+  String get cloudRecipientHint => 'Etiqueta, nombre y teléfono';
+
+  @override
+  String get cloudNotes => 'Notas de entrega';
+
+  @override
+  String get cloudNotesHint => 'Referencia e instrucciones (opcional)';
+
+  @override
+  String get cloudSaveAddress => 'Guardar dirección';
+
+  @override
+  String get cloudNotifications => 'Notificaciones';
+
+  @override
+  String get cloudAlerts => 'Avisos en el teléfono';
+
+  @override
+  String get cloudRequested => 'Se solicitaron avisos en este dispositivo';
+
+  @override
+  String get cloudPush => 'Recibe notificaciones en este dispositivo.';
+
+  @override
+  String get cloudUnavailable =>
+      'Los avisos no están disponibles en esta versión. Tu bandeja sigue funcionando.';
+
+  @override
+  String get cloudDisable => 'Desactivar';
+
+  @override
+  String get cloudEnable => 'Activar';
+
+  @override
+  String get cloudNoAlerts => 'Aún no hay notificaciones';
+
+  @override
+  String get cloudOrderUpdates =>
+      'Aquí aparecerán las novedades de tus pedidos.';
 }

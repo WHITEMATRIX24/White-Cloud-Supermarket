@@ -6,12 +6,13 @@ from sqlalchemy import or_, select
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
-from app.modules.fulfilment import cancellation, packing, picking, shortage
+from app.modules.fulfilment import cancellation, packing, picking, recovery, shortage
 from app.modules.fulfilment.models import PickTask, ShortPick, UnpickTask
 from app.modules.identity.authorization import PermissionCode, has_permission
+from app.modules.inventory.reservation_models import ReservationAllocation, ReservationLine
 from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import OrderRef
-from app.modules.orders.models import Order
+from app.modules.orders.models import Order, OrderItem
 from app.modules.orders.router import Limit, _staff
 
 router = APIRouter(
@@ -23,7 +24,9 @@ router = APIRouter(
 
 
 @router.get("")
-async def queue(store_id: UUID, db: Db, actor: Actor, limit: Limit = 25) -> list[picking.TaskView]:
+async def queue(
+    store_id: UUID, db: Db, actor: Actor, limit: Limit = 25, order_id: UUID | None = None
+) -> list[picking.TaskView]:
     manager = await has_permission(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id=store_id)
     if not manager and not await has_permission(
         db, actor, PermissionCode.PICK_PACK, store_id=store_id
@@ -42,6 +45,8 @@ async def queue(store_id: UUID, db: Db, actor: Actor, limit: Limit = 25) -> list
                 & PickTask.state.in_(("ASSIGNED", "PICKING", "PACKED")),
             ),
         )
+    if order_id:
+        query = query.where(PickTask.order_id == order_id)
     query = query.order_by(
         PickTask.state.in_(("PACKED", "CANCELLED")),
         Order.window_start,
@@ -62,6 +67,68 @@ async def task_work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> pick
     if not manager:
         picking.require_picker(task, actor.user_id)
     return await picking.work_view(db, task)
+
+
+@router.get("/{task_id}/recovery")
+async def recovery_options(
+    store_id: UUID, task_id: UUID, db: Db, actor: Actor
+) -> recovery.RecoveryView:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    task, order = await picking.locked_task(db, store_id, task_id)
+    return await recovery.recovery_view(db, task, order, include_slots=True)
+
+
+@router.post("/{task_id}/reschedule")
+async def reschedule(
+    store_id: UUID,
+    task_id: UUID,
+    body: recovery.RescheduleInput,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> OrderRef:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"pick:{task_id}:reschedule",
+        body,
+        OrderRef,
+        lambda: recovery.reschedule(db, store_id, task_id, actor.user_id, key, body),
+    )
+
+
+@router.post("/{task_id}/revalidate")
+async def revalidate(
+    store_id: UUID, task_id: UUID, body: EditRevision, key: RequestId, db: Db, actor: Actor
+) -> OrderRef:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"pick:{task_id}:revalidate",
+        body,
+        OrderRef,
+        lambda: recovery.revalidate(db, store_id, task_id, actor.user_id, key, body),
+    )
+
+
+@router.post("/{task_id}/cancel-delayed")
+async def cancel_delayed(
+    store_id: UUID, task_id: UUID, body: EditRevision, key: RequestId, db: Db, actor: Actor
+) -> OrderRef:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"pick:{task_id}:cancel-delayed",
+        body,
+        OrderRef,
+        lambda: recovery.cancel_delayed(db, store_id, task_id, actor.user_id, key, body),
+    )
 
 
 @router.post("/{task_id}/claim")
@@ -152,6 +219,22 @@ async def put(
     )
 
 
+@router.post("/{task_id}/bags/{bag_id}/delete")
+async def delete_bag(
+    store_id: UUID, task_id: UUID, bag_id: UUID, key: RequestId, db: Db, actor: Actor
+) -> packing.BagView:
+    await _staff(db, actor, PermissionCode.PICK_PACK, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"pick:{task_id}:bag:{bag_id}:delete",
+        Body(),
+        packing.BagView,
+        lambda: packing.delete_open_bag(db, store_id, task_id, bag_id, actor.user_id, key),
+    )
+
+
 @router.post("/{task_id}/bags/{bag_id}/seal")
 async def seal(
     store_id: UUID,
@@ -213,12 +296,46 @@ async def list_short(
     db: Db,
     actor: Actor,
 ) -> list[shortage.ShortView]:
-    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    manager = await has_permission(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id=store_id)
+    if not manager:
+        await _staff(db, actor, PermissionCode.PICK_PACK, store_id)
     task = await picking.scoped_task(db, store_id, task_id)
-    rows = await db.scalars(
-        select(ShortPick).where(ShortPick.task_id == task.id).order_by(ShortPick.id)
+    if not manager:
+        picking.require_picker(task, actor.user_id)
+    rows = await db.execute(
+        select(ShortPick, OrderItem.name)
+        .join(ReservationAllocation, ReservationAllocation.id == ShortPick.allocation_id)
+        .join(ReservationLine, ReservationLine.id == ReservationAllocation.line_id)
+        .join(OrderItem, OrderItem.id == ReservationLine.order_item_id)
+        .where(ShortPick.task_id == task.id)
+        .order_by(ShortPick.id)
     )
-    return [shortage.ShortView.model_validate(row) for row in rows]
+    return [
+        shortage.ShortView.model_validate(row).model_copy(update={"product_name": name})
+        for row, name in rows
+    ]
+
+
+@router.post("/{task_id}/short-picks/{report_id}/retry")
+async def retry_shortage(
+    store_id: UUID,
+    task_id: UUID,
+    report_id: UUID,
+    body: EditRevision,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> OrderRef:
+    await _staff(db, actor, PermissionCode.FULFILMENT_MONITOR, store_id)
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"pick:{task_id}:short:{report_id}:retry",
+        body,
+        OrderRef,
+        lambda: shortage.retry_shortage(db, store_id, task_id, report_id, actor.user_id, key, body),
+    )
 
 
 @router.post("/{task_id}/short-picks/{report_id}/cancel")
@@ -251,7 +368,7 @@ async def list_unpick(
     task_id: UUID,
     db: Db,
     actor: Actor,
-) -> list[cancellation.UnpickView]:
+) -> list[cancellation.UnpickDetail]:
     await _staff(db, actor, PermissionCode.UNPICK, store_id)
     task = await picking.scoped_task(db, store_id, task_id)
     picking.require_picker(task, actor.user_id)
@@ -260,7 +377,7 @@ async def list_unpick(
         .where(UnpickTask.pick_task_id == task.id, UnpickTask.finished_at.is_(None))
         .order_by(UnpickTask.id)
     )
-    return [cancellation.task_view(row) for row in rows]
+    return [await cancellation.return_details(db, task, row) for row in rows]
 
 
 @router.post("/{task_id}/unpick/{work_id}")
