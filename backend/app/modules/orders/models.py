@@ -189,7 +189,24 @@ class OrderItem(Base):
             ["label_version_id", "sku_id"],
             ["product_label_versions.id", "product_label_versions.sku_id"],
         ),
-        UniqueConstraint("order_id", "sku_id", name="uq_order_item_sku"),
+        Index(
+            "uq_order_item_direct_sku",
+            "order_id",
+            "sku_id",
+            unique=True,
+            postgresql_where=text("combo_sku_id IS NULL"),
+        ),
+        Index(
+            "uq_order_item_combo_sku",
+            "order_id",
+            "sku_id",
+            "combo_sku_id",
+            unique=True,
+            postgresql_where=text("combo_sku_id IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "(combo_sku_id IS NULL) = (combo_name IS NULL)", name="ck_order_item_combo_pair"
+        ),
         UniqueConstraint(
             "id", "order_id", "store_id", "sku_id", "product_version_id", name="uq_order_item_scope"
         ),
@@ -210,6 +227,8 @@ class OrderItem(Base):
     product_version_id: Mapped[UUID]
     label_version_id: Mapped[UUID]
     price_version_id: Mapped[UUID] = mapped_column(ForeignKey("store_price_versions.id"))
+    combo_sku_id: Mapped[UUID | None] = mapped_column(ForeignKey("skus.id"))
+    combo_name: Mapped[str | None] = mapped_column(String(200))
     name: Mapped[str] = mapped_column(String(200))
     quantity: Mapped[int]
     cancelled_quantity: Mapped[int] = mapped_column(server_default="0")

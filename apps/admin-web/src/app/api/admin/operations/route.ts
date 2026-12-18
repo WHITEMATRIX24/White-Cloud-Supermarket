@@ -61,7 +61,15 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
           headers: { 'Content-Type': contentType }
         }).formData();
         const filename = form.get('file');
-        if (template === '/v1/staff/ingestion/evidence') {
+        if (template === '/v1/manager/stores/{store_id}/products/{version_id}/banners') {
+          if (!(filename instanceof File) || !filename.size || filename.size > maxFileBytes ||
+              !['image/jpeg','image/png','image/webp'].includes(filename.type) ||
+              [...form.keys()].some(k=>!['starts_at','ends_at','file'].includes(k)||form.getAll(k).length!==1) ||
+              ['starts_at','ends_at'].some(k=>typeof form.get(k)!=='string'||!Number.isFinite(Date.parse(String(form.get(k)))))) {
+            return new Response(null,{status:422,headers:noCache});
+          }
+          body=form;
+        } else if (template === '/v1/staff/ingestion/evidence') {
           const category = form.get('category');
           if (
             !store ||
@@ -69,7 +77,7 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
               (name) => !['file', 'category'].includes(name) || form.getAll(name).length !== 1
             ) ||
             typeof category !== 'string' ||
-            !['LABEL', 'PRODUCT_IMAGE', 'PRODUCT'].includes(category) ||
+            !['LABEL', 'PRODUCT_IMAGE', 'PRODUCT', 'FRONT', 'LOT'].includes(category) ||
             !(filename instanceof File) ||
             !filename.size ||
             filename.size > maxFileBytes ||
@@ -93,6 +101,22 @@ async function exchange(request: Request, method: 'GET' | 'POST' | 'PUT' | 'PATC
             !['image/jpeg', 'image/png'].includes(filename.type)
           )
             return new Response(null, { status: 422, headers: noCache });
+          body = form;
+        } else if (template === '/v1/manager/stores/{store_id}/categories/{category_id}/presentation') {
+          const mode = form.get('image_action');
+          const icon = form.get('icon_key');
+          const order = form.get('display_order');
+          const revision = form.get('expected_revision');
+          const reason = form.get('reason');
+          if (
+            [...form.keys()].some(name => !['file','image_action','icon_key','display_order','expected_revision','reason'].includes(name) || form.getAll(name).length !== 1) ||
+            typeof mode !== 'string' || !['keep','replace','remove'].includes(mode) ||
+            (icon !== null && (typeof icon !== 'string' || !['produce','dairy','pantry','snacks','drinks','personal','home','basket'].includes(icon))) ||
+            (order !== null && (typeof order !== 'string' || !/^\d+$/.test(order) || Number(order) > 10000)) ||
+            typeof revision !== 'string' || !/^\d+$/.test(revision) ||
+            typeof reason !== 'string' || reason.trim().length < 3 || reason.length > 500 ||
+            (mode === 'replace' ? !(filename instanceof File) || !filename.size || filename.size > maxFileBytes || !['image/jpeg','image/png','image/webp'].includes(filename.type) : filename !== null)
+          ) return new Response(null, { status: 422, headers: noCache });
           body = form;
         } else {
           const caption = form.get('alt_text');

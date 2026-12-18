@@ -33,3 +33,15 @@ class ProductMedia(Base):
     uploaded_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HomeBanner(Base):
+    __tablename__ = "home_banners"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    store_id: Mapped[UUID] = mapped_column(ForeignKey("stores.id"), index=True)
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("product_versions.id"))
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    stopped: Mapped[bool]
+    artwork: Mapped[bytes] = mapped_column(deferred=True)

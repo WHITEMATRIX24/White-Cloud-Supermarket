@@ -55,7 +55,7 @@ class HttpWork implements WorkRepository {
               quantity: scan['quantity'] as int,
               inCustody: scan['in_custody'] as int,
               unpicked: scan['unpicked'] as int,
-              productName: scan['product_name'] as String?,
+              productName: _comboProductName(scan),
               skuCode: scan['sku_code'] as String?,
               batch: scan['batch'] as String?,
               binCode: scan['bin_code'] as String?,
@@ -90,7 +90,7 @@ class HttpWork implements WorkRepository {
               lot: data['lot_id'] as String,
               bin: data['bin_id'] as String,
               remaining: data['remaining'] as int,
-              name: data['product_name'] as String?,
+              name: _comboProductName(data),
               skuCode: data['sku_code'] as String?,
               batch: data['batch'] as String?,
               binCode: data['bin_code'] as String?,
@@ -469,6 +469,12 @@ class HttpWork implements WorkRepository {
 
   @override
   void cancelReads() => _reads.cancel();
+}
+
+String? _comboProductName(Map<String, dynamic> row) {
+  final name = row['product_name'] as String?;
+  final combo = row['combo_name'] as String?;
+  return name == null || combo == null ? name : '$name ($combo)';
 }
 
 TaskSummary _task(Object? body) {

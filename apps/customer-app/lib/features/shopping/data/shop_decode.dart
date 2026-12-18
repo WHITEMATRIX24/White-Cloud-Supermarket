@@ -76,6 +76,10 @@ Product decodeProduct(Json data) {
     brand: string(data, 'brand'),
     categoryId: string(data, 'category_id'),
     variant: data['variant'] as String?,
+    productType: data['product_type'] as String? ?? 'STANDARD',
+    comboContents: List<String>.unmodifiable(
+      (data['combo_contents'] as List<Object?>? ?? []).whereType<String>(),
+    ),
     netQuantity: string(data, 'net_quantity'),
     unit: string(data, 'quantity_unit'),
     price: integer(data, 'price_paise'),
@@ -120,7 +124,9 @@ Tax _tax(Json data) => (
 
 OrderLine _orderLine(Json data) => (
   skuId: data['sku_id'] as String?,
-  name: string(data, 'name'),
+  name: data['combo_name'] is String
+      ? "${string(data, 'name')} (${data['combo_name']})"
+      : string(data, 'name'),
   quantity: integer(data, 'quantity'),
   unitPrice: integer(data, 'unit_price_paise'),
   tax: _tax(object(data, 'tax')),

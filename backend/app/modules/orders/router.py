@@ -324,6 +324,8 @@ async def _order_detail(db: Db, row: Order) -> OrderDetail:
             ItemView(
                 sku_id=item.sku_id,
                 name=item.name,
+                combo_sku_id=item.combo_sku_id,
+                combo_name=item.combo_name,
                 product_version_id=item.product_version_id,
                 label_version_id=item.label_version_id,
                 price_version_id=item.price_version_id,

@@ -7,9 +7,12 @@ import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
+import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
+import 'package:white_cloud_customer/features/notifications/push_client.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/feed_preferences.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
@@ -32,50 +35,65 @@ class AccountPage extends ConsumerWidget {
             builder: (profile) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ColoredBox(
-                  color: CustomerColors.deep,
-                  child: Column(
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 490),
-                        child: CloudArt.profile.image(width: double.infinity),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Text(
-                          profile.name ?? strings.tabAccount,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: CustomerColors.gradient,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
                         children: [
-                          const Icon(
-                            Icons.check_circle,
-                            color: CustomerColors.teal,
-                            size: 21,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              strings.redesignVerifiedMobile,
-                              style: const TextStyle(
-                                color: CustomerColors.teal,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  strings.tabAccount,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  profile.name ?? strings.tabAccount,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(color: Colors.white),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle,
+                                      color: CustomerColors.teal,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        strings.redesignVerifiedMobile,
+                                        style: const TextStyle(
+                                          color: CustomerColors.teal,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          CloudArt.profile.image(width: 124),
                         ],
                       ),
-                      const SizedBox(height: 16),
-                    ],
+                    ),
                   ),
                 ),
                 Padding(
@@ -96,7 +114,7 @@ class AccountPage extends ConsumerWidget {
                                 context: context,
                                 isScrollControlled: true,
                                 showDragHandle: true,
-                                backgroundColor: Colors.white,
+                                backgroundColor: context.wcSurface,
                                 useSafeArea: true,
                                 builder: (_) => _ProfileEditor(profile),
                               ),
@@ -120,18 +138,6 @@ class AccountPage extends ConsumerWidget {
 
                       const Divider(indent: 14, endIndent: 14),
                       _AccountLink(
-                        icon: Icons.notifications_active_outlined,
-                        title: strings.notificationInbox,
-                        onTap: () => context.push('/account/inbox'),
-                      ),
-                      const Divider(indent: 14, endIndent: 14),
-                      _AccountLink(
-                        icon: Icons.notifications_none,
-                        title: strings.accountNotifications,
-                        onTap: () => context.push('/account/notifications'),
-                      ),
-                      const Divider(indent: 14, endIndent: 14),
-                      _AccountLink(
                         icon: Icons.receipt_long_outlined,
                         title: strings.orderInvoice,
                         onTap: () => context.go('/orders?invoices=1'),
@@ -142,11 +148,18 @@ class AccountPage extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const Divider(indent: 30, endIndent: 30),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
+                _AccountLink(
+                  icon: Icons.settings_outlined,
+                  title: strings.appearancePreferences,
+                  subtitle: strings.preferencesSummary,
+                  onTap: () => context.push('/account/preferences'),
+                ),
+                const Divider(indent: 14, endIndent: 14),
                 _AccountLink(
                   icon: Icons.help_outline,
                   title: strings.supportTitle,
@@ -168,7 +181,7 @@ class AccountPage extends ConsumerWidget {
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 52),
               backgroundColor: Colors.transparent,
-              foregroundColor: const Color(0xffab251d),
+              foregroundColor: Theme.of(context).colorScheme.error,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(17),
               ),
@@ -191,19 +204,19 @@ class _AccountLink extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.mint = false,
+    this.subtitle,
   });
   final IconData icon;
   final String title;
   final VoidCallback onTap;
   final bool mint;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(
-      icon,
-      color: mint ? CustomerColors.mintInk : CustomerColors.indigo,
-    ),
+    leading: Icon(icon, color: mint ? context.wcMintInk : context.wcPrimary),
     title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+    subtitle: subtitle == null ? null : Text(subtitle!),
     trailing: const Icon(Icons.chevron_right_rounded),
     onTap: onTap,
   );
@@ -296,7 +309,7 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
               maxLength: 120,
               decoration: InputDecoration(
                 labelText: strings.accountName,
-                fillColor: CustomerColors.lavender,
+                fillColor: context.wcTint,
               ),
             ),
             if (failure != null)
@@ -367,6 +380,89 @@ class AboutPage extends StatelessWidget {
   );
 }
 
+class AccountPreferencesPage extends StatelessWidget {
+  const AccountPreferencesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    return ShopPage(
+      title: strings.appearancePreferences,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Column(
+              children: [
+                _AccountLink(
+                  icon: Icons.settings_brightness_outlined,
+                  title: strings.appearanceTitle,
+                  subtitle: strings.preferencesAppearanceSummary,
+                  onTap: () => context.push('/account/preferences/appearance'),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _AccountLink(
+                  icon: Icons.notifications_none_rounded,
+                  title: strings.cloudNotifications,
+                  subtitle: strings.preferencesNotificationsSummary,
+                  onTap: () =>
+                      context.push('/account/preferences/notifications'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _FeedPreferenceCard(),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedPreferenceCard extends ConsumerWidget {
+  const _FeedPreferenceCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reading = ref.watch(feedInterestsProvider);
+    final strings = context.l10n;
+    final value = reading.asData?.value;
+    Future<void> change(bool enabled, {bool clear = false}) async {
+      final saved = await ref
+          .read(feedInterestsProvider.notifier)
+          .configure(enabled: enabled, clear: clear);
+      if (context.mounted && !saved) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(strings.appearanceSaveFailed)));
+      }
+    }
+
+    return Card(
+      child: Column(
+        children: [
+          SwitchListTile(
+            title: Text(strings.feedPersonalization),
+            subtitle: Text(strings.feedPrivacyBody),
+            value: value?.enabled ?? false,
+            onChanged: value == null ? null : (enabled) => change(enabled),
+          ),
+          const Divider(),
+          ListTile(
+            title: Text(strings.feedClear),
+            subtitle: Text(strings.feedClearBody),
+            enabled: value?.enabled == true,
+            onTap: value?.enabled == true
+                ? () => change(true, clear: true)
+                : null,
+            trailing: const Icon(Icons.restart_alt_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class PreferencePage extends ConsumerStatefulWidget {
   const PreferencePage({super.key});
 
@@ -394,6 +490,7 @@ class _PreferencePageState extends ConsumerState<PreferencePage> {
       _failure = result.failureOrNull;
       if (result.valueOrNull case final value?) _saved[channel] = value;
     });
+    if (result.isOk) ref.invalidate(_preferencesProvider);
   }
 
   @override
@@ -402,55 +499,201 @@ class _PreferencePageState extends ConsumerState<PreferencePage> {
     final preferences = ref.watch(_preferencesProvider);
     return ShopPage(
       title: strings.accountNotifications,
-      child: ShopAsync(
-        preferences,
-        retry: () => ref.invalidate(_preferencesProvider),
-        builder: (stored) => ListView(
-          padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-          children: [
-            Text(strings.notificationInfo),
-            const SizedBox(height: BrandMetrics.spacingMd),
-            if (_failure != null) Text(failureText(context, _failure)),
-            for (final channel in const ['SMS', 'PUSH', 'EMAIL'])
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Text(
+            strings.notificationStayConnected,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            strings.notificationOptionalIntro,
+            style: TextStyle(color: context.wcMuted),
+          ),
+          const SizedBox(height: 16),
+          ShopAsync(
+            preferences,
+            retry: () => ref.invalidate(_preferencesProvider),
+            builder: (stored) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_failure != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      failureText(context, _failure),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (_busy) const LinearProgressIndicator(),
+                Card(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        channel,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (_saved[channel] != null || stored[channel] != null)
-                        Text(
-                          (_saved[channel] ?? stored[channel] ?? false)
-                              ? strings.preferenceEnabled
-                              : strings.preferenceDisabled,
+                      for (final (channel, icon, label, description) in [
+                        (
+                          'PUSH',
+                          Icons.notifications_none_rounded,
+                          strings.notificationPushLabel,
+                          strings.notificationPushHint,
                         ),
-                      Wrap(
-                        spacing: BrandMetrics.spacingSm,
-                        children: [
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _save(channel, enabled: true),
-                            child: Text(strings.notificationEnable),
+                        (
+                          'SMS',
+                          Icons.sms_outlined,
+                          strings.notificationSmsLabel,
+                          strings.notificationSmsHint,
+                        ),
+                        (
+                          'EMAIL',
+                          Icons.mail_outline_rounded,
+                          strings.notificationEmailLabel,
+                          strings.notificationEmailHint,
+                        ),
+                      ]) ...[
+                        if (channel != 'PUSH')
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                        SwitchListTile(
+                          secondary: CustomerBadge(icon),
+                          title: Text(
+                            label,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _save(channel, enabled: false),
-                            child: Text(strings.notificationDisable),
+                          subtitle: Text(
+                            description,
+                            style: TextStyle(color: context.wcMuted),
                           ),
-                        ],
-                      ),
+                          value: _saved[channel] ?? stored[channel] ?? false,
+                          onChanged: _busy
+                              ? null
+                              : (value) => _save(channel, enabled: value),
+                          activeThumbColor: context.wcMintInk,
+                          activeTrackColor: context.wcMint,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, color: context.wcPrimary, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  strings.notificationInfo,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: context.wcMuted),
+                ),
               ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(
+            strings.notificationDeviceSection,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const _DeviceAlertSettings(),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceAlertSettings extends ConsumerStatefulWidget {
+  const _DeviceAlertSettings();
+
+  @override
+  ConsumerState<_DeviceAlertSettings> createState() =>
+      _DeviceAlertSettingsState();
+}
+
+class _DeviceAlertSettingsState extends ConsumerState<_DeviceAlertSettings> {
+  bool? _enabled;
+  bool _busy = false;
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final value = await ref.read(pushClientProvider).optedIn();
+      if (mounted) setState(() => _enabled = value);
+    } on Exception {
+      if (mounted) setState(() => _message = context.l10n.shopRetry);
+    }
+  }
+
+  Future<void> _toggle(bool enabled) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final push = ref.read(pushClientProvider);
+    final message = enabled ? await push.enable() : await push.disable();
+    if (!mounted) return;
+    await _read();
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _message = message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final push = ref.watch(pushClientProvider);
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            secondary: const CustomerBadge(Icons.phone_android_outlined),
+            title: Text(strings.cloudAlerts),
+            subtitle: Text(
+              push.configured
+                  ? strings.notificationDeviceHint
+                  : strings.cloudUnavailable,
+              style: TextStyle(color: context.wcMuted),
+            ),
+            value: _enabled ?? false,
+            onChanged: push.configured && !_busy && _enabled != null
+                ? _toggle
+                : null,
+            activeThumbColor: context.wcMintInk,
+            activeTrackColor: context.wcMint,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 7,
+            ),
+          ),
+          if (_busy) const LinearProgressIndicator(),
+          if (push.configured && _enabled == null && !_busy)
+            TextButton(onPressed: _read, child: Text(strings.retry)),
+          if (_message != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(_message!),
+            ),
+        ],
       ),
     );
   }
@@ -776,7 +1019,7 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                       decoration: BoxDecoration(
                         color: message.sender == 'CUSTOMER'
                             ? CustomerColors.indigo
-                            : Colors.white,
+                            : context.wcSurface,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
@@ -792,7 +1035,7 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                               fontWeight: FontWeight.w600,
                               color: message.sender == 'CUSTOMER'
                                   ? Colors.white70
-                                  : Colors.black54,
+                                  : context.wcMuted,
                             ),
                           ),
                           const SizedBox(height: 5),
@@ -801,7 +1044,7 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                             style: TextStyle(
                               color: message.sender == 'CUSTOMER'
                                   ? Colors.white
-                                  : Colors.black87,
+                                  : context.wcInk,
                             ),
                           ),
                           const SizedBox(height: 5),
@@ -811,7 +1054,7 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                               fontSize: 11,
                               color: message.sender == 'CUSTOMER'
                                   ? Colors.white70
-                                  : Colors.black54,
+                                  : context.wcMuted,
                             ),
                           ),
                         ],

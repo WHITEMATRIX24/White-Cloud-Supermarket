@@ -1,4 +1,6 @@
 'use client';
+import { BannerManager } from './banner-manager';
+import { CatalogueGenerator } from './catalogue-generator';
 
 import { parseRupees, rupeeInput, savingsPercent } from '@/features/operations/api/money';
 import { useRef, useState } from 'react';
@@ -20,6 +22,12 @@ type Decision = { decision_id: string; outcome: string; evidence_ids: string[] }
 type Product = RecordRow & {
   name: string;
   product_version_id: string;
+  product_type?: string;
+  combo_revision?: number;
+  combo_tax_mode?: string;
+  combo_tax_review_ref?: string | null;
+  combo_recipe_editable?: boolean;
+  combo_components?: {sku_code: string; quantity: number; free_quantity: number}[];
   approval: Decision | null;
   correction_in_progress?: boolean;
   authenticity: Decision | null;
@@ -43,7 +51,22 @@ type Lot = RecordRow & {
   original_bin_code: string | null;
   expires_on: string | null;
 };
-type LotReview = { status: string; authenticity: Decision | null };
+type Assembly = {
+  assembly_id: string;
+  quantity: number;
+  expiry_state: string;
+  blocked: string[];
+  sources: Array<{
+    product_version_id: string;
+    name: string;
+    batch_no: string;
+    quantity: number;
+    expires_on: string | null;
+    expiry_state: string;
+    available_for_review: boolean;
+  }>;
+};
+type LotReview = { status: string; authenticity: Decision | null; assembly?: Assembly | null };
 type Media = { id: string; state: string; alt_text: string };
 const productPath = '/v1/manager/products/{version_id}';
 const lotPath = '/v1/manager/lots/{lot_id}';
@@ -191,7 +214,9 @@ function Upload({
       pending.current = null;
       setCanRetry(false);
     } catch (e) {
-      setError(errorText(e));
+      setError(e instanceof GatewayError && e.status === 422
+        ? 'Photo rejected. Choose a valid JPEG or PNG up to 8 MiB and 20 megapixels.'
+        : errorText(e));
       setCanRetry(true);
     } finally {
       setBusy(false);
@@ -201,6 +226,7 @@ function Upload({
     <div className='grid gap-2 rounded-lg border p-3'>
       <label className='text-sm font-medium'>
         Add {label(category).toLowerCase()} photo{' '}
+        <span className='text-xs text-muted-foreground'>JPEG or PNG, up to 8 MiB and 20 megapixels</span>
         <input
           className='mt-2 block w-full text-sm'
           type='file'
@@ -328,14 +354,21 @@ export function GuidedLot({
     ).values()
   ];
   const data = lot.data;
+  const assembly = data?.review.assembly;
   const current = data?.review.authenticity;
   const held = data?.stock.status === 'HELD';
-  const qualified = options.filter((e) => selected.includes(e.id) && batch.includes(e.category));
+  const qualified = (assembly && !issueOpen ? uploaded : options).filter((e) => selected.includes(e.id) && batch.includes(e.category));
   const fresh = !held || qualified.some((e) => !current?.evidence_ids.includes(e.id));
+  const blocker = assembly?.blocked[0] ||
+    (!qualified.length ? 'Select or upload a photo of this batch.' :
+      qualified.length > 20 ? 'Select at most 20 photos.' :
+      !fresh ? 'Upload a new photo for this held batch.' :
+      !checks.every(Boolean) ? 'Photo selected. Confirm all three checks for this photo.' : '');
   async function release() {
     if (
       busy ||
       !data ||
+      blocker ||
       !checks.every(Boolean) ||
       !qualified.length ||
       qualified.length > 20 ||
@@ -347,6 +380,12 @@ export function GuidedLot({
     try {
       let expected = current?.decision_id ?? null;
       const ids = qualified.map((e) => e.id);
+      const packing = assembly ? { packing_check: {
+        assembly_id: assembly.assembly_id,
+        components_checked: checks[0],
+        dates_checked: checks[1],
+        packing_checked: checks[2]
+      }} : {};
       if (current?.outcome !== 'VERIFIED') {
         const result = await post<{ decision_id: string }>(
           lotPath + '/{action}',
@@ -355,6 +394,7 @@ export function GuidedLot({
             expected_decision_id: expected,
             evidence_ids: ids,
             risk_reasons: [],
+            ...packing,
             reason: 'Manager inspected physical batch and confirmed matching batch evidence.'
           }
         );
@@ -367,6 +407,7 @@ export function GuidedLot({
           expected_decision_id: expected,
           evidence_ids: ids,
           risk_reasons: [],
+          ...packing,
           reason:
             'Manager confirmed batch inspection and requested release into sellable inventory.'
         }
@@ -422,7 +463,7 @@ export function GuidedLot({
       setIssueReason('');
       setHoldCause('');
     } catch (e) {
-      setNotice(errorText(e) + ' ? review the current status before retrying.');
+      setNotice(errorText(e) + '; review the current status before retrying.');
     } finally {
       await lot.refetch();
       void cache.invalidateQueries({ queryKey: ['operations'] });
@@ -476,6 +517,32 @@ export function GuidedLot({
             {issueOpen ? 'Back to verification' : 'Report an issue'}
           </Button>
         </div>
+      )}
+      {assembly && (
+        <section className='grid gap-3 rounded-xl border bg-muted/20 p-4'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <h4 className='font-semibold'>Assembly verification</h4>
+            <span className='rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary'>
+              {assembly.quantity} {assembly.quantity === 1 ? 'pack' : 'packs'} &middot; {label(assembly.expiry_state)}
+            </span>
+          </div>
+          <p className='text-sm text-muted-foreground'>Components used for the entire batch</p>
+          {assembly.sources.map((source) => (
+            <div key={source.product_version_id + source.batch_no} className='flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm'>
+              <div><strong>{source.quantity} &times; {source.name}</strong>
+                <p className='text-xs text-muted-foreground'>Batch {source.batch_no}</p></div>
+              <div className='text-sm'>
+                <p>{source.expires_on ? 'Expires ' + source.expires_on : 'No date recorded'}</p>
+                <span className={source.available_for_review ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}>
+                  {source.available_for_review ? label(source.expiry_state) : 'Review required'}
+                </span>
+              </div>
+            </div>
+          ))}
+          {['PENDING','HELD'].includes(stock.status) && assembly.blocked.map((reason) =>
+            <p key={reason} role='alert' className='rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm font-medium text-destructive'>{reason}</p>
+          )}
+        </section>
       )}
       {issueOpen && !['REJECTED', 'EXPIRED'].includes(stock.status) ? (
         <section className='grid gap-3 rounded-xl border p-3'>
@@ -587,13 +654,15 @@ export function GuidedLot({
           <Icons.circleCheck className='size-5' />
           Released stock · {stock.available as number} available to sell
         </p>
+      ) : assembly?.blocked.length && ['PENDING', 'HELD'].includes(stock.status) ? (
+        <p className='text-sm text-muted-foreground'>Release is unavailable. Resolve the issue above before continuing.</p>
       ) : stock.status === 'PENDING' || stock.status === 'HELD' ? (
         <>
           <p className='text-sm text-muted-foreground'>
-            Select the photo of this actual batch, not merely a similar product. Registration photos
-            are suggestions only. Upload a fresh photo if they do not match.
+            {assembly ? 'Attach a photo of the finished pack showing its batch label and seal.' :
+              'Select a photo of this exact batch or upload a new one.'}
           </p>
-          {evidence.isError && (
+          {!assembly && evidence.isError && (
             <p className='text-sm text-destructive'>
               Existing photographs unavailable.{' '}
               <Button variant='outline' onClick={() => evidence.refetch()}>
@@ -601,21 +670,21 @@ export function GuidedLot({
               </Button>
             </p>
           )}
-          {evidence.isPending && <p className='text-sm'>Loading existing photos…</p>}
+          {!assembly && evidence.isPending && <p className='text-sm'>Loading existing photos…</p>}
           <Photos
             store={store}
-            entries={options}
+            entries={assembly ? uploaded : options}
             selected={selected}
             onSelect={(v) => {
               setSelected(v);
               setChecks([false, false, false]);
             }}
-            disabled={busy}
+            disabled={busy || Boolean(assembly?.blocked.length)}
           />
           <Upload
             store={store}
             category='LOT'
-            disabled={busy}
+            disabled={busy || Boolean(assembly?.blocked.length)}
             onSaved={(e) => {
               setUploaded((old) => [...old, e]);
               setSelected([e.id]);
@@ -625,41 +694,36 @@ export function GuidedLot({
           <Check
             value={checks[0]}
             onChange={(v) => setChecks((a) => [v, a[1], a[2]])}
-            disabled={busy}
+            disabled={busy || Boolean(assembly?.blocked.length)}
           >
-            I checked the physical batch number and dates against the selected photo and recorded
-            details.
+            {assembly ? 'I matched the contents and quantities to the source batches above.' :
+              'I checked the physical batch number and dates against the selected photo and recorded details.'}
           </Check>
           <Check
             value={checks[1]}
             onChange={(v) => setChecks((a) => [a[0], v, a[2]])}
-            disabled={busy}
+            disabled={busy || Boolean(assembly?.blocked.length)}
           >
-            Printed MRP matches the approved product; packaging and storage condition are
-            acceptable.
+            {assembly ? 'I checked the pack label and confirmed its expiry is no later than any dated component.' :
+              'Printed MRP matches the approved product. Packaging and storage are acceptable.'}
           </Check>
           <Check
             value={checks[2]}
             onChange={(v) => setChecks((a) => [a[0], a[1], v])}
-            disabled={busy}
+            disabled={busy || Boolean(assembly?.blocked.length)}
           >
-            I reviewed the supplier and actual received stock. No unresolved safety or authenticity
-            concerns.
+            {assembly ? 'I checked the seal, label, MRP and condition. The finished pack is safe for sale.' :
+              'I reviewed the supplier and actual received stock. No unresolved safety or authenticity concerns.'}
           </Check>
-          {held && !fresh && (
-            <p className='text-sm text-destructive'>
-              A previously held batch requires fresh evidence.
-            </p>
+          {blocker && !assembly?.blocked.length && (
+            <p role='status' className='text-sm font-medium text-muted-foreground'>{blocker}</p>
           )}
           <Button
             className='w-full'
             disabled={
               busy ||
               lot.isFetching ||
-              !qualified.length ||
-              qualified.length > 20 ||
-              !fresh ||
-              !checks.every(Boolean)
+              Boolean(blocker)
             }
             onClick={() => void release()}
           >
@@ -667,7 +731,7 @@ export function GuidedLot({
               ? 'Checking and releasing…'
               : current?.outcome === 'VERIFIED'
                 ? 'Release verified stock'
-                : 'Verify & release stock'}
+                : assembly ? 'Verify & release assembly' : 'Verify & release stock'}
           </Button>
           <p className='text-xs text-muted-foreground'>
             If inspection fails, do not confirm. Choose Report an issue. Server checks all stock,
@@ -683,6 +747,86 @@ export function GuidedLot({
     </div>
   );
 }
+function ComboRecipeEditor({product, store, reload}: {product: Product; store: string; reload: () => Promise<void>}) {
+  const [type, setType] = useState(product.product_type ?? 'STANDARD');
+  const [parts, setParts] = useState(product.combo_components ?? []);
+  const [reason, setReason] = useState('');
+  const [taxMode, setTaxMode] = useState(product.combo_tax_mode ?? 'ZERO_ONLY');
+  const [taxRef, setTaxRef] = useState(product.combo_tax_review_ref ?? '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const post = useCommands(store);
+  const hasRecipe = ['CUSTOM_COMBO', 'PROMOTIONAL_COMBO', 'PREASSEMBLED_COMBO'].includes(type);
+  const save = async () => {
+    setBusy(true);
+    setMessage('');
+    try {
+      await post(productPath + '/combo-recipe', {version_id: product.product_version_id}, {
+        store_id: store, expected_revision: product.combo_revision ?? 0,
+        product_type: type, combo_tax_mode: type === 'CUSTOM_COMBO' ? taxMode : 'ZERO_ONLY',
+        combo_tax_review_ref: type === 'CUSTOM_COMBO' && taxMode === 'PER_COMPONENT_INCLUSIVE' ? taxRef : null, components: hasRecipe ? parts.map(p => ({
+          sku_code: p.sku_code.trim(), quantity: p.quantity,
+          free_quantity: type === 'PROMOTIONAL_COMBO' ? p.free_quantity : 0
+        })) : [], reason
+      });
+      await reload();
+      setMessage('Recipe saved. Product approval is required before publication.');
+    } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className='rounded-2xl border bg-card p-4 space-y-3'>
+      <h3 className='font-semibold'>Product type and recipe</h3>
+      <label className='grid gap-1 text-sm'>
+        Product type
+        <select className='rounded-md border bg-background p-2' value={type} disabled={busy}
+          onChange={e => {setType(e.target.value); setParts([]);}}>
+          {['STANDARD','MANUFACTURER_COMBO','CUSTOM_COMBO','PROMOTIONAL_COMBO','PREASSEMBLED_COMBO'].map(t =>
+            <option key={t} value={t}>{label(t)}</option>)}
+        </select>
+      </label>
+      {hasRecipe && <>
+        <p className='text-sm text-muted-foreground'>Enter SKU codes of products currently on sale in this store.</p>
+        {parts.map((part, index) => (
+          <div key={index} className='grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]'>
+            <label className='grid gap-1 text-sm'>Component SKU
+              <input className='min-w-0 rounded-md border bg-background p-2' value={part.sku_code}
+                onChange={e => setParts(old => old.map((p,i) => i === index ? {...p,sku_code:e.target.value} : p))}/>
+            </label>
+            <label className='grid gap-1 text-sm'>Units
+              <input className='min-w-0 rounded-md border bg-background p-2' type='number' min={1} max={100}
+                value={part.quantity} onChange={e => setParts(old => old.map((p,i) => i === index ? {...p,quantity:Number(e.target.value)} : p))}/>
+            </label>
+            {type === 'PROMOTIONAL_COMBO' && <label className='grid gap-1 text-sm'>Free units
+              <input className='min-w-0 rounded-md border bg-background p-2' type='number' min={0} max={99}
+                value={part.free_quantity} onChange={e => setParts(old => old.map((p,i) => i === index ? {...p,free_quantity:Number(e.target.value)} : p))}/>
+            </label>}
+            <Button className='self-end' variant='outline' onClick={() => setParts(old => old.filter((_,i) => i !== index))}>Remove</Button>
+          </div>
+        ))}
+        <Button variant='outline' disabled={parts.length >= (type === 'PROMOTIONAL_COMBO' ? 1 : 20)}
+          onClick={() => setParts(old => [...old,{sku_code:'',quantity:type === 'PROMOTIONAL_COMBO' ? 3 : 1,free_quantity:type === 'PROMOTIONAL_COMBO' ? 1 : 0}])}>Add component</Button>
+      </>}
+      {type === 'CUSTOM_COMBO' && <div className='grid gap-2'>
+        <label className='grid gap-1 text-sm'>Tax treatment (local testing)
+          <select className='rounded-md border bg-background p-2' value={taxMode} onChange={e => setTaxMode(e.target.value)}>
+            <option value='ZERO_ONLY'>Zero-rated components only</option>
+            <option value='PER_COMPONENT_INCLUSIVE'>Reviewed tax-inclusive component pricing</option>
+          </select>
+        </label>
+        {taxMode === 'PER_COMPONENT_INCLUSIVE' && <label className='grid gap-1 text-sm'>Tax policy review reference
+          <input className='rounded-md border bg-background p-2' value={taxRef} onChange={e => setTaxRef(e.target.value)}/>
+        </label>}
+      </div>}
+      <label className='grid gap-1 text-sm'>Reason for change
+        <input className='rounded-md border bg-background p-2' value={reason} onChange={e => setReason(e.target.value)}/>
+      </label>
+      <Button onClick={save} disabled={busy || !reason.trim() || (hasRecipe && (!parts.length || parts.some(p => !p.sku_code.trim() || p.quantity < 1)))}>Save draft recipe</Button>
+      {message && <p role='status' className='text-sm'>{message}</p>}
+    </section>
+  );
+}
+
 export function PublicationAssistant({
   store,
   version,
@@ -851,6 +995,12 @@ export function PublicationAssistant({
   );
   return (
     <div className='grid gap-4'>
+      {p.combo_recipe_editable && <ComboRecipeEditor key={p.product_version_id + ':' + p.combo_revision} product={p} store={store} reload={reload}/>}
+      {p.ineligibility.includes('COMBO_COMPONENT_CHECKOUT_NOT_ENABLED') && (
+        <p role='status' className='rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm'>
+          This combo is a draft. Component reservations and promotional pricing are not enabled.
+        </p>
+      )}
       <section className='rounded-2xl bg-primary text-primary-foreground p-5'>
         <div className='flex items-center gap-3'>
           <Icons.sparkles className='size-7' />
@@ -889,7 +1039,7 @@ export function PublicationAssistant({
             </p>
           ))}
           <p className='text-sm'>
-            Use Report an issue ? Request correction. Ask the Receiver to verify the actual
+            Use Report an issue / Request correction. Ask the Receiver to verify the actual
             packaging or supplier documentation. Never invent a label value.
           </p>
         </section>
@@ -1030,7 +1180,7 @@ export function PublicationAssistant({
               <strong className='text-xl'>{money(current.price_paise)}</strong>
             </div>
             <p className='text-sm'>
-              Printed MRP {money(p.mrp_paise)} ? Customer savings{' '}
+              Printed MRP {money(p.mrp_paise)} - Customer savings{' '}
               {money((p.mrp_paise ?? current.price_paise) - current.price_paise)} (
               {currentDiscount.toFixed(2)}%)
             </p>
@@ -1132,7 +1282,7 @@ export function PublicationAssistant({
                 <p className='text-xs text-muted-foreground'>Customer price preview</p>
                 <p className='text-2xl font-semibold'>{money(cents)}</p>
                 <p className='text-sm'>
-                  MRP {money(p.mrp_paise)} ? Saves {money(p.mrp_paise - cents)} (
+                  MRP {money(p.mrp_paise)} - Saves {money(p.mrp_paise - cents)} (
                   {discount.toFixed(2)}%)
                 </p>
               </div>
@@ -1292,7 +1442,12 @@ export function PublicationAssistant({
           </>
         )}
       </Step>
+      <BannerManager key={store+version} store={store} product={{id:version,name:p.name,price:p.current_price?.price_paise}}/>
       <Step number={5} title='Customer catalogue image' done={imageReady}>
+        {p.product_type && p.product_type !== 'STANDARD' && (
+          <CatalogueGenerator key={store + version + p.combo_revision} store={store} version={version}
+            name={p.name} kind={p.product_type} parts={p.combo_components ?? []} refresh={media.refetch} />
+        )}
         {imageReady ? (
           <p className='text-sm text-primary'>A customer-facing image is published.</p>
         ) : (

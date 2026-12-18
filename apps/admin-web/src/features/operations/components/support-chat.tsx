@@ -172,7 +172,7 @@ export function SupportChat({
               className={
                 'max-w-[85%] rounded-2xl px-4 py-3 ' +
                 (m.visibility === 'INTERNAL'
-                  ? 'bg-amber-100 text-amber-950'
+                  ? 'bg-amber-100 text-amber-950 dark:bg-amber-950/50 dark:text-amber-200'
                   : m.sender === 'SUPPORT'
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-card border')
@@ -224,7 +224,7 @@ export function SupportChat({
             />
             <div className='flex justify-between items-center gap-2'>
               <span className='text-xs text-muted-foreground'>
-                {draft.length}/2000 ? Refreshes every 3 seconds
+                {draft.length}/2000 - Refreshes every 3 seconds
               </span>
               <Button
                 disabled={busy || (!pending && draft.trim().length < 3)}

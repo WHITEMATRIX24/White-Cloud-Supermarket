@@ -775,7 +775,7 @@ function ProductBusinessDetail({ row, store }: { row: RecordRow; store?: string 
       <DetailSection title='Product identity'>
         <Fields
           data={row}
-          keys={['name', 'brand', 'variant', 'sku_code', 'pack_size', 'mrp_paise']}
+          keys={['name', 'brand', 'variant', 'sku_code', 'product_type', 'pack_size', 'mrp_paise']}
         />
       </DetailSection>
       <DetailSection title='Publication checks'>
@@ -789,7 +789,7 @@ function ProductBusinessDetail({ row, store }: { row: RecordRow; store?: string 
           <p className='text-sm text-muted-foreground'>No current price returned.</p>
         )}
       </DetailSection>
-      <RelatedGroups row={row} fields={['label', 'barcodes', 'versions']} store={store} />
+      <RelatedGroups row={row} fields={['combo_components', 'label', 'barcodes', 'versions']} store={store} />
     </div>
   );
 }

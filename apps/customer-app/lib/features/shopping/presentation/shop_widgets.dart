@@ -44,6 +44,9 @@ String failureText(BuildContext context, Object? failure) {
       'ADDRESS_REVISION_CONFLICT' ||
       'CHECKOUT_CART_CHANGED' => strings.shopChanged,
       'PRICE_CHANGED' || 'QUOTE_PRICE_CHANGED' => strings.priceChanged,
+      'COMBO_OVERLAPPING_COMPONENTS' => strings.comboOverlap,
+      'COMBO_COMPONENTS_OR_PRICE_UNAVAILABLE' ||
+      'COMBO_TAX_CONFIGURATION_REQUIRED' ||
       'STOCK_UNAVAILABLE' ||
       'CART_ITEMS_UNAVAILABLE_AT_STORE' ||
       'PRODUCT_VERSION_CHANGED' => strings.productsUnavailable,
@@ -130,10 +133,12 @@ class CustomerActionLayout extends StatelessWidget {
       final actions = DecoratedBox(
         decoration: !raised
             ? const BoxDecoration()
-            : const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-                boxShadow: [
+            : BoxDecoration(
+                color: context.wcSurface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(26),
+                ),
+                boxShadow: const [
                   BoxShadow(
                     color: Color(0x2026216a),
                     blurRadius: 20,
@@ -187,16 +192,13 @@ class CustomerNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: mint ? CustomerColors.mint : CustomerColors.lavender,
+      color: mint ? context.wcMint : context.wcTint,
       borderRadius: BorderRadius.circular(20),
     ),
     padding: const EdgeInsets.all(14),
     child: Row(
       children: [
-        Icon(
-          icon,
-          color: mint ? CustomerColors.mintInk : CustomerColors.indigo,
-        ),
+        Icon(icon, color: mint ? context.wcMintInk : context.wcPrimary),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -205,7 +207,7 @@ class CustomerNote extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  color: mint ? CustomerColors.mintInk : CustomerColors.ink,
+                  color: mint ? context.wcMintInk : context.wcInk,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -233,9 +235,7 @@ class CheckoutSteps extends StatelessWidget {
             height: 4,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: index <= step
-                    ? CustomerColors.indigo
-                    : CustomerColors.border,
+                color: index <= step ? context.wcPrimary : context.wcBorder,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -275,7 +275,7 @@ class ShopAsync<T> extends StatelessWidget {
               height: 40,
               margin: const EdgeInsets.only(bottom: BrandMetrics.spacingSm),
               decoration: BoxDecoration(
-                color: BrandColors.lavender,
+                color: context.wcTint,
                 borderRadius: BorderRadius.circular(BrandMetrics.radiusControl),
               ),
             ),
@@ -335,6 +335,12 @@ enum CloudArt {
     'assets/redesign/cloud_$name.webp',
     width: width,
     fit: BoxFit.contain,
+    filterQuality: switch (this) {
+      CloudArt.cart ||
+      CloudArt.orders ||
+      CloudArt.profile => FilterQuality.high,
+      _ => FilterQuality.medium,
+    },
     excludeFromSemantics: true,
   );
 }
@@ -358,19 +364,15 @@ class CloudEmpty extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ColorFiltered(
-            colorFilter: const ColorFilter.mode(
-              CustomerColors.canvas,
-              BlendMode.modulate,
+          if (art == CloudArt.cart ||
+              art == CloudArt.orders ||
+              art == CloudArt.profile)
+            art.image(width: 210)
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: art.image(width: art == CloudArt.house ? 116 : 150),
             ),
-            child: art.image(
-              width: switch (art) {
-                CloudArt.house => 116,
-                CloudArt.tray => 160,
-                _ => 240,
-              },
-            ),
-          ),
           const SizedBox(height: 14),
           Text(
             title,
@@ -401,21 +403,74 @@ class CloudBanner extends StatelessWidget {
   final CloudArt art;
   final Widget content;
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(26),
-    child: ColoredBox(
-      color: art == CloudArt.phone
-          ? const Color(0xfff5e8fc)
-          : const Color(0xffefdeff),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 12),
-        child: Row(
-          children: [
-            Expanded(flex: 11, child: content),
-            Expanded(flex: 10, child: art.image()),
-          ],
+  Widget build(BuildContext context) {
+    final legacy = art == CloudArt.phone || art == CloudArt.scooter;
+    final background = legacy
+        ? (art == CloudArt.phone
+              ? const Color(0xfff4e7fe)
+              : const Color(0xffefdeff))
+        : context.wcTint;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: ColoredBox(
+        color: background,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 10, 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow =
+                  constraints.maxWidth < 265 ||
+                  MediaQuery.textScalerOf(context).scale(16) > 22;
+              final illustration = ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: narrow ? 100 : 116,
+                  maxHeight: 132,
+                ),
+                child: legacy
+                    ? ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => const RadialGradient(
+                          radius: .68,
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                          stops: [0, .68, 1],
+                        ).createShader(bounds),
+                        child: art.image(),
+                      )
+                    : art.image(),
+              );
+              final text = legacy
+                  ? Theme(data: AppTheme.light(), child: content)
+                  : content;
+              return narrow
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Align(child: illustration),
+                        const SizedBox(height: 8),
+                        text,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: text),
+                        const SizedBox(width: 10),
+                        illustration,
+                      ],
+                    );
+            },
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+String compactOrderReference(String value) {
+  if (value.length <= 16) return value;
+  return '${value.substring(0, 8)}…${value.substring(value.length - 5)}';
 }

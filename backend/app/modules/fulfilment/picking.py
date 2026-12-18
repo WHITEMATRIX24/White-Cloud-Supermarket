@@ -63,6 +63,7 @@ class TaskView(BaseModel):
 
 
 class PlannedAllocation(BaseModel):
+    combo_name: str | None = None
     id: UUID
     order_item_id: UUID
     sku_id: UUID
@@ -86,6 +87,7 @@ class AcceptedScan(BaseModel):
     unpicked: int
     dispatched: int
     product_name: str | None = None
+    combo_name: str | None = None
     sku_code: str | None = None
     batch: str | None = None
     bin_code: str | None = None
@@ -105,6 +107,7 @@ class ExistingBag(BaseModel):
 
 
 class PickLineProgress(BaseModel):
+    combo_name: str | None = None
     order_item_id: UUID
     name: str
     ordered: int
@@ -199,8 +202,8 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
     ).all()
     allocation_ids = {row.id for _, row in allocations} | {scan.allocation_id for scan in scans}
     labels = {
-        allocation_id: (name, sku_code, batch, bin_code, expiry, image_id)
-        for allocation_id, name, sku_code, batch, bin_code, expiry, image_id in await db.execute(
+        row[0]: tuple(row[1:])
+        for row in await db.execute(
             select(
                 ReservationAllocation.id,
                 OrderItem.name,
@@ -209,6 +212,7 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
                 Bin.code,
                 Lot.expires_on,
                 image,
+                OrderItem.combo_name,
             )
             .select_from(ReservationAllocation)
             .join(ReservationLine, ReservationLine.id == ReservationAllocation.line_id)
@@ -268,6 +272,7 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
             PickLineProgress(
                 order_item_id=i.id,
                 name=i.name,
+                combo_name=i.combo_name,
                 ordered=i.quantity,
                 cancelled=i.cancelled_quantity,
                 picked=int(picked_by_item.get(i.id, 0)),
@@ -282,13 +287,16 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
         ),
         scans=[
             AcceptedScan.model_validate(scan).model_copy(
-                update=dict(
-                    zip(
-                        ("product_name", "sku_code", "batch", "bin_code"),
-                        labels[scan.allocation_id][:4],
-                        strict=True,
-                    )
-                )
+                update={
+                    "combo_name": labels[scan.allocation_id][6],
+                    **dict(
+                        zip(
+                            ("product_name", "sku_code", "batch", "bin_code"),
+                            labels[scan.allocation_id][:4],
+                            strict=True,
+                        )
+                    ),
+                }
             )
             for scan in scans
         ],
@@ -302,6 +310,7 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
                 bin_id=row.bin_id,
                 remaining=row.remaining,
                 product_name=name,
+                combo_name=combo_name,
                 sku_code=sku_code,
                 batch=batch,
                 bin_code=bin_code,
@@ -309,7 +318,7 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
                 image_id=image_id,
             )
             for line, row in allocations
-            for name, sku_code, batch, bin_code, expiry, image_id in (labels[row.id],)
+            for name, sku_code, batch, bin_code, expiry, image_id, combo_name in (labels[row.id],)
         ],
     )
 
@@ -348,8 +357,13 @@ async def assign(
     task.state = "ASSIGNED"
     record_event(
         db,
-        action=("fulfilment.task.auto_assign" if actor is None else
-                "fulfilment.task.assign" if manager else "fulfilment.task.claim"),
+        action=(
+            "fulfilment.task.auto_assign"
+            if actor is None
+            else "fulfilment.task.assign"
+            if manager
+            else "fulfilment.task.claim"
+        ),
         outcome="SUCCESS",
         target_type="pick_task",
         target_id=task.id,

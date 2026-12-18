@@ -456,7 +456,7 @@ export function Overview({
     credits: row.credit_paise / 100
   }));
   return (
-    <div className='grid gap-5'>
+    <div className='wc-overview grid gap-5'>
       <section className='flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5'>
         <div className='min-w-0'>
           <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>

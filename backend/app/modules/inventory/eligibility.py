@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -12,15 +12,22 @@ from app.modules.inventory.custody import (
     lock_custody,
     record_movement,
 )
-from app.modules.inventory.exceptions import record_safety_hold
-from app.modules.inventory.models import Lot, StockReceipt
+from app.modules.inventory.exceptions import hold_outputs, record_safety_hold
+from app.modules.inventory.models import AssemblyBatch, Lot, StockReceipt
 
 
-async def lot_details(db: AsyncSession, store_id: UUID, lot_id: UUID) -> tuple[Lot, UUID, UUID]:
+async def lot_details(
+    db: AsyncSession, store_id: UUID, lot_id: UUID
+) -> tuple[Lot, UUID, UUID | None]:
     row = (
         await db.execute(
-            select(Lot, StockReceipt.received_by, StockReceipt.supplier_id)
-            .join(StockReceipt, StockReceipt.id == Lot.stock_receipt_id)
+            select(
+                Lot,
+                func.coalesce(StockReceipt.received_by, AssemblyBatch.actor_id),
+                StockReceipt.supplier_id,
+            )
+            .outerjoin(StockReceipt, StockReceipt.id == Lot.stock_receipt_id)
+            .outerjoin(AssemblyBatch, AssemblyBatch.id == Lot.assembly_id)
             .where(Lot.id == lot_id, Lot.store_id == store_id)
             .execution_options(populate_existing=True)
         )
@@ -28,6 +35,10 @@ async def lot_details(db: AsyncSession, store_id: UUID, lot_id: UUID) -> tuple[L
     if row is None:
         raise CommandProblem(404, "LOT_NOT_FOUND")
     return row[0], row[1], row[2]
+
+
+async def sku_has_lot_history(db: AsyncSession, sku_id: UUID) -> bool:
+    return await db.scalar(select(Lot.id).where(Lot.sku_id == sku_id).limit(1)) is not None
 
 
 async def has_version_lots(db: AsyncSession, store_id: UUID, version_id: UUID) -> bool:
@@ -78,6 +89,8 @@ async def defer_authenticity_hold(
     for lot_id in sorted(lot_ids):
         stock = await lock_custody(db, store_id, lot_id, sku_locked=True)
         lot = stock.lot
+        if not (lot.sellable_on_hand or lot.reserved or lot.picked_for_orders):
+            await hold_outputs(db, lot, cause, request_id, actor_id)
         if lot.sellable_on_hand or lot.reserved or lot.picked_for_orders:
             await record_safety_hold(db, lot, cause, request_id, actor_id=actor_id)
 
@@ -137,6 +150,14 @@ async def move_eligibility(
     stock = await lock_custody(db, lot.store_id, lot.id, sku_locked=True)
     locked = stock.lot
     stock.require_unallocated()
+    if locked.assembly_id is not None and destination == "LIVE":
+        from app.modules.inventory.assembly import validate_output
+        from app.modules.authenticity.service import lot_decision
+
+        decision = await lot_decision(db, locked.id)
+        if not decision or decision.id != decision_id or decision.outcome != "RELEASED":
+            raise CommandProblem(409, "ASSEMBLY_RELEASE_DECISION_REQUIRED")
+        await validate_output(db, locked, actor_id)
     if locked.safety_hold and destination == "LIVE":
         raise CommandProblem(409, "STOCK_RECONCILIATION_REQUIRED")
     stock.validate()
@@ -173,6 +194,8 @@ async def move_eligibility(
         for row in stock.bins.values():
             if row.sellable_on_hand:
                 block_units(db, stock, row, hold_cause, row.sellable_on_hand)
+    if destination != "LIVE":
+        await hold_outputs(db, locked, hold_cause, request_id, actor_id)
     locked.status = destination
     if delta:
         await record_movement(

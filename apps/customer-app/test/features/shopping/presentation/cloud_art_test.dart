@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_repository.dart';
@@ -31,49 +32,55 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    for (final (page, name) in const [
-      (AccountPage(), 'profile'),
-      (CartPage(), 'cart'),
-      (OrdersPage(), 'orders'),
-    ]) {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            shopProvider.overrideWithValue(_PreviewShop()),
-            customerIdProvider.overrideWithValue('sample'),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: page,
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      for (final (page, name) in const [
+        (AccountPage(), 'profile'),
+        (CartPage(), 'cart'),
+        (OrdersPage(), 'orders'),
+      ]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              shopProvider.overrideWithValue(_PreviewShop()),
+              customerIdProvider.overrideWithValue('sample'),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: page,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.image(AssetImage('assets/redesign/cloud_$name.webp')),
-        findsOneWidget,
-      );
-      if (page is OrdersPage) {
-        expect(find.text('My orders').hitTestable(), findsOneWidget);
-        for (final label in ['All', 'Active', 'Completed']) {
-          expect(find.text(label).hitTestable(), findsOneWidget);
-          await tester.tap(find.text(label));
-          await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.image(AssetImage('assets/redesign/cloud_$name.webp')),
+          findsOneWidget,
+        );
+        if (page is OrdersPage) {
           expect(find.text('My orders').hitTestable(), findsOneWidget);
-          expect(find.text('Your orders will appear here.'), findsOneWidget);
+          for (final label in ['All', 'Active', 'Completed']) {
+            expect(find.text(label).hitTestable(), findsOneWidget);
+            await tester.tap(find.text(label));
+            await tester.pumpAndSettle();
+            expect(find.text('My orders').hitTestable(), findsOneWidget);
+            expect(find.text('Your orders will appear here.'), findsOneWidget);
+          }
+          expect(find.text('Browse groceries').hitTestable(), findsOneWidget);
         }
-        expect(find.text('Browse groceries').hitTestable(), findsOneWidget);
+        if (page is AccountPage) {
+          expect(find.text('Inbox'), findsNothing);
+          expect(find.text('Notification preferences'), findsNothing);
+          expect(find.text('Preferences'), findsOneWidget);
+          await tester.tap(find.text('Edit profile'));
+          await tester.pumpAndSettle();
+          expect(find.byType(BottomSheet), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
       }
-      if (page is AccountPage) {
-        await tester.tap(find.text('Edit profile'));
-        await tester.pumpAndSettle();
-        expect(find.byType(BottomSheet), findsOneWidget);
-        await tester.tap(find.text('Cancel'));
-        await tester.pumpAndSettle();
-      }
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
     }
   });
 

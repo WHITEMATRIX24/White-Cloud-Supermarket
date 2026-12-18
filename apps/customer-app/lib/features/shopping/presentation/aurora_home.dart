@@ -122,7 +122,7 @@ class _AuroraMascotState extends State<AuroraMascot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _motion = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 4),
+    duration: const Duration(milliseconds: 2200),
   );
   @override
   void didChangeDependencies() {
@@ -131,7 +131,7 @@ class _AuroraMascotState extends State<AuroraMascot>
       _motion.stop();
       _motion.value = 0;
     } else if (!_motion.isAnimating) {
-      _motion.repeat();
+      _motion.forward(from: 0);
     }
   }
 
@@ -142,21 +142,30 @@ class _AuroraMascotState extends State<AuroraMascot>
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _motion,
-    builder: (_, child) => Transform.translate(
-      offset: Offset(0, math.sin(_motion.value * math.pi * 2) * 4),
-      child: child,
-    ),
-    child: const AspectRatio(
-      aspectRatio: .86,
-      child: CustomPaint(painter: _MascotPainter()),
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: MediaQuery.disableAnimationsOf(context)
+        ? null
+        : () => _motion.forward(from: 0),
+    excludeFromSemantics: true,
+    child: AnimatedBuilder(
+      animation: _motion,
+      builder: (_, _) => AspectRatio(
+        aspectRatio: .86,
+        child: CustomPaint(
+          painter: _MascotPainter(
+            math.sin(_motion.value * math.pi * 6) *
+                math.sin(_motion.value * math.pi) *
+                .26,
+          ),
+        ),
+      ),
     ),
   );
 }
 
 class _MascotPainter extends CustomPainter {
-  const _MascotPainter();
+  const _MascotPainter(this.wave);
+  final double wave;
   @override
   void paint(Canvas c, Size size) {
     c.save();
@@ -368,87 +377,124 @@ class _MascotPainter extends CustomPainter {
         ..strokeWidth = 4
         ..strokeJoin = StrokeJoin.round,
     );
-    oval(const Rect.fromLTWH(34, 158, 28, 36), white);
+    // The original mascot raises one hand to welcome the shopper.
+    c.save();
+    c.translate(48, 151);
+    c.rotate(wave);
+    oval(const Rect.fromLTWH(-29, -50, 27, 59), white);
+    oval(const Rect.fromLTWH(-35, -55, 28, 29), white);
+    c.restore();
     oval(const Rect.fromLTWH(148, 160, 27, 34), white);
     c.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _MascotPainter oldDelegate) =>
+      oldDelegate.wave != wave;
 }
 
 class AuroraHero extends StatelessWidget {
-  const AuroraHero({required this.onPressed, super.key});
+  const AuroraHero({required this.onPressed, this.firstName, super.key});
   final VoidCallback onPressed;
+  final String? firstName;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AuroraBackdrop(
-      hero: true,
+    final name = firstName?.trim();
+    final dark = context.wcDark;
+    final greeting = name == null || name.isEmpty
+        ? l.auroraGreeting
+        : l.auroraGreetingName(name);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xff28263f) : const Color(0xffedebfa),
+        border: Border.all(color: context.wcBorder),
+        borderRadius: BorderRadius.circular(24),
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(17, 17, 8, 13),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 6,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l.auroraHeroTitle,
-                    style: const TextStyle(
-                      fontSize: 27,
-                      fontWeight: FontWeight.w900,
-                      height: 1.03,
-                      letterSpacing: -.9,
-                      color: Colors.white,
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked =
+                constraints.maxWidth < 255 ||
+                MediaQuery.textScalerOf(context).scale(16) > 21;
+            final copy = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  greeting,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: context.wcInk,
+                    fontSize: 25,
+                    height: 1.12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l.welcomeMascotBack,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: context.wcPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l.welcomeMascotPrompt,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: context.wcMuted,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.wcPrimary,
+                    foregroundColor: context.wcOnPrimary,
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
                     ),
                   ),
-                  Text(
-                    l.auroraHeroAccent,
-                    style: const TextStyle(
-                      fontSize: 27,
-                      fontWeight: FontWeight.w900,
-                      height: 1.03,
-                      letterSpacing: -.9,
-                      color: Color(0xffc1ffb5),
-                    ),
+                  onPressed: onPressed,
+                  child: Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(l.welcomeMascotShop),
+                      const Icon(Icons.arrow_forward_rounded, size: 16),
+                    ],
                   ),
-                  const SizedBox(height: 9),
-                  Text(
-                    l.auroraHeroBody,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      height: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: CustomerColors.deep,
-                      minimumSize: const Size(48, 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 13,
-                        vertical: 8,
-                      ),
-                    ),
-                    onPressed: onPressed,
-                    child: Wrap(
-                      spacing: 5,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(l.auroraExplore),
-                        const Icon(Icons.arrow_forward_rounded, size: 16),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
+              ],
+            );
+            final art = ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: stacked ? 112 : 154,
+                maxWidth: 160,
               ),
-            ),
-            const Expanded(flex: 5, child: AuroraMascot()),
-          ],
+              child: const AuroraMascot(),
+            );
+            return stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Align(child: art),
+                      const SizedBox(height: 8),
+                      copy,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(flex: 6, child: copy),
+                      const SizedBox(width: 6),
+                      Expanded(flex: 5, child: art),
+                    ],
+                  );
+          },
         ),
       ),
     );
@@ -473,7 +519,13 @@ class AuroraPromo extends StatelessWidget {
     borderRadius: BorderRadius.circular(23),
     child: Ink(
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: colors),
+        gradient: LinearGradient(
+          colors: context.wcDark
+              ? colors
+                    .map((color) => Color.lerp(context.wcSurface, color, .16)!)
+                    .toList()
+              : colors,
+        ),
         borderRadius: BorderRadius.circular(23),
       ),
       child: InkWell(
@@ -520,7 +572,7 @@ class AuroraPromo extends StatelessWidget {
                 flex: 5,
                 child: Image.asset(
                   'assets/redesign/aurora-$art.webp',
-                  height: 106,
+                  height: 80,
                   fit: BoxFit.contain,
                   excludeFromSemantics: true,
                 ),
@@ -578,7 +630,9 @@ class AuroraQuickActions extends StatelessWidget {
             for (final (icon, label, path, color) in actions)
               Expanded(
                 child: Material(
-                  color: color,
+                  color: context.wcDark
+                      ? Color.lerp(context.wcSurface, color, .16)
+                      : color,
                   borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     onTap: () => context.go(path),
@@ -591,7 +645,7 @@ class AuroraQuickActions extends StatelessWidget {
                       child: Column(
                         spacing: 6,
                         children: [
-                          Icon(icon, color: CustomerColors.indigo, size: 25),
+                          Icon(icon, color: context.wcPrimary, size: 25),
                           Text(
                             label,
                             maxLines: 2,

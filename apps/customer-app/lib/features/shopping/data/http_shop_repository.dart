@@ -9,9 +9,18 @@ import 'package:white_cloud_customer/features/shopping/data/shop_decode.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_repository.dart';
 
-class HttpShopRepository implements ShopRepository {
+typedef HomeBanner=({Product product, Uri url, DateTime ends});
+
+class HttpShopRepository implements ShopRepository, RankedCatalogueRepository {
   HttpShopRepository(this._api);
   final CustomerApi _api;
+
+  Future<Result<List<HomeBanner>>> homeBanners(String store,ReadScope scope)=>_api.request(
+    'GET','$_catalogue/banners',(value)=>rows(value,(row)=>(
+      product:decodeProduct(object(row,'product')),
+      ends:DateTime.parse(string(row,'ends_at')),
+      url:Uri.parse(_api.dio.options.baseUrl).resolve("$_catalogue/banners/${string(row,'id')}").replace(queryParameters:{'store_id':store})
+    )),query:{'store_id':store},signedIn:false,cancelToken:_readToken(scope));
 
   static const _addresses = '/v1/customer/addresses';
   static const _catalogue = '/v1/catalogue';
@@ -156,6 +165,28 @@ class HttpShopRepository implements ShopRepository {
   );
 
   @override
+  Future<Result<ShopPageData<Product>>> rankedCatalogue(
+    String? store, {
+    required Map<String, int> skuScores,
+    required Map<String, int> categoryScores,
+    String? after,
+    ReadScope? scope,
+  }) => _object(
+    'POST',
+    '$_catalogue/feed',
+    (value) => page(value, decodeProduct),
+    body: {
+      'store_id': store,
+      'sku_scores': skuScores,
+      'category_scores': categoryScores,
+      'after': after,
+      'limit': 12,
+    },
+    signedIn: false,
+    scope: scope,
+  );
+
+  @override
   Future<Result<List<ProductCategory>>> categories(
     String? store, {
     ReadScope? scope,
@@ -168,6 +199,13 @@ class HttpShopRepository implements ShopRepository {
         id: string(entry, 'id'),
         name: string(entry, 'name'),
         parentId: entry['parent_id'] as String?,
+        imageUrl: entry['image_checksum'] is String
+            ? Uri.parse(_api.dio.options.baseUrl).resolve(
+                '$_catalogue/categories/${string(entry, 'id')}/image/${string(entry, 'image_checksum')}',
+              )
+            : null,
+        iconKey: entry['icon_key'] as String?,
+        displayOrder: entry['display_order'] as int?,
       ),
     ),
     query: {'store_id': ?store},

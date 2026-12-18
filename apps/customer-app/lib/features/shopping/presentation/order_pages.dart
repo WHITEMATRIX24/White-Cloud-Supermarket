@@ -99,14 +99,14 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
               children: [
                 Text(
                   strings.redesignMyOrders,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: CustomerColors.ink,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.headlineMedium?.copyWith(color: context.wcInk),
                 ),
                 const SizedBox(height: 12),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: CustomerColors.lavender,
+                    color: context.wcTint,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Padding(
@@ -128,9 +128,9 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                                     horizontal: 4,
                                     vertical: 8,
                                   ),
-                                  foregroundColor: CustomerColors.indigo,
+                                  foregroundColor: context.wcPrimary,
                                   backgroundColor: _filter == tab
-                                      ? Colors.white
+                                      ? context.wcSurface
                                       : Colors.transparent,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
@@ -239,12 +239,15 @@ class _OrderSummaryCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        order.reference,
+                        compactOrderReference(order.reference),
+                        semanticsLabel: order.reference,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
                         '${itemCount == null ? dateLabel(summary.createdAt) : strings.redesignItems(itemCount)} · ${money(summary.payable)}',
-                        style: const TextStyle(color: CustomerColors.muted),
+                        style: TextStyle(color: context.wcMuted),
                       ),
                     ],
                   ),
@@ -328,7 +331,8 @@ class _OrderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-    leading: Icon(icon, color: CustomerColors.indigo),
+    minTileHeight: 44,
+    leading: Icon(icon, color: context.wcPrimary, size: 20),
     title: Text(label),
     trailing: const Icon(Icons.chevron_right),
     onTap: onTap,
@@ -587,9 +591,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
                           children: [
                             Text(
                               strings.redesignAmountToPay,
-                              style: const TextStyle(
-                                color: CustomerColors.muted,
-                              ),
+                              style: TextStyle(color: context.wcMuted),
                             ),
                             Text(
                               money(status.payable),
@@ -599,10 +601,8 @@ class _OrderPageState extends ConsumerState<OrderPage>
                             const SizedBox(height: 14),
                             DecoratedBox(
                               decoration: BoxDecoration(
-                                color: CustomerColors.canvas,
-                                border: Border.all(
-                                  color: CustomerColors.indigo,
-                                ),
+                                color: context.wcCanvas,
+                                border: Border.all(color: context.wcPrimary),
                                 borderRadius: BorderRadius.circular(18),
                               ),
                               child: ListTile(
@@ -617,9 +617,9 @@ class _OrderPageState extends ConsumerState<OrderPage>
                                   ),
                                 ),
                                 subtitle: Text(strings.redesignPaymentOptions),
-                                trailing: const Icon(
+                                trailing: Icon(
                                   Icons.check_circle,
-                                  color: CustomerColors.indigo,
+                                  color: context.wcPrimary,
                                 ),
                               ),
                             ),
@@ -643,7 +643,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
                     else
                       Text(
                         '${strings.paymentHold} · ${dateLabel(order.reservationDeadline)}',
-                        style: const TextStyle(color: CustomerColors.muted),
+                        style: TextStyle(color: context.wcMuted),
                       ),
                     if (_error != null) Text(failureText(context, _error)),
                     if (_launchFailed) Text(strings.paymentLaunchFailed),
@@ -860,12 +860,12 @@ class _Confirmation extends StatelessWidget {
     final summary = detail.summary;
     final units = detail.lines.fold(0, (sum, item) => sum + item.quantity);
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           stops: [0, .48],
-          colors: [CustomerColors.mint, CustomerColors.canvas],
+          colors: [context.wcMint, context.wcCanvas],
         ),
       ),
       child: CustomerActionLayout(
@@ -901,7 +901,7 @@ class _Confirmation extends StatelessWidget {
           Text(
             strings.redesignConfirmedBody,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: CustomerColors.muted),
+            style: TextStyle(color: context.wcMuted),
           ),
           if (collectionDue) ...[
             const SizedBox(height: 12),
@@ -921,7 +921,7 @@ class _Confirmation extends StatelessWidget {
                 children: [
                   Text(
                     strings.redesignOrderReference,
-                    style: const TextStyle(color: CustomerColors.muted),
+                    style: TextStyle(color: context.wcMuted),
                   ),
                   Row(
                     children: [
@@ -1043,7 +1043,7 @@ class _TimelineEntry extends StatelessWidget {
           bottom: 0,
           child: Container(
             width: 2,
-            color: complete ? CustomerColors.mint : CustomerColors.border,
+            color: complete ? context.wcMint : context.wcBorder,
           ),
         ),
       Padding(
@@ -1054,15 +1054,15 @@ class _TimelineEntry extends StatelessWidget {
             CircleAvatar(
               radius: 16,
               backgroundColor: active
-                  ? CustomerColors.indigo
+                  ? context.wcPrimary
                   : complete
-                  ? CustomerColors.mint
-                  : CustomerColors.lavender,
+                  ? context.wcMint
+                  : context.wcTint,
               foregroundColor: active
-                  ? Colors.white
+                  ? context.wcOnPrimary
                   : complete
-                  ? CustomerColors.mintInk
-                  : CustomerColors.muted,
+                  ? context.wcMintInk
+                  : context.wcMuted,
               child: complete
                   ? const Icon(Icons.check_rounded, size: 17)
                   : Text('$number'),
@@ -1079,14 +1079,14 @@ class _TimelineEntry extends StatelessWidget {
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         color: active || complete
-                            ? CustomerColors.ink
-                            : CustomerColors.muted,
+                            ? context.wcInk
+                            : context.wcMuted,
                       ),
                     ),
                     if (event case final value?)
                       Text(
                         dateLabel(value.at),
-                        style: const TextStyle(color: CustomerColors.muted),
+                        style: TextStyle(color: context.wcMuted),
                       ),
                   ],
                 ),

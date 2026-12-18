@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 SIZE = 1000
 
 
-def compose(images: list[bytes], layout: str = "auto") -> bytes:
+def compose(images: list[bytes], layout: str = "auto", free: int = 0) -> bytes:
     if not 2 <= len(images) <= 6 or layout not in {"auto","row","grid"}:
         raise ValueError("Choose 2 to 6 images and a supported layout")
     canvas = Image.new("RGB", (SIZE,SIZE), "white")
@@ -18,7 +18,8 @@ def compose(images: list[bytes], layout: str = "auto") -> bytes:
     margin=42
     gap=16
     width=(SIZE-2*margin-(columns-1)*gap)//columns
-    height=(SIZE-2*margin-(rows-1)*gap)//rows
+    top=148 if free else 0
+    height=(SIZE-top-2*margin-(rows-1)*gap)//rows
     for index,raw in enumerate(images):
         with Image.open(BytesIO(raw),formats=["WEBP"]) as source:
             if source.width>4096 or source.height>4096:
@@ -34,8 +35,14 @@ def compose(images: list[bytes], layout: str = "auto") -> bytes:
             count=min(columns,n-row*columns)
             row_width=count*width+(count-1)*gap
             x=(SIZE-row_width)//2+col*(width+gap)+(width-pic.width)//2
-            y=margin+row*(height+gap)+(height-pic.height)//2
+            y=top+margin+row*(height+gap)+(height-pic.height)//2
             canvas.paste(pic,(x,y))
+    if free:
+        from PIL import ImageDraw, ImageFont
+        draw = ImageDraw.Draw(canvas)
+        draw.rounded_rectangle((208, 36, 792, 154), radius=59, fill="#4930A0")
+        draw.text((500, 94), f"BUY {n-free} + {free} FREE", font=ImageFont.load_default(size=55),
+                  fill="white", anchor="mm", stroke_width=1)
     output=BytesIO()
     canvas.save(output,format="WEBP",quality=90,method=4)
     return output.getvalue()

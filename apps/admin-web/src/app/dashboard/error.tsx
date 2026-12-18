@@ -9,7 +9,7 @@ export default function DashboardError({ reset }: { reset: () => void }) {
       className='bg-card mx-auto my-12 grid w-full max-w-lg gap-4 rounded-xl border p-6'
       role='alert'
     >
-      <BrandMark variant='horizontal' className='w-44' />
+      <BrandMark variant='horizontal' lightSurface className='w-44' />
       <h1 className='text-xl font-semibold'>Workspace unavailable</h1>
       <p className='text-muted-foreground text-sm'>
         The service could not load this workspace. Try again.

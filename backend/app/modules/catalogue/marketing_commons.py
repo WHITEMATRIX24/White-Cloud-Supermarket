@@ -18,6 +18,9 @@ API = "https://commons.wikimedia.org/w/api.php"
 
 
 def query_for(version):
+    if version.brand == "White Cloud Demo":
+        from app.modules.catalogue.image_discovery import sample_image_query
+        return sample_image_query(version)
     return " ".join(dict.fromkeys(str(x).strip() for x in (version.brand, version.name, version.variant) if x))[:180]
 
 

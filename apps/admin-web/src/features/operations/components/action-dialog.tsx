@@ -290,10 +290,10 @@ export function ActionDialog({
         </DialogTitle>
         <DialogDescription>
           {command
-            ? 'Step 2 of 2 ? Check the proposed change before confirming.'
+            ? 'Step 2 of 2: Check the proposed change before confirming.'
             : guided
               ? 'Review the product, select supporting evidence and confirm your decision.'
-              : 'Step 1 of 2 ? Complete only the missing information. Known record references are filled automatically.'}
+              : 'Step 1 of 2: Complete only the missing information. Known record references are filled automatically.'}
         </DialogDescription>
         {problem && (
           <p

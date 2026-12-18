@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     Numeric,
     String,
     UniqueConstraint,
@@ -21,14 +22,22 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
+VIRTUAL_TYPES = frozenset({"CUSTOM_COMBO", "PROMOTIONAL_COMBO"})
+
+
 class Category(Base):
     __tablename__ = "categories"
+    __table_args__ = (CheckConstraint("display_order IS NULL OR display_order BETWEEN 0 AND 10000", name="ck_category_presentation_order"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     code: Mapped[str] = mapped_column(String(32), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     parent_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
     is_active: Mapped[bool] = mapped_column(server_default=true())
+    image_checksum: Mapped[str | None] = mapped_column(String(64))
+    icon_key: Mapped[str | None] = mapped_column(String(24))
+    display_order: Mapped[int | None]
+    presentation_revision: Mapped[int] = mapped_column(server_default="0")
 
 
 class Supplier(Base):
@@ -51,11 +60,43 @@ class Product(Base):
 
 class Sku(Base):
     __tablename__ = "skus"
+    __table_args__ = (
+        CheckConstraint(
+            "product_type IN ('STANDARD','MANUFACTURER_COMBO','CUSTOM_COMBO',"
+            "'PROMOTIONAL_COMBO','PREASSEMBLED_COMBO')",
+            name="ck_skus_product_type",
+        ),
+        CheckConstraint(
+            "(combo_tax_mode = 'ZERO_ONLY' AND combo_tax_review_ref IS NULL) OR "
+            "(combo_tax_mode = 'PER_COMPONENT_INCLUSIVE' AND product_type = 'CUSTOM_COMBO' "
+            "AND combo_tax_review_ref IS NOT NULL AND btrim(combo_tax_review_ref) <> '')",
+            name="ck_combo_tax_mode",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id"), index=True)
     sku_code: Mapped[str] = mapped_column(String(64), unique=True)
+    product_type: Mapped[str] = mapped_column(String(24), server_default="STANDARD")
+    combo_revision: Mapped[int] = mapped_column(Integer, server_default="0")
+    combo_tax_mode: Mapped[str] = mapped_column(String(32), server_default="ZERO_ONLY")
+    combo_tax_review_ref: Mapped[str | None] = mapped_column(String(120))
     is_active: Mapped[bool] = mapped_column(server_default=true())
+
+
+class SkuComboComponent(Base):
+    __tablename__ = "sku_combo_components"
+    __table_args__ = (
+        CheckConstraint("combo_sku_id <> component_sku_id", name="ck_combo_not_self"),
+        CheckConstraint(
+            "quantity > 0 AND free_quantity >= 0 AND free_quantity <= quantity",
+            name="ck_combo_component_qty",
+        ),
+    )
+    combo_sku_id: Mapped[UUID] = mapped_column(ForeignKey("skus.id"), primary_key=True)
+    component_sku_id: Mapped[UUID] = mapped_column(ForeignKey("skus.id"), primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    free_quantity: Mapped[int] = mapped_column(Integer, server_default="0")
 
 
 class SkuBarcode(Base):
@@ -134,3 +175,19 @@ class ProductVersion(Base):
     mrp_paise: Mapped[int | None]
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def catalogue_name(self) -> str:
+        if self.brand == "White Cloud Demo":
+            return self.name.removeprefix("Demo ")
+        return self.name
+
+    @property
+    def catalogue_brand(self) -> str | None:
+        return "White Cloud" if self.brand == "White Cloud Demo" else self.brand
+
+    @property
+    def catalogue_variant(self) -> str | None:
+        if self.brand == "White Cloud Demo" and self.variant:
+            return self.variant.replace("Preassembled demo pack", "Preassembled pack")
+        return self.variant

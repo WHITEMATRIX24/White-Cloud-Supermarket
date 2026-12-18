@@ -1136,4 +1136,172 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudOrderUpdates => 'Your order updates will appear here.';
+
+  @override
+  String get appearancePreferences => 'Preferences';
+
+  @override
+  String get appearanceTitle => 'Appearance';
+
+  @override
+  String get appearanceBody => 'Choose how White Cloud looks on this device.';
+
+  @override
+  String get appearanceLight => 'Light';
+
+  @override
+  String get appearanceDark => 'Dark';
+
+  @override
+  String get appearanceSystem => 'System default';
+
+  @override
+  String get appearanceSwitchLight => 'Switch to light mode';
+
+  @override
+  String get appearanceSwitchDark => 'Switch to dark mode';
+
+  @override
+  String get appearanceSaveFailed =>
+      'Could not save your appearance preference. Try again.';
+
+  @override
+  String get appearanceLightHint => 'Bright surfaces and dark text';
+
+  @override
+  String get appearanceDarkHint => 'Dark surfaces and softer contrast';
+
+  @override
+  String get appearanceSystemHint => 'Follow your device appearance';
+
+  @override
+  String get preferencesSummary => 'Appearance and notifications';
+
+  @override
+  String get preferencesAppearanceSummary => 'Light, Dark, System default';
+
+  @override
+  String get preferencesNotificationsSummary =>
+      'Manage notification preferences';
+
+  @override
+  String get notificationStayConnected => 'Stay connected';
+
+  @override
+  String get notificationOptionalIntro =>
+      'Choose how you receive optional messages from White Cloud.';
+
+  @override
+  String get notificationPushLabel => 'Push notifications';
+
+  @override
+  String get notificationPushHint => 'Optional updates directly on your device';
+
+  @override
+  String get notificationSmsLabel => 'SMS';
+
+  @override
+  String get notificationSmsHint => 'Optional updates by text message';
+
+  @override
+  String get notificationEmailLabel => 'Email';
+
+  @override
+  String get notificationEmailHint => 'Optional updates in your email inbox';
+
+  @override
+  String get notificationDeviceSection => 'On this device';
+
+  @override
+  String get notificationDeviceHint =>
+      'Allow phone alerts on this device. Separate from optional messages.';
+
+  @override
+  String get notificationAllUpdates => 'All updates';
+
+  @override
+  String get notificationUnread => 'Unread';
+
+  @override
+  String get notificationEarlier => 'Earlier updates';
+
+  @override
+  String get notificationNoMatching =>
+      'No matching updates in the loaded notifications.';
+
+  @override
+  String get notificationRefresh => 'Refresh';
+
+  @override
+  String get notificationLoadMore => 'Load more';
+
+  @override
+  String get notificationMarkRead => 'Mark as read';
+
+  @override
+  String get notificationInvoiceHint => 'Your order invoice is available.';
+
+  @override
+  String get notificationDeliveredHint => 'Your groceries have arrived.';
+
+  @override
+  String get notificationDispatchedHint => 'Your order is on its way.';
+
+  @override
+  String get notificationConfirmedHint => 'We have received your order.';
+
+  @override
+  String get welcomeMascotBack => 'Welcome to White Cloud.';
+
+  @override
+  String get welcomeMascotPrompt => 'What can I get fresh for you today?';
+
+  @override
+  String get welcomeMascotShop => 'Start shopping';
+
+  @override
+  String get similarProducts => 'Similar products';
+
+  @override
+  String get similarProductsBody =>
+      'Swipe for close matches and more recommendations';
+
+  @override
+  String get feedForYou => 'Recommended for you';
+
+  @override
+  String get feedEnd => 'You\'ve reached the end. Refresh to discover more.';
+
+  @override
+  String get feedPersonalization => 'Personalized recommendations';
+
+  @override
+  String get feedPrivacyBody =>
+      'Use your browsing interests on this device and recent purchases to rank products. Turn off to browse without personalization.';
+
+  @override
+  String get feedClear => 'Clear browsing interests';
+
+  @override
+  String get feedClearBody =>
+      'Removes local browsing signals. Recent purchases may still inform recommendations.';
+
+  @override
+  String get comboManufacturer => 'Multipack';
+
+  @override
+  String get comboCustom => 'Combo';
+
+  @override
+  String get comboPromotion => 'Special offer';
+
+  @override
+  String get comboPreassembled => 'Gift pack';
+
+  @override
+  String get comboContents => 'Included in this combo';
+
+  @override
+  String get comboOverlap =>
+      'This basket contains the same item separately and in a combo. Remove one before checkout.';
 }

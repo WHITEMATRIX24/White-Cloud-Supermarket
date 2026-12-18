@@ -330,6 +330,33 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
   const [notice, setNotice] = useState('');
   const [working, setWorking] = useState(false);
   const [command, setCommand] = useState<{ id: string; action: string; key: string } | null>(null);
+  async function upload(form: HTMLFormElement) {
+    const body = new FormData(form);
+    const file = body.get('file');
+    if (!(file instanceof File) || !file.size || file.size > 4194304) {
+      setNotice('Choose a JPG, PNG or WebP file up to 4 MB.');
+      return;
+    }
+    setWorking(true);
+    setNotice('');
+    try {
+      await operationsRequest(operationUrl(mediaPath, store, { version_id: version }), {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body
+      });
+      form.reset();
+      setNotice('Saved privately. Review the photo below before publishing.');
+      await media.refetch();
+      await cache.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey.includes('publication-images') && queryKey.includes(version)
+      });
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Upload failed.');
+    } finally {
+      setWorking(false);
+    }
+  }
   async function change(id: string, action: string) {
     setWorking(true);
     setNotice('');
@@ -391,6 +418,24 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
           Search again
         </Button>
       </div>
+      <details className='rounded-lg border p-3'>
+        <summary className='cursor-pointer font-medium'>Upload a product photo</summary>
+        <form className='mt-3 grid gap-3 text-sm' onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void upload(event.currentTarget);
+        }}>
+          <label className='grid gap-1'>JPG, PNG or WebP up to 4 MB
+            <input type='file' name='file' accept='image/jpeg,image/png,image/webp' required />
+          </label>
+          <label className='grid gap-1'>Image description
+            <input className='rounded border bg-background p-2' name='alt_text' required
+              maxLength={160} pattern='.*\S.*' placeholder='Describe the product and pack size' />
+          </label>
+          <label><input type='checkbox' required /> I have permission to use this photo.</label>
+          <Button type='submit' disabled={working}>Save privately</Button>
+        </form>
+      </details>
       {discovery.isFetching && <p role='status'>Finding matching product images…</p>}
       {discovery.isError && (
         <p role='alert'>Image discovery unavailable. Retry or upload an authorized packshot.</p>
@@ -470,7 +515,7 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
               />
               <p className='text-sm'>
                 {m.state === 'UPLOADED'
-                  ? 'Saved privately ? ready to publish when product eligible'
+                  ? 'Saved privately; ready to publish when product eligible'
                   : m.state === 'APPROVED'
                     ? 'Approved — ready to publish when product eligible'
                     : 'Visible to customers when product eligible'}

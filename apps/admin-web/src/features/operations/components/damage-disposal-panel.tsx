@@ -112,7 +112,7 @@ export function DamageDisposalPanel({
       ) : state === 'PENDING' ? (
         <p className='text-sm font-medium'>
           This is a previously created pending request. A different authorized employee must review
-          it under Inventory ? Adjustment and disposal requests.
+          it under Inventory / Adjustment and disposal requests.
         </p>
       ) : (
         <>

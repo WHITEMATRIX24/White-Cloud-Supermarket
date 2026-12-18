@@ -184,6 +184,8 @@ final productProvider = FutureProvider.autoDispose
       );
     });
 
+typedef SimilarProductsKey = ({String store, String category, String sku});
+
 final mediaProvider = FutureProvider.autoDispose
     .family<List<ProductMedia>, (String, String)>((ref, key) async {
       final scope = ReadScope();
@@ -280,3 +282,23 @@ class CartCommands {
     }
   }
 }
+
+
+final homeBannersProvider=FutureProvider.autoDispose.family<List<HomeBanner>,String>((ref,store) async{
+ final shop=ref.watch(shopProvider);
+ if(shop is! HttpShopRepository)return [];
+ final scope=ReadScope();
+ ref.onDispose(scope.cancel);
+ final rows=(await shop.homeBanners(store,scope)).valueOrNull??const <HomeBanner>[];
+ if(!ref.mounted)return [];
+ final now=DateTime.now();
+ final live=rows.where((r)=>r.ends.isAfter(now)).toList();
+ var delay=const Duration(minutes:1);
+ for(final row in live){
+   final left=row.ends.difference(now);
+   if(left<delay) delay=left;
+ }
+ final timer=Timer(delay,ref.invalidateSelf);
+ ref.onDispose(timer.cancel);
+ return live;
+},retry:(_,_)=>null);

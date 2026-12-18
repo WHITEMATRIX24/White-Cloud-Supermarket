@@ -18,17 +18,32 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import or_, select, text, union
+from sqlalchemy import and_, case, func, literal, or_, select, text, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
+from app.modules.inventory.assembly import AssemblyReview, assembly_review
 from app.db.session import get_db_session
 from app.modules.audit.service import record_event
 from app.modules.authenticity.service import lot_decision, product_decision
+from app.modules.catalogue.combo_recipes import (
+    RecipeCreate,
+    RecipeEdit,
+    RecipeResult,
+    create_recipe,
+    recipe_editable,
+    update_recipe,
+)
 from app.modules.catalogue.commands import authorize, claim
 from app.modules.catalogue.decisions import approval, decide_data, decide_lot, decide_product
 from app.modules.catalogue.media_models import ProductMedia
-from app.modules.catalogue.models import Category, ProductVersion, Sku, SkuBarcode
+from app.modules.catalogue.models import (
+    Category,
+    ProductVersion,
+    Sku,
+    SkuBarcode,
+    SkuComboComponent,
+)
 from app.modules.catalogue.publication import (
     CatalogueItem,
     change_listing,
@@ -172,7 +187,15 @@ class VerificationBody(DataDecisionBody):
     risk_reasons: list[Text] = Field(default_factory=list, max_length=20)
 
 
+class PackingCheck(BaseModel):
+    assembly_id: UUID
+    components_checked: Literal[True]
+    dates_checked: Literal[True]
+    packing_checked: Literal[True]
+
+
 class LotVerificationBody(VerificationBody):
+    packing_check: PackingCheck | None = None
     hold_cause: Literal["AUTHENTICITY_HOLD", "DAMAGE", "EXPIRY", "OTHER"] | None = None
 
 
@@ -259,6 +282,7 @@ class ReviewDecision(BaseModel):
 
 
 class ReviewItem(BaseModel):
+    product_type: str = "STANDARD"
     review_status: str = "PENDING"
     correction_in_progress: bool = False
     version: int
@@ -284,7 +308,19 @@ class CurrentPriceView(BaseModel):
     ends_at: datetime
 
 
+class ComboComponentView(BaseModel):
+    sku_id: UUID
+    sku_code: str
+    quantity: int
+    free_quantity: int
+
+
 class ProductReview(ReviewItem):
+    combo_components: list[ComboComponentView] = Field(default_factory=list)
+    combo_revision: int = 0
+    combo_tax_mode: str = "ZERO_ONLY"
+    combo_tax_review_ref: str | None = None
+    combo_recipe_editable: bool = False
     missing_label_fields: list[str] = []
     required_label_fields: dict[str, list[str]] = {}
     current_price: CurrentPriceView | None = None
@@ -321,6 +357,7 @@ class ReviewBarcode(BaseModel):
 
 
 class LotReview(BaseModel):
+    assembly: AssemblyReview | None = None
     lot_id: UUID
     product_version_id: UUID
     status: str
@@ -535,7 +572,7 @@ async def lot_verification(
     if body.hold_cause is not None and action != "hold":
         raise CommandProblem(422, "HOLD_CAUSE_NOT_APPLICABLE")
     payload = body.model_dump(
-        mode="json", exclude={"hold_cause"} if body.hold_cause is None else set()
+        mode="json", exclude={k for k in ("hold_cause", "packing_check") if getattr(body, k) is None}
     )
     command = await claim(db, actor.user_id, key, f"lot:{lot_id}:{action}", payload)
     if command.result is not None:
@@ -543,6 +580,11 @@ async def lot_verification(
             raise CommandProblem(409, "STOCK_RECONCILIATION_REQUIRED")
         return DecisionResult.model_validate(command.result)
     lot, _, _ = await lot_details(db, body.store_id, lot_id)
+    if lot.assembly_id is not None and action in {"verify", "release"}:
+        if not body.packing_check or body.packing_check.assembly_id != lot.assembly_id:
+            raise CommandProblem(422, "ASSEMBLY_CHECK_REQUIRED")
+    elif body.packing_check is not None:
+        raise CommandProblem(422, "ASSEMBLY_CHECK_NOT_APPLICABLE")
     version = await scoped_version(db, body.store_id, lot.product_version_id)
     await lock_sku(db, version.sku_id)
     outcome = {"verify": "VERIFIED", "hold": "HELD", "reject": "REJECTED", "release": "RELEASED"}[
@@ -558,7 +600,8 @@ async def lot_verification(
                 actor_id=actor.user_id,
                 request_id=key,
                 outcome=outcome,
-                reason=body.reason,
+                reason=(f"Assembly {lot.assembly_id}: components, expiry and packing checked."
+                        if body.packing_check else body.reason),
                 evidence_ids=body.evidence_ids,
                 risk_reasons=body.risk_reasons,
                 expected_id=body.expected_decision_id,
@@ -774,7 +817,15 @@ async def _decision_view(db: AsyncSession, decision) -> ReviewDecision | None:
 async def review_lot(lot_id: UUID, store_id: UUID, actor: Actor, db: Db) -> LotReview:
     await authorize(db, actor, store_id, PermissionCode.LOT_VERIFY)
     lot, _, _ = await lot_details(db, store_id, lot_id)
+    assembly = await assembly_review(db, lot, actor.user_id)
+    if assembly:
+        ids = {s.product_version_id for s in assembly.sources}
+        versions = await db.scalars(select(ProductVersion).where(ProductVersion.id.in_(ids)))
+        names = {v.id: v.catalogue_name for v in versions}
+        for source in assembly.sources:
+            source.name = names[source.product_version_id]
     return LotReview(
+        assembly=assembly,
         lot_id=lot.id,
         product_version_id=lot.product_version_id,
         status=lot.status,
@@ -864,7 +915,8 @@ async def review_queue(
                 superseded=version.id in historical,
                 product_version_id=version.id,
                 sku_id=version.sku_id,
-                name=version.name,
+                product_type=(await db.get(Sku, version.sku_id)).product_type,
+                name=version.catalogue_name,
                 approval=await _decision_view(db, decision),
                 authenticity=await _decision_view(
                     db, await product_decision(db, store_id, version_id)
@@ -874,6 +926,31 @@ async def review_queue(
             )
         )
     return ReviewPage(items=entries, next_after=ids[limit - 1] if len(ids) > limit else None)
+
+
+@router.post("/manager/stores/{store_id}/combo-recipes", tags=["catalogue review"], responses=WRITE_ERRORS)
+async def create_combo_draft(store_id: UUID, body: RecipeCreate, key: RequestId, actor: Actor, db: Db) -> RecipeResult:
+    await authorize(db, actor, store_id, PermissionCode.STORE_PUBLISH)
+    command = await claim(db, actor.user_id, key, f"combo-create:{store_id}", body.model_dump(mode="json"))
+    if command.result is not None:
+        return RecipeResult.model_validate(command.result)
+    result = await create_recipe(db, store_id, body, actor.user_id, key)
+    command.result = result.model_dump(mode="json")
+    await db.commit()
+    return result
+
+
+@router.post("/manager/products/{version_id}/combo-recipe", tags=["catalogue review"], responses=WRITE_ERRORS)
+async def edit_combo_draft(version_id: UUID, body: RecipeEdit, key: RequestId, actor: Actor, db: Db) -> RecipeResult:
+    await authorize(db, actor, body.store_id, PermissionCode.STORE_PUBLISH)
+    command = await claim(db, actor.user_id, key, f"combo-edit:{version_id}", body.model_dump(mode="json"))
+    if command.result is not None:
+        return RecipeResult.model_validate(command.result)
+    version = await scoped_version(db, body.store_id, version_id)
+    result = await update_recipe(db, body.store_id, version, body, body.expected_revision, actor.user_id, key)
+    command.result = result.model_dump(mode="json")
+    await db.commit()
+    return result
 
 
 @router.get("/manager/products/{version_id}", tags=["catalogue review"], responses=READ_ERRORS)
@@ -909,7 +986,23 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
     superseded = superseded_correction_versions(store_id).subquery()
     decision = await approval(db, store_id, version_id)
     correcting = await correction_in_progress(db, store_id, version_id)
+    components = (await db.execute(
+        select(SkuComboComponent, Sku.sku_code)
+        .join(Sku, Sku.id == SkuComboComponent.component_sku_id)
+        .where(SkuComboComponent.combo_sku_id == sku.id)
+        .order_by(Sku.sku_code)
+    )).all()
     return ProductReview(
+        product_type=sku.product_type,
+        combo_revision=sku.combo_revision,
+        combo_tax_mode=sku.combo_tax_mode,
+        combo_tax_review_ref=sku.combo_tax_review_ref,
+        combo_recipe_editable=await recipe_editable(db, store_id, version),
+        combo_components=[
+            ComboComponentView(sku_id=row.component_sku_id, sku_code=code,
+                               quantity=row.quantity, free_quantity=row.free_quantity)
+            for row, code in components
+        ],
         correction_in_progress=correcting,
         review_status="AWAITING_RECEIVER"
         if correcting
@@ -939,14 +1032,14 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
         else None,
         product_version_id=version_id,
         sku_id=version.sku_id,
-        name=version.name,
+        name=version.catalogue_name,
         label=label,
         sku_code=sku.sku_code,
         label_version_id=version.label_version_id,
         version=version.version,
         mrp_paise=version.mrp_paise,
-        brand=version.brand,
-        variant=version.variant,
+        brand=version.catalogue_brand,
+        variant=version.catalogue_variant,
         category_id=version.category_id,
         tax_classification_id=version.tax_classification_id,
         versions=[VersionReference.model_validate(item) for item in versions],
@@ -1055,6 +1148,9 @@ class PublicCategory(BaseModel):
     id: UUID
     name: str
     parent_id: UUID | None
+    image_checksum: str | None = None
+    icon_key: str | None = None
+    display_order: int | None = None
 
 
 def _category_branch(category_id: UUID):
@@ -1118,12 +1214,107 @@ async def public_categories(db: Db, store_id: UUID | None = None) -> list[Public
         after_store = batch[-1][0].store_id
     return [
         PublicCategory(
-            id=row.id, name=row.name, parent_id=row.parent_id if row.parent_id in visible else None
+            id=row.id, name=row.name, parent_id=row.parent_id if row.parent_id in visible else None,
+            image_checksum=row.image_checksum, icon_key=row.icon_key, display_order=row.display_order
         )
         for row in sorted(
             (categories[key] for key in visible), key=lambda item: (item.name.casefold(), item.id)
         )
     ]
+
+
+class FeedCursor(BaseModel):
+    score: int = Field(ge=0, le=4000)
+    sku: UUID
+
+
+class RankedFeedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    store_id: UUID | None = None
+    sku_scores: dict[UUID, Annotated[int, Field(ge=0, le=2000)]] = Field(default_factory=dict, max_length=64)
+    category_scores: dict[UUID, Annotated[int, Field(ge=0, le=2000)]] = Field(default_factory=dict, max_length=64)
+    after: str | None = Field(default=None, max_length=48)
+    limit: int = Field(default=12, ge=1, le=24)
+
+
+class RankedFeedPage(BaseModel):
+    items: list[CatalogueItem]
+    next_after: str | None
+
+
+def _feed_cursor(value: str | None) -> FeedCursor | None:
+    if value is None:
+        return None
+    try:
+        score, sku = value.split(":", 1)
+        return FeedCursor(score=int(score), sku=UUID(sku))
+    except ValueError:
+        raise CommandProblem(422, "INVALID_FEED_CURSOR") from None
+
+
+@router.post("/catalogue/feed", tags=["customer catalogue"], responses={404: READ_ERRORS[404]})
+async def ranked_feed(body: RankedFeedRequest, db: Db) -> RankedFeedPage:
+    # Scores are supplied by the customer app for this read only. No behavioural
+    # records or private customer identifiers are persisted by this endpoint.
+    cursor = _feed_cursor(body.after)
+    store_id = body.store_id
+    if store_id is not None:
+        await _start_catalogue_read(db, store_id)
+    else:
+        await _start_combined_read(db)
+    sku_score = case(body.sku_scores, value=StoreListing.sku_id, else_=0) if body.sku_scores else literal(0)
+    category_score = case(body.category_scores, value=ProductVersion.category_id, else_=0) if body.category_scores else literal(0)
+    ranked_query = (
+        select(StoreListing.sku_id.label("sku"), func.max(sku_score + category_score).label("score"))
+        .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+        .join(Store, Store.id == StoreListing.store_id)
+        .where(StoreListing.enabled, Store.is_active)
+        .group_by(StoreListing.sku_id)
+    )
+    if store_id is not None:
+        ranked_query = ranked_query.where(StoreListing.store_id == store_id)
+    ranked = ranked_query.subquery()
+    now = datetime.now(UTC)
+    items: list[CatalogueItem] = []
+    last: FeedCursor | None = None
+    while True:
+        query = select(ranked.c.sku, ranked.c.score)
+        if cursor is not None:
+            query = query.where(or_(ranked.c.score < cursor.score,
+                and_(ranked.c.score == cursor.score, ranked.c.sku > cursor.sku)))
+        batch = (await db.execute(query.order_by(ranked.c.score.desc(), ranked.c.sku).limit(50))).all()
+        if not batch:
+            break
+        ids = [row.sku for row in batch]
+        listing_query = (
+            select(StoreListing, ProductVersion)
+            .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
+            .join(Store, Store.id == StoreListing.store_id)
+            .where(StoreListing.sku_id.in_(ids), Store.is_active, StoreListing.enabled)
+            .order_by(StoreListing.sku_id, StoreListing.store_id)
+        )
+        if store_id is not None:
+            listing_query = listing_query.where(StoreListing.store_id == store_id)
+        listings = (await db.execute(listing_query)).all()
+        media_pairs = await _published_media_pairs(db, {version.id for _, version in listings}) if store_id is None else set()
+        offers: dict[UUID, list[CatalogueItem]] = {}
+        for listing, version in listings:
+            _, item = await publication_status(db, listing.store_id, version, listing, at=now)
+            if item and item.available > 0:
+                offers.setdefault(item.sku_id, []).append(item)
+        for row in batch:
+            available = offers.get(row.sku)
+            if not available:
+                continue
+            if len(items) == body.limit:
+                assert last is not None
+                return RankedFeedPage(items=items, next_after=f"{last.score}:{last.sku}")
+            items.append(available[0] if store_id is not None else _merge_combined_offers(available, media_pairs=media_pairs))
+            last = FeedCursor(score=row.score, sku=row.sku)
+        if len(batch) < 50:
+            break
+        cursor = FeedCursor(score=batch[-1].score, sku=batch[-1].sku)
+    return RankedFeedPage(items=items, next_after=None)
 
 
 @router.get("/catalogue", tags=["customer catalogue"], responses={404: READ_ERRORS[404]})

@@ -1,5 +1,7 @@
 'use client';
 
+import { BatchGroups } from './batch-groups';
+import { BannerManager } from './banner-manager';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -65,7 +67,6 @@ import { CategoryManager, categoryPath, categoryRequestPath } from './category-m
 import { SupplierQueue, supplierPath } from './supplier-queue';
 import { FulfilmentCentre } from './fulfilment-centre';
 import { isProductDecision } from './product-decision-fields';
-import { ComboImageStudio } from './combo-image-studio';
 import { useQuery } from '@tanstack/react-query';
 import { tableFeatures, useTable } from '@tanstack/react-table';
 import { useState } from 'react';
@@ -76,6 +77,7 @@ const recordFeatures = tableFeatures({});
 
 function allowsRecordAction(form: ActionForm, record: RecordRow): boolean {
   if (!form.fields.some((field) => field.location === 'path')) return false;
+  if (form.path.endsWith('/assemblies/{assembly_id}/reverse')) return record.state === 'PENDING';
   if (form.path.endsWith('/replay')) return record.state === 'DEAD';
   if (form.path.endsWith('/attempts/{attempt_id}/check')) return !!record.remote_link_id;
   if (form.path.endsWith('/roles/{assignment_id}/revoke'))
@@ -174,16 +176,7 @@ export function WorkspaceView({
           ))}
         </nav>
       )}
-      {store && view.path === '/v1/manager/review-queue' && (
-        <details className='rounded-xl border bg-card p-4'>
-          <summary className='cursor-pointer font-medium text-sm'>
-            Optional: promotional and combo image studio
-          </summary>
-          <div className='mt-4'>
-            <ComboImageStudio key={store} store={store} />
-          </div>
-        </details>
-      )}
+      {store && view.path === '/v1/manager/review-queue' && <BannerManager store={store} key={'banners'+store}/> }
       <section className='bg-card rounded-xl border p-4 flex items-start gap-3'>
         <Icons.info className='size-5 text-primary shrink-0 mt-0.5' />
         <div className='min-w-0'>
@@ -269,7 +262,11 @@ function RecordList({
   const [status, setStatus] = useState('');
   const [serverFilters, setServerFilters] = useState<Record<string, string>>(initialFilters ?? {});
   const [advanced, setAdvanced] = useState<Record<string, string>>({});
-  const sorted = !!advanced.sort_by;
+  const isLots = view.title === 'Stock batches & bins';
+  const [showSaved, setShowSaved] = useState(false);
+  const [byProduct, setByProduct] = useState(!initialCursor && !initialRecord);
+  const grouped = isLots && byProduct;
+  const sorted = !!advanced.sort_by || grouped;
   const [record, setRecord] = useState<RecordRow | null>(null);
   const [action, setAction] = useState<ActionForm | null>(null);
   const [actionContext, setActionContext] = useState<RecordRow | null>(null);
@@ -283,7 +280,8 @@ function RecordList({
       view.filters,
       serverFilters,
       advanced,
-      pages.at(-1),
+      grouped,
+      grouped ? pages.length : pages.at(-1),
       pageSize,
       search,
       status
@@ -292,6 +290,7 @@ function RecordList({
       operationsRequest(
         operationUrl(view.path, store, {
           ...(view.limit ? { limit: String(pageSize) } : {}),
+          ...(grouped ? { group_by_sku: 'true' } : {}),
           ...(sorted
             ? { offset: String(pages.length * pageSize) }
             : pages.length
@@ -356,6 +355,7 @@ function RecordList({
         preferenceKey,
         JSON.stringify({
           cardMode,
+          byProduct,
           pageSize,
           showReferences,
           hiddenColumns,
@@ -377,6 +377,7 @@ function RecordList({
         return;
       }
       const saved = JSON.parse(raw);
+      if (typeof saved.byProduct === 'boolean') setByProduct(saved.byProduct);
       if (typeof saved.cardMode === 'boolean') presentation.setCardMode(saved.cardMode);
       if ([12, 24, 25, 48, 96, 100].includes(saved.pageSize)) setPageSize(saved.pageSize);
       if (typeof saved.showReferences === 'boolean') setShowReferences(saved.showReferences);
@@ -553,8 +554,16 @@ function RecordList({
         </div>
       </div>
       <div className='border-b p-3'>
-        <RecordViewControls controls={presentation} paginated={view.paginated || view.limit} />
-        {!cardMode && baseColumns.length > 1 && (
+        <RecordViewControls controls={presentation} paginated={view.paginated || view.limit}
+          groupByProduct={isLots ? grouped : undefined}
+          onGroupingChange={(value) => {
+            setByProduct(value);
+            setPages([]);
+            setRecord(null);
+            setDismissed(true);
+          }}
+        />
+        {!grouped && !cardMode && baseColumns.length > 1 && (
           <details className='mt-2 rounded-lg border p-3'>
             <summary className='cursor-pointer text-sm font-medium'>Visible table columns</summary>
             <div className='mt-2 flex flex-wrap gap-x-5 gap-y-2'>
@@ -579,31 +588,45 @@ function RecordList({
             </Button>
           </details>
         )}
-        <div className='mt-2 flex flex-wrap items-center gap-2'>
-          <Button size='sm' variant='outline' onClick={savePreference}>
-            Save view
-          </Button>
-          <Button size='sm' variant='ghost' onClick={restorePreference}>
-            Restore saved view
-          </Button>
-          <Button
-            size='sm'
-            variant='ghost'
-            onClick={() => {
-              try {
-                localStorage.removeItem(preferenceKey);
-                setPreferenceNotice('Saved view removed.');
-              } catch {
-                setPreferenceNotice('Browser storage unavailable.');
-              }
-            }}
-          >
-            Forget saved view
-          </Button>
-          <span role='status' className='text-xs text-muted-foreground'>
-            {preferenceNotice ||
-              'Saved views are scoped to this account, store and browser. Search text is not saved.'}
-          </span>
+        <div>
+          {isLots && (
+            <button
+              type='button'
+              className='mt-2 text-xs font-medium text-primary'
+              aria-expanded={showSaved}
+              onClick={() => setShowSaved(!showSaved)}
+            >
+              {showSaved ? 'Hide saved views' : 'Saved views'}
+            </button>
+          )}
+          {(!isLots || showSaved) && (
+            <div className='mt-2 flex flex-wrap items-center gap-2'>
+              <Button size='sm' variant='outline' onClick={savePreference}>
+                Save view
+              </Button>
+              <Button size='sm' variant='ghost' onClick={restorePreference}>
+                Restore saved view
+              </Button>
+              <Button
+                size='sm'
+                variant='ghost'
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(preferenceKey);
+                    setPreferenceNotice('Saved view removed.');
+                  } catch {
+                    setPreferenceNotice('Browser storage unavailable.');
+                  }
+                }}
+              >
+                Forget saved view
+              </Button>
+              <span role='status' className='text-xs text-muted-foreground'>
+                {preferenceNotice ||
+                  'Saved views are scoped to this account, store and browser. Search text is not saved.'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
       <AdvancedRecordFilters
@@ -718,6 +741,9 @@ function RecordList({
         <p className='text-muted-foreground p-5'>
           {presentation.total ? 'No records match the view filters.' : 'No records found.'}
         </p>
+      ) : grouped ? (
+        <BatchGroups records={records} cards={cardMode} openBatch={setRecord}
+          sortKey={presentation.sortKey} direction={presentation.direction} />
       ) : cardMode ? (
         <div className='grid items-start gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'>
           {records.map((row, i) => (
@@ -826,7 +852,7 @@ function RecordList({
         <footer className='flex flex-wrap items-center justify-end gap-2 border-t p-3'>
           {view.limit && (
             <label className='mr-auto flex items-center gap-2 text-sm text-muted-foreground'>
-              {view.paginated ? 'Per page' : 'Record limit'}
+              {grouped ? 'Products per page' : view.paginated ? 'Per page' : 'Record limit'}
               <select
                 className='h-8 rounded-md border bg-background px-2 text-sm text-foreground'
                 value={pageSize}
@@ -934,10 +960,13 @@ function RecordWorkspace({
     view.path === '/v1/manager/review-queue' &&
     !!store &&
     typeof record.product_version_id === 'string';
+  const assemblyRow = view.title === 'Combo assemblies';
+  const reviewId = assemblyRow ? record.lot_id : record.id;
+  const reviewTitle = assemblyRow || record.assembly_id ? 'Assembly verification' : 'Verify & release stock';
   const guidedLot =
-    view.title === 'Stock batches & bins' &&
+    (view.title === 'Stock batches & bins' || assemblyRow || (view.title === 'Expiry' && !!record.assembly_id)) &&
     !!store &&
-    typeof record.id === 'string' &&
+    typeof reviewId === 'string' &&
     typeof record.product_version_id === 'string';
   const [tab, setTab] = useState(guidedProduct || guidedLot ? 'guided' : 'summary');
   const guided = guidedProduct || guidedLot;
@@ -1010,7 +1039,7 @@ function RecordWorkspace({
       ? [
           {
             id: 'guided',
-            title: guidedProduct ? 'Publication assistant' : 'Verify & release stock'
+            title: guidedProduct ? 'Publication assistant' : reviewTitle
           }
         ]
       : []),
@@ -1019,7 +1048,7 @@ function RecordWorkspace({
       title: guidedProduct ? 'Product details' : guidedLot ? 'Batch details' : 'Overview'
     },
     ...secondary.map((d) => ({ id: d.path, title: relatedTitle(d.path) })),
-    ...(!guided && !taskFirst && forms.length
+    ...((!guided || assemblyRow) && !taskFirst && forms.length
       ? [{ id: 'actions', title: 'Actions (' + forms.length + ')' }]
       : []),
     ...(!guided ? [{ id: 'technical', title: 'Full record' }] : [])
@@ -1146,7 +1175,8 @@ function RecordWorkspace({
           {tab === 'guided' && guidedLot && (
             <GuidedLot
               store={store!}
-              lotId={String(record.id)}
+              key={String(reviewId)}
+              lotId={String(reviewId)}
               version={String(record.product_version_id)}
               identity={identity}
             />
@@ -1163,7 +1193,7 @@ function RecordWorkspace({
                     {recordGuidance(record, view.title)}
                   </p>
                 </div>
-                {!guided && !taskFirst && forms.length > 0 && (
+                {(!guided || assemblyRow) && !taskFirst && forms.length > 0 && (
                   <Button variant='outline' onClick={() => setTab('actions')}>
                     Actions <Icons.chevronRight className='size-4' />
                   </Button>
@@ -1355,7 +1385,7 @@ function RecordWorkspace({
           {guided
             ? tab !== 'guided' && (
                 <Button onClick={() => setTab('guided')}>
-                  {guidedProduct ? 'Publication assistant' : 'Verify & release stock'}
+                  {guidedProduct ? 'Publication assistant' : reviewTitle}
                 </Button>
               )
             : tab !== 'summary' && <Button onClick={() => setTab('summary')}>Overview</Button>}
@@ -1490,7 +1520,7 @@ function RelatedRecord({
                       className='border rounded-lg p-3 flex flex-wrap gap-2 justify-between items-center'
                     >
                       <span>
-                        {formatValue('amount_paise', c.amount_paise)} ?{' '}
+                        {formatValue('amount_paise', c.amount_paise)} -{' '}
                         {formatValue('outcome', c.outcome)}
                       </span>
                       <Button

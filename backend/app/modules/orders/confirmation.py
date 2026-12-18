@@ -97,6 +97,8 @@ async def _reacquire(db: AsyncSession, order: Order, at: datetime, key: UUID) ->
     if at >= order.late_payment_until:
         raise CommandProblem(409, "LATE_PAYMENT_GRACE_ENDED")
     quote = await owned_quote(db, order.customer_id, order.quote_id, channel=order.channel)
+    if QuoteSnapshot.model_validate(quote.snapshot).combos:
+        raise CommandProblem(409, "LATE_COMBO_PAYMENT_REFUND_REQUIRED")
     address = await owned_address(db, order.customer_id, quote.address_id, active=True)
     if address.revision != quote.address_revision:
         raise CommandProblem(409, "QUOTE_ADDRESS_CHANGED")

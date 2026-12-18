@@ -1,13 +1,13 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import case
+from sqlalchemy import case, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.service import record_event
 from app.modules.inventory.integrity_models import InventoryException
-from app.modules.inventory.models import Lot
+from app.modules.inventory.models import Lot, AssemblyInput, AssemblyBatch
 
 
 async def report_issue(
@@ -62,6 +62,7 @@ async def record_safety_hold(
     actor_id: UUID | None = None,
     detail: dict | None = None,
 ) -> None:
+    await hold_outputs(db, lot, cause, request_id, actor_id)
     if not lot.safety_hold:
         lot.safety_hold = True
         record_event(
@@ -86,3 +87,21 @@ async def record_safety_hold(
         sku_id=lot.sku_id,
         scope=f"safety-{cause}",
     )
+
+
+async def hold_outputs(db, source, cause, request_id, actor_id=None):
+    if source.assembly_id is not None:
+        return
+    outputs = await db.scalars(
+        select(Lot)
+        .join(AssemblyBatch, AssemblyBatch.id == Lot.assembly_id)
+        .join(AssemblyInput, AssemblyInput.assembly_id == AssemblyBatch.id)
+        .where(AssemblyInput.lot_id == source.id, Lot.store_id == source.store_id,
+               AssemblyBatch.reversed_at.is_(None))
+        .order_by(Lot.id).with_for_update(of=Lot).execution_options(populate_existing=True)
+    )
+    for output in outputs:
+        await record_safety_hold(
+            db, output, "ASSEMBLY_SOURCE", request_id, actor_id=actor_id,
+            detail={"source_lot_id": str(source.id), "source_cause": cause},
+        )

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
+import 'package:white_cloud_customer/core/theme/appearance.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_customer/features/auth/presentation/login_page.dart';
 import 'package:white_cloud_customer/features/notifications/notification_inbox_page.dart';
@@ -183,6 +184,20 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/account',
                 builder: (_, _) => const AccountPage(),
                 routes: [
+                  GoRoute(
+                    path: 'preferences',
+                    builder: (_, _) => const AccountPreferencesPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'appearance',
+                        builder: (_, _) => const AppearancePage(),
+                      ),
+                      GoRoute(
+                        path: 'notifications',
+                        builder: (_, _) => const PreferencePage(),
+                      ),
+                    ],
+                  ),
                   GoRoute(path: 'about', builder: (_, _) => const AboutPage()),
                   GoRoute(
                     path: 'notifications',
@@ -279,12 +294,43 @@ class _Refresh extends ChangeNotifier {
   void changed() => notifyListeners();
 }
 
-class _Navigation extends ConsumerWidget {
+class _Navigation extends ConsumerStatefulWidget {
   const _Navigation(this.shell);
   final StatefulNavigationShell shell;
+  @override
+  ConsumerState<_Navigation> createState() => _NavigationState();
+}
+
+class _NavigationState extends ConsumerState<_Navigation>
+    with WidgetsBindingObserver {
+  StatefulNavigationShell get shell => widget.shell;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(catalogueCategoriesProvider);
+    }
+  }
+
+  void _goBranch(int index, {required bool initialLocation}) {
+    if (index < 2) ref.invalidate(catalogueCategoriesProvider);
+    shell.goBranch(index, initialLocation: initialLocation);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final strings = context.l10n;
     final lines = ref.watch(cartProvider).value?.lines ?? const [];
     final count = lines.fold<int>(0, (sum, item) => sum + item.quantity);
@@ -311,7 +357,7 @@ class _Navigation extends ConsumerWidget {
       canPop: !branchRoot,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && branchRoot && shell.currentIndex != 0) {
-          shell.goBranch(0, initialLocation: true);
+          _goBranch(0, initialLocation: true);
         }
       },
       child: Scaffold(
@@ -327,9 +373,9 @@ class _Navigation extends ConsumerWidget {
                     constraints: const BoxConstraints(maxWidth: 680),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.wcSurface,
                         borderRadius: BorderRadius.circular(36),
-                        border: Border.all(color: CustomerColors.border),
+                        border: Border.all(color: context.wcBorder),
                         boxShadow: const [
                           BoxShadow(
                             color: Color(0x1026216a),
@@ -349,12 +395,12 @@ class _Navigation extends ConsumerWidget {
                                   button: true,
                                   child: Material(
                                     color: shell.currentIndex == index
-                                        ? CustomerColors.lavender
+                                        ? context.wcTint
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(22),
                                     child: InkWell(
                                       borderRadius: BorderRadius.circular(22),
-                                      onTap: () => shell.goBranch(
+                                      onTap: () => _goBranch(
                                         index,
                                         initialLocation:
                                             index == shell.currentIndex,
@@ -384,8 +430,8 @@ class _Navigation extends ConsumerWidget {
                                                   color:
                                                       shell.currentIndex ==
                                                           index
-                                                      ? CustomerColors.indigo
-                                                      : CustomerColors.muted,
+                                                      ? context.wcPrimary
+                                                      : context.wcMuted,
                                                 ),
                                               ),
                                               Text(
@@ -399,8 +445,8 @@ class _Navigation extends ConsumerWidget {
                                                   color:
                                                       shell.currentIndex ==
                                                           index
-                                                      ? CustomerColors.indigo
-                                                      : CustomerColors.muted,
+                                                      ? context.wcPrimary
+                                                      : context.wcMuted,
                                                   fontWeight:
                                                       shell.currentIndex ==
                                                           index

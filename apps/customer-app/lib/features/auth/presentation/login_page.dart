@@ -9,6 +9,7 @@ import 'package:white_cloud_brand/white_cloud_brand.dart'
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
+import 'package:white_cloud_customer/core/theme/appearance.dart';
 import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/features/auth/domain/customer_auth.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
@@ -510,7 +511,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       const SizedBox(height: 10),
                       Text(
                         strings.verifyBody(masked),
-                        style: const TextStyle(color: CustomerColors.muted),
+                        style: TextStyle(color: context.wcMuted),
                       ),
                       const SizedBox(height: 20),
                       Stack(
@@ -529,14 +530,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       height: 58,
                                       alignment: Alignment.center,
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
+                                        color: context.wcSurface,
                                         borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
                                           color:
                                               _codeFocus.hasFocus &&
                                                   index == _code.text.length
-                                              ? CustomerColors.indigo
-                                              : CustomerColors.border,
+                                              ? context.wcPrimary
+                                              : context.wcBorder,
                                         ),
                                       ),
                                       child: Text(
@@ -617,7 +618,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          CustomerBackButton(onDark: true, onPressed: _back),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              CustomerBackButton(
+                                onDark: true,
+                                onPressed: _back,
+                              ),
+                              const ThemeToggle(onDark: true),
+                            ],
+                          ),
                           const SizedBox(height: 26),
                           const _EntryLogo(width: 150),
                           const SizedBox(height: 12),
@@ -675,9 +685,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   const SizedBox(height: 12),
                                   Text(
                                     strings.loginBody,
-                                    style: const TextStyle(
-                                      color: CustomerColors.muted,
-                                    ),
+                                    style: TextStyle(color: context.wcMuted),
                                   ),
                                   ?errorMessage,
                                   const SizedBox(height: 14),

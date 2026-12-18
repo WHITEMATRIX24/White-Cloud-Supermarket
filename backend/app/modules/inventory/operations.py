@@ -19,7 +19,7 @@ from app.modules.inventory.custody import (
     lock_custody,
     record_movement,
 )
-from app.modules.inventory.exceptions import record_safety_hold
+from app.modules.inventory.exceptions import hold_outputs, record_safety_hold
 from app.modules.inventory.integrity_models import (
     CountLine,
     CountSession,
@@ -662,6 +662,8 @@ async def report_damage(
             operation_id=report.id,
             actor_id=actor_id,
         )
+    if not deferred:
+        await hold_outputs(db, stock.lot, body.cause, key, actor_id)
     record_event(
         db,
         action="inventory.damage.observe",

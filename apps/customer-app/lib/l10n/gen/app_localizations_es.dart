@@ -1151,4 +1151,176 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get cloudOrderUpdates =>
       'Aquí aparecerán las novedades de tus pedidos.';
+
+  @override
+  String get appearancePreferences => 'Preferencias';
+
+  @override
+  String get appearanceTitle => 'Apariencia';
+
+  @override
+  String get appearanceBody =>
+      'Elige cómo se ve White Cloud en este dispositivo.';
+
+  @override
+  String get appearanceLight => 'Claro';
+
+  @override
+  String get appearanceDark => 'Oscuro';
+
+  @override
+  String get appearanceSystem => 'Predeterminado del sistema';
+
+  @override
+  String get appearanceSwitchLight => 'Cambiar al modo claro';
+
+  @override
+  String get appearanceSwitchDark => 'Cambiar al modo oscuro';
+
+  @override
+  String get appearanceSaveFailed =>
+      'No se pudo guardar la preferencia. Inténtalo de nuevo.';
+
+  @override
+  String get appearanceLightHint => 'Fondos claros y texto oscuro';
+
+  @override
+  String get appearanceDarkHint => 'Fondos oscuros y contraste suave';
+
+  @override
+  String get appearanceSystemHint => 'Seguir la apariencia del dispositivo';
+
+  @override
+  String get preferencesSummary => 'Apariencia y notificaciones';
+
+  @override
+  String get preferencesAppearanceSummary =>
+      'Claro, oscuro, predeterminado del sistema';
+
+  @override
+  String get preferencesNotificationsSummary =>
+      'Gestionar preferencias de notificaciones';
+
+  @override
+  String get notificationStayConnected => 'Mantente conectado';
+
+  @override
+  String get notificationOptionalIntro =>
+      'Elige cómo recibir mensajes opcionales de White Cloud.';
+
+  @override
+  String get notificationPushLabel => 'Notificaciones push';
+
+  @override
+  String get notificationPushHint => 'Avisos opcionales en tu dispositivo';
+
+  @override
+  String get notificationSmsLabel => 'SMS';
+
+  @override
+  String get notificationSmsHint => 'Avisos opcionales por mensaje de texto';
+
+  @override
+  String get notificationEmailLabel => 'Correo electrónico';
+
+  @override
+  String get notificationEmailHint =>
+      'Avisos opcionales por correo electrónico';
+
+  @override
+  String get notificationDeviceSection => 'En este dispositivo';
+
+  @override
+  String get notificationDeviceHint =>
+      'Permite alertas en este dispositivo, independientemente de los mensajes opcionales.';
+
+  @override
+  String get notificationAllUpdates => 'Todas';
+
+  @override
+  String get notificationUnread => 'Sin leer';
+
+  @override
+  String get notificationEarlier => 'Avisos anteriores';
+
+  @override
+  String get notificationNoMatching =>
+      'No hay avisos coincidentes en las notificaciones cargadas.';
+
+  @override
+  String get notificationRefresh => 'Actualizar';
+
+  @override
+  String get notificationLoadMore => 'Cargar más';
+
+  @override
+  String get notificationMarkRead => 'Marcar como leído';
+
+  @override
+  String get notificationInvoiceHint =>
+      'La factura de tu pedido está disponible.';
+
+  @override
+  String get notificationDeliveredHint => 'Tu compra ha llegado.';
+
+  @override
+  String get notificationDispatchedHint => 'Tu pedido está en camino.';
+
+  @override
+  String get notificationConfirmedHint => 'Hemos recibido tu pedido.';
+
+  @override
+  String get welcomeMascotBack => 'Te damos la bienvenida a White Cloud.';
+
+  @override
+  String get welcomeMascotPrompt => '¿Qué productos frescos buscas hoy?';
+
+  @override
+  String get welcomeMascotShop => 'Empezar a comprar';
+
+  @override
+  String get similarProducts => 'Productos similares';
+
+  @override
+  String get similarProductsBody =>
+      'Desliza para ver opciones similares y otras recomendaciones';
+
+  @override
+  String get feedForYou => 'Recomendado para ti';
+
+  @override
+  String get feedEnd => 'Has llegado al final. Actualiza para descubrir más.';
+
+  @override
+  String get feedPersonalization => 'Recomendaciones personalizadas';
+
+  @override
+  String get feedPrivacyBody =>
+      'Usa tus intereses en este dispositivo y compras recientes para ordenar productos. Desactiva para explorar sin personalización.';
+
+  @override
+  String get feedClear => 'Borrar intereses de navegación';
+
+  @override
+  String get feedClearBody =>
+      'Elimina las señales de navegación locales. Las compras recientes aún pueden influir en las recomendaciones.';
+
+  @override
+  String get comboManufacturer => 'Paquete m?ltiple';
+
+  @override
+  String get comboCustom => 'Combo';
+
+  @override
+  String get comboPromotion => 'Oferta especial';
+
+  @override
+  String get comboPreassembled => 'Paquete de regalo';
+
+  @override
+  String get comboContents => 'Incluido en este combo';
+
+  @override
+  String get comboOverlap =>
+      'La cesta contiene el mismo producto por separado y en un combo. Elimina uno antes de pagar.';
 }

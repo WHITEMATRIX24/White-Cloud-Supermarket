@@ -74,7 +74,7 @@ export const workspaces: Record<string, Workspace> = {
         title: 'Product reviews',
         path: '/v1/manager/review-queue',
         searchLabel: 'Search product name, SKU or barcode',
-        columns: ['name', 'review_status', 'authenticity', 'ineligibility'],
+        columns: ['name', 'product_type', 'review_status', 'authenticity', 'ineligibility'],
         detail: [
           {
             path: '/v1/manager/products/{version_id}',
@@ -88,6 +88,7 @@ export const workspaces: Record<string, Workspace> = {
           }
         ],
         actions: [
+          manager + '/combo-recipes',
           '/v1/manager/products/{version_id}/approval/{action}',
           '/v1/manager/products/{version_id}/authenticity/{action}',
           '/v1/staff/catalogue/versions/{base_id}/revisions',
@@ -188,6 +189,12 @@ export const workspaces: Record<string, Workspace> = {
           { path: '/v1/manager/lots/{lot_id}', parameter: 'lot_id', key: 'id' }
         ],
         actions: ['/v1/manager/lots/{lot_id}/{action}']
+      },
+      {
+        title: 'Combo assemblies',
+        path: manager + '/inventory/assemblies',
+        columns: ['product_name', 'batch_no', 'quantity', 'state', 'source_lots'],
+        actions: [manager + '/inventory/assemblies', manager + '/inventory/assemblies/{assembly_id}/reverse']
       },
       {
         title: 'Expiry',
@@ -676,6 +683,7 @@ actions.add('/v1/staff/ingestion/evidence');
 actions.add(manager + '/products/{version_id}/image-discovery/compare');
 actions.add(manager + '/products/{version_id}/image-discovery/import');
 actions.add(manager + '/combo-images/render');
+actions.add('/v1/manager/products/{version_id}/combo-recipe');
 
 readings.add(manager + '/support-cases/{case_id}/return');
 actions.add(manager + '/support-cases/{case_id}/return');
@@ -684,3 +692,11 @@ actions.add(manager + '/support-cases/{case_id}/return/disposal/{scan_id}');
 
 readings.add(manager + '/inventory/damage-reports/{observation_id}/disposal');
 actions.add(manager + '/inventory/damage-reports/{observation_id}/disposal/approve');
+
+readings.add(manager + "/categories/{category_id}/image");
+actions.add(manager + "/categories/{category_id}/presentation");
+
+readings.add(manager + '/banners');
+readings.add(manager + '/banners/{banner_id}/preview');
+actions.add(manager + '/products/{version_id}/banners');
+actions.add(manager + '/banners/{banner_id}/stop');

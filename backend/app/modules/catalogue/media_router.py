@@ -7,11 +7,11 @@ from sqlalchemy import select
 
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
-from app.modules.catalogue import media, image_discovery, marketing_web, marketing_commons, combo_images
+from app.modules.catalogue import banners, media, image_discovery, marketing_web, marketing_commons, combo_images
 from asyncio import gather
 from decimal import Decimal, InvalidOperation
 import re
-from app.modules.catalogue.models import SkuBarcode, ProductLabelVersion, ProductVersion
+from app.modules.catalogue.models import Sku, SkuComboComponent, SkuBarcode, ProductLabelVersion, ProductVersion
 from app.modules.catalogue.locks import lock_sku
 from app.modules.ingestion.models import Draft, DraftEvidence
 from app.modules.ingestion.evidence_models import EvidenceObject
@@ -100,8 +100,8 @@ async def discover_images(store_id: UUID, version_id: UUID, db: Db, actor: Actor
         unavailable.append("Web image search")
     photos = await _front_photos(db, store_id, version_id)
     return MarketingDiscovery(candidates=candidates, unavailable=unavailable,
-        receiver_photos=[p.id for p in photos], web_search_enabled=marketing_web.enabled(), registered_name=version.name,
-        registered_brand=version.brand, registered_variant=version.variant,
+        receiver_photos=[p.id for p in photos], web_search_enabled=marketing_web.enabled(), registered_name=version.catalogue_name,
+        registered_brand=version.catalogue_brand, registered_variant=version.catalogue_variant,
         registered_quantity=f"{version.net_quantity} {version.quantity_unit}" if version.net_quantity is not None else None)
 
 
@@ -220,7 +220,7 @@ async def import_marketing_image(store_id: UUID, version_id: UUID, db: Db, actor
         if existing:
             return media.MediaStatus.model_validate(existing)
         result = await media.upload_media(db, store_id, version_id, actor.user_id, key,
-            version.name[:160], 0, image)
+            version.catalogue_name[:160], 0, image)
         record_event(db, action="catalogue.media.marketing_import", outcome="SUCCESS",
             target_type="product_media", target_id=result.id, actor_user_id=actor.user_id,
             store_id=store_id, request_id=key, facts={"source": source,
@@ -259,7 +259,9 @@ async def combo_sources(store_id: UUID, db: Db, actor: Actor, q: str = "") -> li
         raise CommandProblem(422, "COMBO_SEARCH_TOO_LONG")
     statement = select(ProductMedia, ProductVersion).join(ProductVersion, ProductVersion.id == ProductMedia.version_id).where(
         ProductMedia.store_id == store_id, ProductMedia.state.in_(("APPROVED", "PUBLISHED")))
-    if q.strip():
+    if q.startswith("sku:"):
+        statement = statement.join(Sku, Sku.id == ProductVersion.sku_id).where(Sku.sku_code == q[4:])
+    elif q.strip():
         statement = statement.where(ProductVersion.name.icontains(q.strip(), autoescape=True))
     rows = (await db.execute(statement.order_by(ProductVersion.name, ProductMedia.display_order, ProductMedia.id).limit(100))).all()
     result = []
@@ -268,13 +270,14 @@ async def combo_sources(store_id: UUID, db: Db, actor: Actor, q: str = "") -> li
             await scoped_version(db, store_id, version.id)
         except CommandProblem:
             continue
-        result.append(ComboSource(id=row.id, version_id=version.id, name=version.name, brand=version.brand,
+        result.append(ComboSource(id=row.id, version_id=version.id, name=version.catalogue_name, brand=version.catalogue_brand,
             quantity=f"{version.net_quantity} {version.quantity_unit}" if version.net_quantity is not None else None,
             state=row.state))
     return result
 
 
 class ComboImageRequest(Body):
+    version_id: UUID | None = None
     media_ids: list[UUID] = Field(min_length=2, max_length=6)
     layout: Literal["auto", "row", "grid"] = "auto"
     composition_rights_confirmed: Literal[True]
@@ -285,14 +288,28 @@ class ComboImageRequest(Body):
 async def render_combo(store_id: UUID, db: Db, actor: Actor, key: RequestId, body: ComboImageRequest) -> Response:
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
     images = {}
+    source_skus = {}
     for identifier in dict.fromkeys(body.media_ids):
         row = await db.get(ProductMedia, identifier)
         if row is None or row.store_id != store_id or row.state not in {"APPROVED", "PUBLISHED"}:
             raise CommandProblem(404, "COMBO_APPROVED_IMAGE_REQUIRED")
-        await scoped_version(db, store_id, row.version_id)
+        source_skus[identifier] = (await scoped_version(db, store_id, row.version_id)).sku_id
         images[identifier] = await media.media_bytes(row)
     from asyncio import to_thread
-    output = await to_thread(combo_images.compose, [images[id] for id in body.media_ids], body.layout)
+    free = 0
+    if body.version_id:
+        from collections import Counter
+        target = await scoped_version(db, store_id, body.version_id)
+        sku = await db.get(Sku, target.sku_id)
+        parts = list(await db.scalars(select(SkuComboComponent).where(
+            SkuComboComponent.combo_sku_id == target.sku_id)))
+        if parts and Counter(source_skus[i] for i in body.media_ids) != {p.component_sku_id: p.quantity for p in parts}:
+            raise CommandProblem(409, "COMBO_RECIPE_CHANGED")
+        if sku.product_type == "PROMOTIONAL_COMBO":
+            if len(parts) != 1 or not 0 < parts[0].free_quantity < parts[0].quantity:
+                raise CommandProblem(409, "COMBO_RECIPE_CHANGED")
+            free = parts[0].free_quantity
+    output = await to_thread(combo_images.compose, [images[i] for i in body.media_ids], body.layout, free)
     return Response(output, media_type="image/webp", headers={
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "attachment; filename=white-cloud-combo.webp"})
@@ -399,3 +416,5 @@ async def public_asset(media_id: UUID, store_id: UUID, db: Db) -> Response:
         media_type=row.content_type,
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
+
+banners.register(router)

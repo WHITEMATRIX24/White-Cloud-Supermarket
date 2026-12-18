@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
-from app.modules.catalogue.publication import checkout_offer
+from app.modules.catalogue.publication import VIRTUAL_TYPES, checkout_bundle_parts, checkout_offer
 from app.modules.delivery_capacity.service import HORIZON, Candidate, capacity_availability
 from app.modules.delivery_pricing.service import resolve_fee
 from app.modules.identity.address_models import CustomerAddress
@@ -36,6 +37,8 @@ class QuoteRequest(EditRevision):
 
 
 class QuotedLine(BaseModel):
+    combo_sku_id: UUID | None = None
+    combo_name: str | None = None
     sku_id: UUID
     product_version_id: UUID
     label_version_id: UUID
@@ -54,10 +57,20 @@ class QuotedDelivery(BaseModel):
     tax: TaxAmounts
 
 
+class ComboSelection(BaseModel):
+    sku_id: UUID
+    product_version_id: UUID
+    price_version_id: UUID
+    quantity: int
+    component_sku_ids: list[UUID]
+    free_quantities: list[int]
+
+
 class QuoteSnapshot(BaseModel):
     lines: list[QuotedLine]
     delivery: QuotedDelivery
     supply: TaxSupply
+    combos: list[ComboSelection] = []
 
     def totals(self) -> dict[str, int]:
         amounts = [line.tax for line in self.lines] + [self.delivery.tax]
@@ -124,9 +137,68 @@ async def quote_amounts(
         tax=await delivery_tax(db, fee, supply, at),
     )
     result = []
+    combos = []
+    demand: Counter[UUID] = Counter()
     for line in lines:
         offer = await checkout_offer(db, area.store_id, line.sku_id, at, locked=locked)
         if offer is None or offer.item.available < line.quantity:
+            raise CommandProblem(409, "STOCK_UNAVAILABLE", str(line.sku_id))
+        if offer.item.product_type in VIRTUAL_TYPES:
+            parts = await checkout_bundle_parts(db, area.store_id, offer, at, locked=locked)
+            if not parts:
+                raise CommandProblem(409, "COMBO_COMPONENTS_OR_PRICE_UNAVAILABLE")
+            combos.append(
+                ComboSelection(
+                    sku_id=line.sku_id,
+                    product_version_id=offer.version.id,
+                    price_version_id=offer.price_version_id,
+                    quantity=line.quantity,
+                    component_sku_ids=[part.sku_id for part in parts],
+                    free_quantities=[part.free_quantity for part in parts],
+                )
+            )
+            for part in parts:
+                component = part.offer
+                quantity = part.quantity * line.quantity
+                demand[part.sku_id] += quantity
+                classification = component.version.tax_classification_id
+                reviewed_component_mode = offer.item.combo_tax_mode == "PER_COMPONENT_INCLUSIVE"
+                if classification is None or (
+                    not reviewed_component_mode
+                    and classification != offer.version.tax_classification_id
+                ):
+                    raise CommandProblem(409, "COMBO_TAX_CONFIGURATION_REQUIRED")
+                if component.item.available < demand[part.sku_id]:
+                    raise CommandProblem(409, "STOCK_UNAVAILABLE", str(part.sku_id))
+                tax = await product_tax(
+                    db, classification, part.unit_price_paise * quantity, supply, at
+                )
+                if reviewed_component_mode:
+                    if (
+                        not tax.tax_inclusive
+                        or tax.gross_paise > component.item.mrp_paise * quantity
+                    ):
+                        raise CommandProblem(409, "COMBO_TAX_CONFIGURATION_REQUIRED")
+                elif tax.rate_basis_points or tax.cess_basis_points:
+                    raise CommandProblem(409, "COMBO_TAX_CONFIGURATION_REQUIRED")
+                result.append(
+                    QuotedLine(
+                        sku_id=part.sku_id,
+                        combo_sku_id=line.sku_id,
+                        combo_name=offer.item.name,
+                        product_version_id=component.version.id,
+                        label_version_id=component.version.label_version_id,
+                        price_version_id=component.price_version_id,
+                        name=component.item.name,
+                        quantity=quantity,
+                        unit_price_paise=part.unit_price_paise,
+                        mrp_paise=component.item.mrp_paise,
+                        tax=tax,
+                    )
+                )
+            continue
+        demand[line.sku_id] += line.quantity
+        if offer.item.available < demand[line.sku_id]:
             raise CommandProblem(409, "STOCK_UNAVAILABLE", str(line.sku_id))
         classification = offer.version.tax_classification_id
         if classification is None:
@@ -149,7 +221,7 @@ async def quote_amounts(
                 tax=tax,
             )
         )
-    return QuoteSnapshot(lines=result, delivery=delivery, supply=supply)
+    return QuoteSnapshot(lines=result, delivery=delivery, supply=supply, combos=combos)
 
 
 async def find_window(
@@ -230,7 +302,9 @@ async def create_quote(
     lines = await cart_lines(db, cart.id)
     snapshot = await quote_amounts(db, address, area, lines, now)
     deadline = now + timedelta(minutes=hold_minutes(channel))
-    candidate = await find_window(db, area, now, deadline, sum(line.quantity for line in lines))
+    candidate = await find_window(
+        db, area, now, deadline, sum(line.quantity for line in snapshot.lines)
+    )
     quote = CheckoutQuote(
         customer_id=owner,
         cart_id=cart.id,

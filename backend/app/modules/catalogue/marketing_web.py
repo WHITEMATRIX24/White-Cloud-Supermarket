@@ -36,6 +36,17 @@ def enabled() -> bool:
 
 
 def query_for(version, barcode: str) -> str:
+    if version.brand == "White Cloud Demo":
+        from app.modules.catalogue.image_discovery import sample_image_query
+        exact = sample_image_query(version)
+        broad = {
+            "two red apples twin pack": "two red apples",
+            "apple orange guava fruit trio": "apple orange guava",
+            "apple orange fruit gift hamper": "fruit gift basket",
+            "single fresh red apple": "red apple",
+            "three red apples": "three apples",
+        }.get(exact, exact)
+        return "\n".join(dict.fromkeys([exact, broad]))
     # Registered fields only, never arbitrary external URLs or sensitive evidence.
     basic = " ".join(dict.fromkeys(str(x).strip() for x in (version.brand, version.name) if x))
     quantity = (
@@ -45,6 +56,8 @@ def query_for(version, barcode: str) -> str:
     )
     broad = basic[:180]
     exact = " ".join(x for x in (basic, version.variant or quantity) if x)[:180]
+    if exact == broad and version.brand and version.name:
+        broad = version.name.strip()[:180]
     return "\n".join(dict.fromkeys([exact or barcode, broad or barcode]))
 
 
@@ -171,30 +184,35 @@ def parse_free_results(results, barcode: str, query: str):
 
 
 def _free_search_sync(query: str, barcode: str):
-    results = []
-    failed = False
-    # At most two requests. No proxy rotation, CAPTCHA bypass or automated retry.
-    for part in dict.fromkeys(query.splitlines()[:2]):
-        try:
-            results.extend(
-                DDGS(timeout=5).images(
-                    part, region="in-en", safesearch="on", max_results=8, backend="bing"
-                )
-            )
-        except Exception:
-            failed = True
-    found = parse_free_results(results, barcode, query)
-    return found, failed and not found
+    try:
+        results = DDGS(timeout=5).images(
+            query, region="in-en", safesearch="on", max_results=8, backend="bing"
+        )
+        return parse_free_results(results, barcode, query), False
+    except Exception:
+        return [], True
 
 
 async def _search(query: str, barcode: str):
+    matches = {}
+    failed = False
+    try:
+        async with asyncio.timeout(15):
+            for part in list(dict.fromkeys(q.strip() for q in query.splitlines() if q.strip()))[:2]:
+                rows, unavailable = await _search_one(part, barcode)
+                failed |= unavailable
+                for candidate, url in rows:
+                    matches.setdefault(candidate.token, (candidate, url))
+                if len(matches) >= 3 or unavailable:
+                    break
+    except TimeoutError:
+        failed = True
+    return list(matches.values())[:6], failed and not matches
+
+
+async def _search_one(query: str, barcode: str):
     if free_enabled():
-        try:
-            async with asyncio.timeout(15):
-                return await asyncio.to_thread(_free_search_sync, query, barcode)
-        except TimeoutError:
-            return [], True
-    query = query.splitlines()[0]
+        return await asyncio.to_thread(_free_search_sync, query, barcode)
 
     key = settings.marketing_brave_api_key
     if not key or not key.get_secret_value().strip():
@@ -236,11 +254,11 @@ async def cached_web(query: str, barcode: str, *, refresh: bool = False):
     if not enabled():
         return [], False
     key = sha256(
-        f"marketing-web-v3:{'free' if free_enabled() else 'brave'}:{barcode}:{query}".encode()
+        f"marketing-web-v4:{'free' if free_enabled() else 'brave'}:{barcode}:{query}".encode()
     ).hexdigest()
     async with SessionFactory() as db:
         cached = await db.get(ProviderCache, key)
-        if cached and cached.expires_at > datetime.now(UTC) and (not refresh or free_enabled()):
+        if cached and cached.expires_at > datetime.now(UTC) and not refresh:
             found = []
             for item in cached.result.get("items", []):
                 c = ImageCandidate.model_validate(item["candidate"])

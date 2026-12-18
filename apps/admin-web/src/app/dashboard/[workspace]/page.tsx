@@ -73,7 +73,7 @@ export default async function OperationsPage({
     return (
       <PageContainer pageTitle='Account and about'>
         <div className='bg-card max-w-lg rounded-xl border p-6'>
-          <BrandMark variant='horizontal' className='mb-6 w-52' />
+          <BrandMark variant='horizontal' lightSurface className='mb-6 w-52' />
           <dl className='grid gap-2 text-sm'>
             <dt className='text-muted-foreground'>Signed in as</dt>
             <dd>{identity.display_name}</dd>

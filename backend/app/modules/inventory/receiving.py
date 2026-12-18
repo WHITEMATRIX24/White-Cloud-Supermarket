@@ -12,8 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.service import record_event
 from app.modules.catalogue.locks import lock_sku
-from app.modules.catalogue.receiving import is_receiving_version_withdrawn
-from app.modules.catalogue.receiving import get_receiving_versions, is_active_supplier
+from app.modules.catalogue.receiving import (
+    get_receiving_versions,
+    is_active_supplier,
+    is_receiving_version_withdrawn,
+    physical_receipt_allowed,
+)
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
 from app.modules.ingestion.suppliers import ReceiptReferenceStatus, receipt_reference_status
 from app.modules.inventory.custody import initialize_receiving_custody
@@ -133,9 +137,14 @@ async def post_receipt(
     # Serialize receipt acceptance with a Receiver withdrawal and Manager decisions.
     for sku_id in sorted({sku_id for sku_id, _ in versions.values()}):
         await lock_sku(db, sku_id)
+    for sku_id, _ in versions.values():
+        if not await physical_receipt_allowed(db, sku_id):
+            raise InvalidReceipt("Virtual combos cannot receive physical stock")
     for version_id in version_ids:
         if await is_receiving_version_withdrawn(db, request.store_id, version_id):
-            raise InvalidReceipt("Product registration was withdrawn; register it again before receiving.")
+            raise InvalidReceipt(
+                "Product registration was withdrawn; register it again before receiving."
+            )
     reference_status = await receipt_reference_status(
         db,
         request.store_id,

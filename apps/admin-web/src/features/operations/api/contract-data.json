@@ -1329,11 +1329,18 @@
           {
             "in": "query",
             "name": "store_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "format": "uuid",
-              "title": "Store Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
             }
           },
           {
@@ -2558,6 +2565,43 @@
         }
       }
     },
+    "/v1/manager/products/{version_id}/combo-recipe": {
+      "post": {
+        "summary": "Edit Combo Draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeEdit"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/review-queue": {
       "get": {
         "summary": "Review Queue",
@@ -2666,6 +2710,87 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/banners": {
+      "get": {
+        "summary": "Listing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/banners/{banner_id}/preview": {
+      "get": {
+        "summary": "Preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "banner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Banner Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/banners/{banner_id}/stop": {
+      "post": {
+        "summary": "Stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "banner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Banner Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
             }
           }
         ]
@@ -3148,6 +3273,80 @@
         }
       }
     },
+    "/v1/manager/stores/{store_id}/categories/{category_id}/image": {
+      "get": {
+        "summary": "Manager Category Image",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Category Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/categories/{category_id}/presentation": {
+      "put": {
+        "summary": "Update Presentation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Category Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_update_presentation_v1_manager_stores__store_id__categories__category_id__presentation_put"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/stores/{store_id}/category-requests": {
       "get": {
         "summary": "Manager Requests",
@@ -3349,6 +3548,43 @@
             }
           }
         ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/combo-recipes": {
+      "post": {
+        "summary": "Create Combo Draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeCreate"
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/v1/manager/stores/{store_id}/credit-notes": {
@@ -3656,6 +3892,134 @@
             }
           }
         ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/inventory/assemblies": {
+      "get": {
+        "summary": "List Assemblies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Assemble Stock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assemble"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/inventory/assemblies/{assembly_id}/reverse": {
+      "post": {
+        "summary": "Reverse Assembly",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseAssembly"
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/v1/manager/stores/{store_id}/inventory/counts": {
@@ -5479,6 +5843,53 @@
         ]
       }
     },
+    "/v1/manager/stores/{store_id}/products/{version_id}/banners": {
+      "post": {
+        "summary": "Schedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_schedule_v1_manager_stores__store_id__products__version_id__banners_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/v1/manager/stores/{store_id}/products/{version_id}/image-discovery": {
       "get": {
         "summary": "Discover Images",
@@ -6979,6 +7390,16 @@
               ],
               "title": "Shelf"
             }
+          },
+          {
+            "in": "query",
+            "name": "group_by_sku",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Group By Sku",
+              "type": "boolean"
+            }
           }
         ]
       }
@@ -8365,6 +8786,16 @@
             ],
             "title": "Hold Cause"
           },
+          "packing_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackingCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 1,
@@ -8394,6 +8825,38 @@
           "evidence_ids"
         ],
         "title": "LotVerificationBody",
+        "type": "object"
+      },
+      "PackingCheck": {
+        "properties": {
+          "assembly_id": {
+            "format": "uuid",
+            "title": "Assembly Id",
+            "type": "string"
+          },
+          "components_checked": {
+            "const": true,
+            "title": "Components Checked",
+            "type": "boolean"
+          },
+          "dates_checked": {
+            "const": true,
+            "title": "Dates Checked",
+            "type": "boolean"
+          },
+          "packing_checked": {
+            "const": true,
+            "title": "Packing Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assembly_id",
+          "components_checked",
+          "dates_checked",
+          "packing_checked"
+        ],
+        "title": "PackingCheck",
         "type": "object"
       },
       "PriceBody": {
@@ -8563,6 +9026,106 @@
         "title": "VerificationBody",
         "type": "object"
       },
+      "RecipeEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "combo_tax_mode": {
+            "default": "ZERO_ONLY",
+            "enum": [
+              "ZERO_ONLY",
+              "PER_COMPONENT_INCLUSIVE"
+            ],
+            "title": "Combo Tax Mode",
+            "type": "string"
+          },
+          "combo_tax_review_ref": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combo Tax Review Ref"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/RecipePart"
+            },
+            "maxItems": 20,
+            "title": "Components",
+            "type": "array"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "product_type": {
+            "enum": [
+              "STANDARD",
+              "MANUFACTURER_COMBO",
+              "CUSTOM_COMBO",
+              "PROMOTIONAL_COMBO",
+              "PREASSEMBLED_COMBO"
+            ],
+            "title": "Product Type",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_type",
+          "reason",
+          "store_id",
+          "expected_revision"
+        ],
+        "title": "RecipeEdit",
+        "type": "object"
+      },
+      "RecipePart": {
+        "additionalProperties": false,
+        "properties": {
+          "free_quantity": {
+            "maximum": 99,
+            "minimum": 0,
+            "title": "Free Quantity",
+            "type": "integer"
+          },
+          "quantity": {
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Sku Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku_code",
+          "quantity",
+          "free_quantity"
+        ],
+        "title": "RecipePart",
+        "type": "object"
+      },
       "CashReceipt": {
         "additionalProperties": false,
         "properties": {
@@ -8693,6 +9256,84 @@
         "title": "CategoryInput",
         "type": "object"
       },
+      "Body_update_presentation_v1_manager_stores__store_id__categories__category_id__presentation_put": {
+        "properties": {
+          "display_order": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Order"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "icon_key": {
+            "anyOf": [
+              {
+                "enum": [
+                  "produce",
+                  "dairy",
+                  "pantry",
+                  "snacks",
+                  "drinks",
+                  "personal",
+                  "home",
+                  "basket"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Key"
+          },
+          "image_action": {
+            "default": "keep",
+            "enum": [
+              "keep",
+              "replace",
+              "remove"
+            ],
+            "title": "Image Action",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "reason"
+        ],
+        "title": "Body_update_presentation_v1_manager_stores__store_id__categories__category_id__presentation_put",
+        "type": "object"
+      },
       "CategoryDecision": {
         "additionalProperties": false,
         "properties": {
@@ -8762,6 +9403,18 @@
             "minItems": 2,
             "title": "Media Ids",
             "type": "array"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
           }
         },
         "required": [
@@ -8769,6 +9422,176 @@
           "composition_rights_confirmed"
         ],
         "title": "ComboImageRequest",
+        "type": "object"
+      },
+      "RecipeCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "brand": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Brand",
+            "type": "string"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "combo_tax_mode": {
+            "default": "ZERO_ONLY",
+            "enum": [
+              "ZERO_ONLY",
+              "PER_COMPONENT_INCLUSIVE"
+            ],
+            "title": "Combo Tax Mode",
+            "type": "string"
+          },
+          "combo_tax_review_ref": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combo Tax Review Ref"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/RecipePart"
+            },
+            "maxItems": 20,
+            "title": "Components",
+            "type": "array"
+          },
+          "is_packaged_food": {
+            "title": "Is Packaged Food",
+            "type": "boolean"
+          },
+          "mrp_paise": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "title": "Mrp Paise",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "product_type": {
+            "enum": [
+              "STANDARD",
+              "MANUFACTURER_COMBO",
+              "CUSTOM_COMBO",
+              "PROMOTIONAL_COMBO",
+              "PREASSEMBLED_COMBO"
+            ],
+            "title": "Product Type",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "tax_classification_id": {
+            "format": "uuid",
+            "title": "Tax Classification Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_type",
+          "reason",
+          "name",
+          "brand",
+          "category_id",
+          "tax_classification_id",
+          "mrp_paise",
+          "is_packaged_food"
+        ],
+        "title": "RecipeCreate",
+        "type": "object"
+      },
+      "Assemble": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_bin_id": {
+            "format": "uuid",
+            "title": "Destination Bin Id",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_version_id",
+          "destination_bin_id",
+          "quantity",
+          "sources"
+        ],
+        "title": "Assemble",
+        "type": "object"
+      },
+      "Source": {
+        "additionalProperties": false,
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lot_id",
+          "bin_id"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "ReverseAssembly": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed_intact": {
+            "const": true,
+            "title": "Confirmed Intact",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmed_intact"
+        ],
+        "title": "ReverseAssembly",
         "type": "object"
       },
       "Review": {
@@ -9171,6 +9994,33 @@
           "reason"
         ],
         "title": "CheckRequest",
+        "type": "object"
+      },
+      "Body_schedule_v1_manager_stores__store_id__products__version_id__banners_post": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "Body_schedule_v1_manager_stores__store_id__products__version_id__banners_post",
         "type": "object"
       },
       "ImageChoice": {

@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -78,15 +79,9 @@ export function ComboImageStudio({ store }: { store: string }) {
   }
   return (
     <>
-      <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4'>
-        <div>
-          <h3 className='font-semibold'>Combo image studio</h3>
-          <p className='text-sm text-muted-foreground'>
-            Create marketing graphics from 2–6 approved product images. No paid AI service.
-          </p>
-        </div>
-        <Button onClick={() => setOpen(true)}>Create combo image</Button>
-      </div>
+      <Button type='button' variant='outline' onClick={() => setOpen(true)}>
+        Create combo image
+      </Button>
       <Dialog
         open={open}
         onOpenChange={(value) => {
@@ -96,8 +91,8 @@ export function ComboImageStudio({ store }: { store: string }) {
         <DialogContent className='max-h-[90dvh] overflow-y-auto sm:max-w-4xl'>
           <DialogTitle>Compose a combo packshot</DialogTitle>
           <DialogDescription>
-            Only approved or published product images from this store. This creates an image, not a
-            sellable combo or inventory item.
+            Combine 2 to 6 approved product photos into a downloadable image. This leaves products
+            and inventory unchanged.
           </DialogDescription>
           <form
             className='flex gap-2'
@@ -134,7 +129,10 @@ export function ComboImageStudio({ store }: { store: string }) {
           <div className='grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2'>
             {sources.data?.map((s) => (
               <div key={s.id} className='flex items-center gap-2 rounded-lg border p-2'>
-                <img
+                <Image
+                  unoptimized
+                  width={96}
+                  height={96}
                   src={preview(store, s.id)}
                   alt=''
                   className='size-16 rounded bg-white object-contain'
@@ -163,7 +161,10 @@ export function ComboImageStudio({ store }: { store: string }) {
           <div className='flex flex-wrap gap-2'>
             {selected.map((s, i) => (
               <div key={s.id + '-' + i} className='grid w-24 gap-1 rounded-lg border p-1'>
-                <img
+                <Image
+                  unoptimized
+                  width={96}
+                  height={96}
                   src={preview(store, s.id)}
                   alt={s.name}
                   className='h-16 w-full rounded bg-white object-contain'
@@ -224,7 +225,10 @@ export function ComboImageStudio({ store }: { store: string }) {
           )}
           {image && (
             <div className='grid justify-items-center gap-2 rounded-lg border p-3'>
-              <img
+              <Image
+                unoptimized
+                width={960}
+                height={960}
                 src={image}
                 alt='Generated combo product composition'
                 className='max-h-80 w-full rounded bg-white object-contain'

@@ -675,3 +675,35 @@
   .admin-workspace .wc-record-card { transition: none; }
   ::view-transition-new(root) { animation: none; }
 }
+
+/* Approved White Cloud dashboard polish. */
+
+.wc-overview { --radius-lg: 8px; --radius-xl: 10px; }
+.wc-overview .rounded-2xl { border-radius: 12px; }
+.wc-overview .rounded-xl { border-radius: 10px; }
+.wc-overview .shadow-sm { box-shadow: 0 2px 5px rgb(37 36 84 / 3%); }
+.wc-overview { gap: 18px; }
+.wc-overview > section:first-child { background: linear-gradient(112deg,var(--card),color-mix(in srgb,var(--card) 86%,var(--secondary))); border-left:3px solid var(--primary); padding: 17px 20px; }
+.wc-overview > section:first-child h2 { font-size: 22px; letter-spacing:-.025em; }
+.wc-overview [aria-label='Store performance'] .wc-record-card { padding:16px; border-top:2px solid color-mix(in srgb,var(--primary) 55%,var(--border)); }
+.wc-overview [aria-label='Store performance'] .wc-record-card:nth-child(2) { border-top-color:var(--wc-accent); }
+.wc-overview [aria-label='Store performance'] .wc-record-card:nth-child(3) { border-top-color:color-mix(in srgb,var(--wc-accent) 60%,var(--primary)); }
+.wc-overview [aria-label='Store performance'] .wc-record-card:nth-child(4) { border-top-color:color-mix(in srgb,var(--primary) 25%,var(--border)); }
+.wc-overview [aria-label='Store performance'] .wc-record-card p.text-2xl { font-size: 27px; font-weight:650; font-variant-numeric:tabular-nums; }
+.wc-overview [aria-label='Store performance'] .wc-record-card span.grid { background:transparent; width:26px;height:26px; }
+.wc-overview h2.text-xl { font-size:18px; }
+.wc-overview h2.text-lg { font-size:17px; }
+.wc-overview section.bg-card.p-5, .wc-overview div.bg-card.p-5 { padding:18px; }
+.wc-overview a.flex.rounded-xl.border { box-shadow:none; }
+.wc-overview a.flex.rounded-xl.border:hover { background:color-mix(in srgb,var(--secondary) 35%,var(--card)); }
+.wc-overview [data-slot='button'] { font-weight: 550; border-radius:7px; }
+.wc-overview .text-muted-foreground { line-height:1.45; }
+
+/* Shared workspace controls retain their existing size, layout and semantics. */
+.admin-workspace [data-slot='button'] { border-radius:7px; font-weight:550; }
+.admin-workspace [data-slot='card'] { border-radius:10px; }
+.admin-workspace .wc-record-card { border-radius:10px; }
+.admin-workspace [data-slot='table-header'] {
+  background:color-mix(in srgb,var(--muted) 45%,var(--card));
+}
+.dark .wc-overview .shadow-sm { box-shadow:none; }

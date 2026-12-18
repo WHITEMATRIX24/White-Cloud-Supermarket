@@ -2,64 +2,33 @@
 
 import { Icons } from '@/components/icons';
 import { useTheme } from 'next-themes';
-import * as React from 'react';
-
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Kbd } from '@/components/ui/kbd';
-import { startThemeTransition } from '@/lib/theme-transition';
+import { useEffect } from 'react';
 
 export function ThemeModeToggle() {
   const { setTheme, resolvedTheme } = useTheme();
+  const toggle = () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
 
-  const handleThemeToggle = React.useCallback(
-    (e?: React.MouseEvent) => {
-      const newMode = resolvedTheme === 'dark' ? 'light' : 'dark';
-      // Circular reveal from the click point (falls back to center for the
-      // keyboard shortcut, which passes no event).
-      startThemeTransition(() => setTheme(newMode), e);
-    },
-    [resolvedTheme, setTheme]
-  );
-
-  // Cmd/Ctrl+Shift+D toggles the theme; kbar separately handles the 'D D' sequence
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'd' || !e.shiftKey || !(e.metaKey || e.ctrlKey)) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      e.preventDefault();
-      handleThemeToggle();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleThemeToggle]);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'd' ||
+          target?.closest('input, textarea, select, [contenteditable=true]')) return;
+      event.preventDefault();
+      setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [resolvedTheme, setTheme]);
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant='ghost'
-            size='icon'
-            className='group/toggle text-muted-foreground hover:text-foreground'
-            onClick={handleThemeToggle}
-          />
-        }
-      >
-        <Icons.brightness />
-        <span className='sr-only'>Toggle dark mode</span>
-      </TooltipTrigger>
-      <TooltipContent>
-        Toggle theme <Kbd>⌘⇧D</Kbd> <Kbd>D D</Kbd>
-      </TooltipContent>
-    </Tooltip>
+    <Button type='button' variant='outline' size='sm' onClick={toggle}
+      aria-label='Toggle light or dark mode' title='Switch light / dark mode (Ctrl+Shift+D)'
+      className='gap-2 text-foreground'>
+      <Icons.moon className='size-4 dark:hidden' aria-hidden='true' />
+      <Icons.sun className='hidden size-4 dark:block' aria-hidden='true' />
+      <span className='hidden sm:inline dark:sm:hidden'>Dark</span>
+      <span className='hidden dark:sm:inline'>Light</span>
+    </Button>
   );
 }

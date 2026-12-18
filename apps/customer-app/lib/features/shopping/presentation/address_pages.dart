@@ -142,7 +142,9 @@ class _AddressSelectionPageState extends ConsumerState<AddressSelectionPage> {
             CloudArt.scooter,
             Text(
               strings.redesignWhereDelivery,
-              style: Theme.of(context).textTheme.headlineSmall,
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(color: CustomerColors.ink),
             ),
           ),
           const SizedBox(height: 16),
@@ -575,7 +577,11 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
             : index == 2
             ? TextInputType.phone
             : TextInputType.text,
-        decoration: InputDecoration(labelText: labels[index], counterText: ''),
+        decoration: InputDecoration(
+          labelText: labels[index],
+          counterText: '',
+          fillColor: context.wcDark ? context.wcCanvas : null,
+        ),
         validator: (value) {
           final text = value?.trim() ?? '';
           if (index == 8 && !validPostal(text)) {
@@ -614,8 +620,8 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
                     horizontal: 14,
                   ),
                   leading: CircleAvatar(
-                    backgroundColor: CustomerColors.mint,
-                    foregroundColor: CustomerColors.indigo,
+                    backgroundColor: context.wcMint,
+                    foregroundColor: context.wcMintInk,
                     child: Icon(icon),
                   ),
                   title: Text(
@@ -649,7 +655,7 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
     }
 
     return Material(
-      color: const Color(0xfff8f3ff),
+      color: context.wcDark ? context.wcCanvas : const Color(0xfff8f3ff),
       child: Form(
         key: _form,
         child: Column(

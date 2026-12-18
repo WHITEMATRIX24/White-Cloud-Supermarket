@@ -40,6 +40,8 @@ typedef Product = ({
   String brand,
   String categoryId,
   String? variant,
+  String productType,
+  List<String> comboContents,
   String netQuantity,
   String unit,
   int price,
@@ -49,7 +51,14 @@ typedef Product = ({
 });
 typedef Declaration = ({String state, String? value});
 typedef ProductMedia = ({Uri url, String alt});
-typedef ProductCategory = ({String id, String name, String? parentId});
+typedef ProductCategory = ({
+  String id,
+  String name,
+  String? parentId,
+  Uri? imageUrl,
+  String? iconKey,
+  int? displayOrder,
+});
 typedef CustomerProfile = ({
   String? name,
   DateTime phoneVerifiedAt,

@@ -279,6 +279,10 @@ async def decide_lot(
             raise CommandProblem(403, "MAKER_CHECKER_VIOLATION")
         if lot.status == "LIVE":
             raise CommandProblem(409, "LOT_ALREADY_LIVE")
+    if lot.assembly_id is not None and outcome in ("VERIFIED", "RELEASED"):
+        from app.modules.inventory.assembly import validate_output
+
+        await validate_output(db, lot, actor_id)
     if outcome == "RELEASED":
         if current is None or current.outcome != "VERIFIED":
             raise CommandProblem(409, "LOT_UNVERIFIED")
@@ -289,7 +293,7 @@ async def decide_lot(
             issues.append("LOT_MRP_MISMATCH")
         if await has_other_sellable_version(db, store_id, version.sku_id, version.id):
             issues.append("PREVIOUS_VERSION_STILL_SELLABLE")
-        if not await is_active_supplier(db, supplier_id):
+        if lot.assembly_id is None and not await is_active_supplier(db, supplier_id):
             issues.append("SUPPLIER_INACTIVE")
         timezone = await active_store_timezone(db, store_id)
         if (

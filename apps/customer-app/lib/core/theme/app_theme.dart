@@ -17,27 +17,44 @@ abstract final class CustomerColors {
 }
 
 abstract final class AppTheme {
-  static ThemeData light() {
-    final base = WhiteCloudTheme.light();
-    final text = base.textTheme.apply(
-      bodyColor: CustomerColors.ink,
-      displayColor: CustomerColors.ink,
-    );
+  static ThemeData light() => _build(false);
+  static ThemeData dark() => _build(true);
+
+  static ThemeData _build(bool dark) {
+    final base = dark ? WhiteCloudTheme.dark() : WhiteCloudTheme.light();
+    final canvas = dark ? const Color(0xff18182d) : CustomerColors.canvas;
+    final ink = dark ? const Color(0xfff3f1fc) : CustomerColors.ink;
+    final muted = dark ? const Color(0xffc3bfd9) : CustomerColors.muted;
+    final primary = dark ? const Color(0xffc2baff) : CustomerColors.indigo;
+    final onPrimary = dark ? CustomerColors.deep : Colors.white;
+    final surface = dark ? const Color(0xff24243a) : Colors.white;
+    final lavender = dark ? const Color(0xff3a345f) : CustomerColors.lavender;
+    final border = dark ? const Color(0xff45425e) : CustomerColors.border;
+    final mint = dark ? const Color(0xff174d48) : CustomerColors.mint;
+    final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
     final field = OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
-      borderSide: const BorderSide(color: CustomerColors.border),
+      borderSide: BorderSide(color: border),
     );
     return base.copyWith(
-      scaffoldBackgroundColor: CustomerColors.canvas,
+      scaffoldBackgroundColor: canvas,
       colorScheme: base.colorScheme.copyWith(
-        primary: CustomerColors.indigo,
-        secondaryContainer: CustomerColors.lavender,
-        onSecondaryContainer: CustomerColors.indigo,
-        surface: Colors.white,
-        onSurface: CustomerColors.ink,
-        onSurfaceVariant: CustomerColors.muted,
-        surfaceContainerHighest: CustomerColors.lavender,
-        outlineVariant: CustomerColors.border,
+        primary: primary,
+        onPrimary: onPrimary,
+        secondaryContainer: lavender,
+        onSecondaryContainer: primary,
+        surface: surface,
+        surfaceContainer: dark ? surface : base.colorScheme.surfaceContainer,
+        surfaceContainerLow: dark
+            ? surface
+            : base.colorScheme.surfaceContainerLow,
+        surfaceContainerHigh: dark
+            ? lavender
+            : base.colorScheme.surfaceContainerHigh,
+        onSurface: ink,
+        onSurfaceVariant: muted,
+        surfaceContainerHighest: lavender,
+        outlineVariant: border,
       ),
       textTheme: text.copyWith(
         headlineMedium: text.headlineMedium?.copyWith(
@@ -57,15 +74,15 @@ abstract final class AppTheme {
         titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: CustomerColors.canvas,
-        foregroundColor: CustomerColors.ink,
+      appBarTheme: AppBarTheme(
+        backgroundColor: canvas,
+        foregroundColor: ink,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
         elevation: 0,
         titleTextStyle: TextStyle(
-          color: CustomerColors.ink,
+          color: ink,
           fontSize: 21,
           fontWeight: FontWeight.w800,
           letterSpacing: -.5,
@@ -74,32 +91,29 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         shadowColor: const Color(0x1926216a),
-        color: Colors.white,
+        color: surface,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: CustomerColors.border),
+          side: BorderSide(color: border),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: surface,
         border: field,
         enabledBorder: field,
         focusedBorder: field.copyWith(
-          borderSide: const BorderSide(
-            color: CustomerColors.indigo,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
-        hintStyle: const TextStyle(color: CustomerColors.muted),
+        hintStyle: TextStyle(color: muted),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: CustomerColors.indigo,
-          foregroundColor: Colors.white,
+          backgroundColor: primary,
+          foregroundColor: onPrimary,
           minimumSize: const Size(48, 54),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
@@ -108,9 +122,9 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: surface,
           minimumSize: const Size(48, 52),
-          side: const BorderSide(color: CustomerColors.border),
+          side: BorderSide(color: border),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -118,27 +132,34 @@ abstract final class AppTheme {
       ),
       chipTheme: base.chipTheme.copyWith(
         color: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? CustomerColors.mint
-              : CustomerColors.lavender,
+          (states) => states.contains(WidgetState.selected) ? mint : lavender,
         ),
-        secondaryLabelStyle: const TextStyle(
-          color: CustomerColors.ink,
-          fontWeight: FontWeight.w700,
-        ),
-        backgroundColor: Colors.white,
-        selectedColor: CustomerColors.lavender,
-        side: const BorderSide(color: CustomerColors.border),
+        secondaryLabelStyle: TextStyle(color: ink, fontWeight: FontWeight.w700),
+        backgroundColor: surface,
+        selectedColor: lavender,
+        side: BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        labelStyle: const TextStyle(
-          color: CustomerColors.ink,
-          fontWeight: FontWeight.w600,
-        ),
+        labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
       ),
-      dividerTheme: const DividerThemeData(
-        color: CustomerColors.border,
-        space: 1,
-      ),
+      dividerTheme: DividerThemeData(color: border, space: 1),
     );
   }
+}
+
+extension CustomerThemeContext on BuildContext {
+  bool get wcDark => Theme.of(this).brightness == Brightness.dark;
+  Color get wcCanvas => Theme.of(this).scaffoldBackgroundColor;
+  Color get wcSurface => Theme.of(this).colorScheme.surface;
+  Color get wcInk => wcDark ? const Color(0xfff3f1fc) : CustomerColors.ink;
+  Color get wcMuted => wcDark ? const Color(0xffc3bfd9) : CustomerColors.muted;
+  Color get wcPrimary =>
+      wcDark ? const Color(0xffc2baff) : CustomerColors.indigo;
+  Color get wcOnPrimary => wcDark ? CustomerColors.deep : Colors.white;
+  Color get wcTint =>
+      wcDark ? const Color(0xff3a345f) : CustomerColors.lavender;
+  Color get wcBorder =>
+      wcDark ? const Color(0xff45425e) : CustomerColors.border;
+  Color get wcMint => wcDark ? const Color(0xff174d48) : CustomerColors.mint;
+  Color get wcMintInk =>
+      wcDark ? const Color(0xffb7f4e5) : CustomerColors.mintInk;
 }

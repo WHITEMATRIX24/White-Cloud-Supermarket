@@ -31,6 +31,7 @@ class CustomerPrimaryButton extends StatelessWidget {
     child: FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
         minimumSize: const Size(48, 56),
       ),
       onPressed: onPressed,
@@ -63,14 +64,14 @@ class CustomerBadge extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: mint ? CustomerColors.mint : CustomerColors.lavender,
+      color: mint ? context.wcMint : context.wcTint,
       borderRadius: BorderRadius.circular(size * .33),
     ),
     alignment: Alignment.center,
     child: Icon(
       icon,
       size: size * .45,
-      color: mint ? CustomerColors.mintInk : CustomerColors.indigo,
+      color: mint ? context.wcMintInk : context.wcPrimary,
     ),
   );
 }
@@ -121,9 +122,9 @@ class CustomerBackButton extends StatelessWidget {
     tooltip: MaterialLocalizations.of(context).backButtonTooltip,
     onPressed: onPressed ?? () => Navigator.maybePop(context),
     style: IconButton.styleFrom(
-      backgroundColor: onDark ? Colors.white24 : Colors.white,
-      foregroundColor: onDark ? Colors.white : CustomerColors.ink,
-      side: BorderSide(color: onDark ? Colors.white24 : CustomerColors.border),
+      backgroundColor: onDark ? Colors.white24 : context.wcSurface,
+      foregroundColor: onDark ? Colors.white : context.wcInk,
+      side: BorderSide(color: onDark ? Colors.white24 : context.wcBorder),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     ),
     icon: const Icon(Icons.chevron_left_rounded, size: 24),

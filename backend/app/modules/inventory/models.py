@@ -74,6 +74,20 @@ class StoreInventory(StockBuckets, Base):
     version: Mapped[int] = mapped_column(BigInteger, server_default="1")
 
 
+class AssemblyBatch(Base):
+    __tablename__ = "assembly_batches"
+    __table_args__ = (
+        UniqueConstraint("id", "store_id", name="uq_assembly_store"),
+        CheckConstraint("quantity > 0", name="ck_assembly_quantity"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    store_id: Mapped[UUID] = mapped_column(ForeignKey("stores.id"))
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    quantity: Mapped[int]
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Lot(StockBuckets, Base):
     __tablename__ = "lots"
     __table_args__ = (
@@ -81,6 +95,13 @@ class Lot(StockBuckets, Base):
         CheckConstraint("manufactured_on <= expires_on", name="ck_lots_date_order"),
         CheckConstraint("pack_mrp_paise >= 0", name="ck_lots_pack_mrp"),
         CheckConstraint("line_number > 0", name="ck_lots_receipt_line"),
+        CheckConstraint(
+            "(stock_receipt_id IS NULL) <> (assembly_id IS NULL)", name="ck_lot_origin"
+        ),
+        ForeignKeyConstraint(
+            ["assembly_id", "store_id"], ["assembly_batches.id", "assembly_batches.store_id"]
+        ),
+        UniqueConstraint("assembly_id", name="uq_lot_assembly"),
         CheckConstraint(
             "blocked_cause IN ('NONE', 'RECEIVING', 'AUTHENTICITY_HOLD', 'DAMAGE',"
             " 'EXPIRY', 'OTHER', 'UNCLASSIFIED', 'SHORT_SHELF_LIFE',"
@@ -119,7 +140,8 @@ class Lot(StockBuckets, Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    stock_receipt_id: Mapped[UUID]
+    stock_receipt_id: Mapped[UUID | None]
+    assembly_id: Mapped[UUID | None]
     line_number: Mapped[int]
     store_id: Mapped[UUID]
     sku_id: Mapped[UUID]
@@ -133,6 +155,25 @@ class Lot(StockBuckets, Base):
     status: Mapped[str] = mapped_column(String(16), server_default="PENDING")
     blocked_cause: Mapped[str] = mapped_column(String(24), server_default="UNCLASSIFIED")
     safety_hold: Mapped[bool] = mapped_column(server_default=false())
+
+
+class AssemblyInput(Base):
+    __tablename__ = "assembly_inputs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["lot_id", "bin_id", "store_id"],
+            ["lot_bin_balances.lot_id", "lot_bin_balances.bin_id", "lot_bin_balances.store_id"],
+        ),
+        ForeignKeyConstraint(
+            ["assembly_id", "store_id"], ["assembly_batches.id", "assembly_batches.store_id"]
+        ),
+        CheckConstraint("quantity > 0", name="ck_assembly_input_quantity"),
+    )
+    assembly_id: Mapped[UUID] = mapped_column(primary_key=True)
+    lot_id: Mapped[UUID] = mapped_column(primary_key=True)
+    bin_id: Mapped[UUID] = mapped_column(primary_key=True)
+    store_id: Mapped[UUID]
+    quantity: Mapped[int]
 
 
 class StockMovement(Base):

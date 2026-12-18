@@ -27,7 +27,10 @@ void main() {
             body: SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: AuroraHero(onPressed: () => clicked = true),
+                child: AuroraHero(
+                  firstName: 'Sourav',
+                  onPressed: () => clicked = true,
+                ),
               ),
             ),
           ),
@@ -35,8 +38,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Freshness has a new'), findsOneWidget);
-    await tester.tap(find.text('Explore now'));
+    expect(find.text('Hello, Sourav!'), findsOneWidget);
+    await tester.tap(find.text('Start shopping'));
     await tester.pumpAndSettle();
     expect(clicked, isTrue);
     expect(tester.takeException(), isNull);

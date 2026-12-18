@@ -79,3 +79,13 @@ abstract interface class ShopRepository {
   );
   Future<Result<ShopPageData<CustomerNotice>>> notifications({String? after});
 }
+
+abstract interface class RankedCatalogueRepository {
+  Future<Result<ShopPageData<Product>>> rankedCatalogue(
+    String? store, {
+    required Map<String, int> skuScores,
+    required Map<String, int> categoryScores,
+    String? after,
+    ReadScope? scope,
+  });
+}

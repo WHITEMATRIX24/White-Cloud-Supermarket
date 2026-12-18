@@ -4,6 +4,7 @@ import { GlobalSearch, OperationalAlerts } from './global-tools';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { ThemeModeToggle } from '@/components/themes/theme-mode-toggle';
 import {
   Sidebar,
   SidebarContent,
@@ -73,13 +74,15 @@ function Navigation({ role }: { role: 'Manager' | 'Super Admin' }) {
   return (
     <Sidebar collapsible='icon' variant='inset'>
       <SidebarHeader className='border-b border-white/10 px-4 py-5 group-data-[collapsible=icon]:px-1'>
-        <Link href={scoped('overview')} aria-label='White Cloud Admin overview'>
+        <Link href={scoped('overview')} aria-label='White Cloud Admin overview'
+          className='flex min-w-0 flex-col items-start gap-2 group-data-[collapsible=icon]:items-center'>
           <BrandMark
             decorative
+            transparent
             variant={state === 'collapsed' && !isMobile ? 'symbol' : 'horizontal'}
-            className='w-44'
+            className={state === 'collapsed' && !isMobile ? 'w-7 shrink-0' : 'w-44'}
           />
-          <span className='mt-2 block pl-1 text-[10px] font-semibold tracking-[0.18em] group-data-[collapsible=icon]:hidden'>
+          <span className='block text-[10px] font-semibold tracking-[0.18em] group-data-[collapsible=icon]:hidden'>
             {role === 'Super Admin' ? 'NETWORK CONTROL' : 'STORE WORKSPACE'}
           </span>
         </Link>
@@ -203,6 +206,7 @@ function WorkspaceHeader({
         </>
       )}
       <div className='ml-auto flex flex-wrap items-center gap-2'>
+        <ThemeModeToggle />
         <span className='hidden max-w-40 truncate text-sm font-semibold sm:inline'>{name}</span>
         <span className='bg-secondary text-secondary-foreground rounded-md px-2 py-1 text-xs font-medium'>
           {role}

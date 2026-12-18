@@ -8,11 +8,12 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
 from app.modules.authenticity.service import released_lot_ids
 from app.modules.catalogue.decisions import catalogue_gate
-from app.modules.catalogue.models import ProductVersion, Sku
+from app.modules.catalogue.models import VIRTUAL_TYPES, ProductVersion, Sku, SkuComboComponent
 from app.modules.catalogue.publication_models import (
     StoreListing,
     StorePriceSupersession,
@@ -24,9 +25,21 @@ from app.modules.inventory.models import Lot
 from app.modules.platform.stores import active_store_timezone
 
 
+@dataclass(frozen=True)
+class BundlePart:
+    sku_id: UUID
+    quantity: int
+    free_quantity: int
+    unit_price_paise: int
+    offer: "CheckoutOffer"
+
+
 class CatalogueItem(BaseModel):
     sku_id: UUID
     sku_code: str
+    product_type: str = "STANDARD"
+    combo_contents: list[str] = []
+    combo_tax_mode: str = "ZERO_ONLY"
     product_version_id: UUID
     category_id: UUID
     name: str
@@ -66,6 +79,77 @@ async def checkout_offer(
     _, item, _ = await _publication(db, store_id, version, listing, at, True, lock_policy=locked)
     price = await current_price(db, listing, version.id, at) if item else None
     return CheckoutOffer(item, version, price.id) if item and price else None
+
+
+async def bundle_parts(
+    db: AsyncSession,
+    store_id: UUID,
+    sku: Sku,
+    price_paise: int,
+    at: datetime,
+    *,
+    locked: bool = False,
+) -> list[BundlePart]:
+    # Local checkout pilot: no nested bundles, mixed tax classifications, or
+    # rounding of a unit price. Each part retains its own approved offer.
+    if settings.app_env not in {"local", "test"} or sku.product_type not in VIRTUAL_TYPES:
+        return []
+    rows = list(
+        await db.scalars(
+            select(SkuComboComponent)
+            .where(SkuComboComponent.combo_sku_id == sku.id)
+            .order_by(SkuComboComponent.component_sku_id)
+        )
+    )
+    if not rows or len(rows) > 20:
+        return []
+    offers = []
+    for row in rows:
+        component = await db.get(Sku, row.component_sku_id)
+        if component is None or component.product_type in VIRTUAL_TYPES:
+            return []
+        offer = await checkout_offer(db, store_id, row.component_sku_id, at, locked=locked)
+        if offer is None or offer.item.available < row.quantity:
+            return []
+        offers.append(offer)
+    weights = [
+        row.quantity * offer.item.price_paise for row, offer in zip(rows, offers, strict=True)
+    ]
+    total = sum(weights)
+    if total <= 0 or price_paise <= 0 or price_paise > total:
+        return []
+    if sku.product_type == "PROMOTIONAL_COMBO":
+        row = rows[0]
+        if len(rows) != 1 or not 0 < row.free_quantity < row.quantity:
+            return []
+        if price_paise != (row.quantity - row.free_quantity) * offers[0].item.price_paise:
+            return []
+    elif any(row.free_quantity for row in rows):
+        return []
+    shares = [price_paise * weight // total for weight in weights]
+    remaining = price_paise - sum(shares)
+    priority = sorted(range(len(rows)), key=lambda i: (-(price_paise * weights[i] % total), i))
+    for i in priority[:remaining]:
+        shares[i] += 1
+    result = []
+    for row, offer, share in zip(rows, offers, shares, strict=True):
+        if share % row.quantity or share // row.quantity > offer.item.price_paise:
+            return []
+        result.append(
+            BundlePart(
+                row.component_sku_id, row.quantity, row.free_quantity, share // row.quantity, offer
+            )
+        )
+    return result
+
+
+async def checkout_bundle_parts(
+    db: AsyncSession, store_id: UUID, offer: CheckoutOffer, at: datetime, *, locked: bool = False
+) -> list[BundlePart]:
+    sku = await db.get(Sku, offer.item.sku_id)
+    if sku is None:
+        return []
+    return await bundle_parts(db, store_id, sku, offer.item.price_paise, at, locked=locked)
 
 
 async def store_listing(db: AsyncSession, store_id: UUID, sku_id: UUID) -> StoreListing | None:
@@ -128,9 +212,13 @@ async def _publication(
     *,
     lock_policy: bool = False,
 ) -> tuple[list[str], CatalogueItem | None, list[Lot]]:
+    sku = await db.get(Sku, version.sku_id)
     issues, policy, label = await catalogue_gate(
         db, store_id, version, lock_policy=lock_policy or not require_enabled
     )
+    virtual = sku is not None and sku.product_type in VIRTUAL_TYPES
+    if virtual and settings.app_env not in {"local", "test"}:
+        issues.append("COMBO_COMPONENT_CHECKOUT_NOT_ENABLED")
     timezone = await active_store_timezone(db, store_id)
     if not timezone:
         issues.append("STORE_INACTIVE")
@@ -142,7 +230,7 @@ async def _publication(
     if price is None or version.mrp_paise is None or price.price_paise > version.mrp_paise:
         issues.append("PRICE_UNAVAILABLE")
     eligible = []
-    if timezone and policy and label and version.mrp_paise is not None:
+    if not virtual and timezone and policy and label and version.mrp_paise is not None:
         lots = await sellable_lots(
             db, store_id, version.id, version.label_version_id, version.mrp_paise
         )
@@ -160,20 +248,40 @@ async def _publication(
                     lot.expires_on, earliest, policy.expiry_required or label.is_packaged_food
                 )
             ]
+    contents = []
     available = sum(lot.sellable_on_hand - lot.reserved for lot in eligible)
+    if virtual and not issues and price is not None:
+        parts = await bundle_parts(db, store_id, sku, price.price_paise, at, locked=lock_policy)
+        if parts and (
+            sku.combo_tax_mode == "PER_COMPONENT_INCLUSIVE"
+            or all(
+                part.offer.version.tax_classification_id == version.tax_classification_id
+                for part in parts
+            )
+        ):
+            available = min(part.offer.item.available // part.quantity for part in parts)
+            contents = [
+                f"{part.quantity} x {part.offer.item.name}"
+                + (f" ({part.free_quantity} free)" if part.free_quantity else "")
+                for part in parts
+            ]
+        else:
+            issues.append("COMBO_COMPONENTS_OR_PRICE_UNAVAILABLE")
     if available <= 0:
         issues.append("NO_ELIGIBLE_STOCK")
     if issues:
         return issues, None, []
-    sku = await db.get(Sku, version.sku_id)
     item = CatalogueItem(
         sku_id=sku.id,
         sku_code=sku.sku_code,
+        product_type=sku.product_type,
+        combo_contents=contents,
+        combo_tax_mode=sku.combo_tax_mode,
         product_version_id=version.id,
         category_id=version.category_id,
-        name=version.name,
-        brand=version.brand,
-        variant=version.variant,
+        name=version.catalogue_name,
+        brand=version.catalogue_brand,
+        variant=version.catalogue_variant,
         net_quantity=version.net_quantity,
         quantity_unit=version.quantity_unit,
         mrp_paise=version.mrp_paise,

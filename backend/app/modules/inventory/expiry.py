@@ -13,7 +13,7 @@ from app.modules.inventory.custody import (
     lock_custody,
     record_movement,
 )
-from app.modules.inventory.exceptions import record_safety_hold
+from app.modules.inventory.exceptions import hold_outputs, record_safety_hold
 from app.modules.inventory.models import Lot
 
 ExpiryState = Literal["EXPIRY", "SHORT_SHELF_LIFE", "MISSING_EXPIRY", "NEAR_EXPIRY", "CURRENT"]
@@ -94,6 +94,7 @@ async def process_expiry(
     except CommandProblem:
         await record_safety_hold(db, lot, cause, key, detail={"cause_detail": "CUSTODY_MISMATCH"})
         return False
+    await hold_outputs(db, lot, cause, key)
     before = stock.snapshot()
     for row in stock.bins.values():
         if row.sellable_on_hand:

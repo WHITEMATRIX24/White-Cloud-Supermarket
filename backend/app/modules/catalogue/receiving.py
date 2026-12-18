@@ -5,10 +5,17 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.decision_history import current_decisions
-from app.modules.catalogue.models import Category, Product, ProductVersion, Sku, Supplier
+from app.modules.catalogue.models import (
+    VIRTUAL_TYPES,
+    Category,
+    Product,
+    ProductVersion,
+    Sku,
+    Supplier,
+)
 from app.modules.catalogue.publication_models import ProductDataDecision
-from app.modules.taxation.models import TaxClassification
 from app.modules.ingestion.review import is_withdrawn_version, withdrawn_only_versions
+from app.modules.taxation.models import TaxClassification
 
 
 class ReceivingChoice(BaseModel):
@@ -59,7 +66,12 @@ async def receiving_versions(
         )
         .join(Sku, Sku.id == ProductVersion.sku_id)
         .join(Product, Product.id == Sku.product_id)
-        .where(Sku.is_active, Product.is_active, ProductVersion.id.not_in(withdrawn_only_versions(store_id)))
+        .where(
+            Sku.is_active,
+            Product.is_active,
+            Sku.product_type.not_in(VIRTUAL_TYPES),
+            ProductVersion.id.not_in(withdrawn_only_versions(store_id)),
+        )
     )
     if search:
         query = query.where(
@@ -101,8 +113,15 @@ async def receiving_classifications(
     ]
 
 
-async def is_receiving_version_withdrawn(db: AsyncSession, store_id: UUID, version_id: UUID) -> bool:
+async def is_receiving_version_withdrawn(
+    db: AsyncSession, store_id: UUID, version_id: UUID
+) -> bool:
     return await is_withdrawn_version(db, store_id, version_id)
+
+
+async def physical_receipt_allowed(db: AsyncSession, sku_id: UUID) -> bool:
+    sku = await db.get(Sku, sku_id, populate_existing=True)
+    return bool(sku and sku.product_type not in VIRTUAL_TYPES)
 
 
 async def get_receiving_versions(
@@ -141,8 +160,9 @@ async def receiver_classification_labels(
             labels[str(identifier)] = name
     if tax_ids:
         for identifier, name in await db.execute(
-            select(TaxClassification.id, TaxClassification.description)
-            .where(TaxClassification.id.in_(tax_ids))
+            select(TaxClassification.id, TaxClassification.description).where(
+                TaxClassification.id.in_(tax_ids)
+            )
         ):
             labels[str(identifier)] = name
     return labels

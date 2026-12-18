@@ -36,8 +36,63 @@ class _Shop implements ShopRepository {
   Future<Result<List<ProductCategory>>> categories(
     String? store, {
     ReadScope? scope,
-  }) async => const Result.ok([
-    (id: categoryId, name: 'Fresh Produce', parentId: null),
+  }) async => Result.ok([
+    (
+      id: categoryId,
+      name: 'Fresh Produce',
+      parentId: null,
+      imageUrl: null,
+      iconKey: null,
+      displayOrder: null,
+    ),
+    (
+      id: '00000000-0000-4000-8000-000000000002',
+      name: 'Dairy & Bakery',
+      parentId: null,
+      imageUrl: null,
+      iconKey: null,
+      displayOrder: null,
+    ),
+    (
+      id: '00000000-0000-4000-8000-000000000003',
+      name: 'Staples & Pantry',
+      parentId: null,
+      imageUrl: null,
+      iconKey: null,
+      displayOrder: null,
+    ),
+    (
+      id: '00000000-0000-4000-8000-000000000004',
+      name: 'Snacks & Dry Fruits',
+      parentId: null,
+      imageUrl: null,
+      iconKey: null,
+      displayOrder: null,
+    ),
+    (
+      id: '00000000-0000-4000-8000-000000000005',
+      name: 'Beverages',
+      parentId: null,
+      imageUrl: null,
+      iconKey: null,
+      displayOrder: null,
+    ),
+    (
+      id: '00000000-0000-4000-8000-000000000006',
+      name: 'Personal Care',
+      parentId: null,
+      imageUrl: null,
+      iconKey: null,
+      displayOrder: null,
+    ),
+    (
+      id: '00000000-0000-4000-8000-000000000007',
+      name: 'Home Essentials',
+      parentId: null,
+      imageUrl: Uri.parse('https://example.invalid/category.webp'),
+      iconKey: null,
+      displayOrder: null,
+    ),
   ]);
 
   @override
@@ -81,17 +136,39 @@ void main() {
       final router = container.read(routerProvider);
       String path() => router.routeInformationProvider.value.uri.path;
       expect(path(), '/');
-      expect(find.text('Explore now'), findsOneWidget);
+      expect(find.text('Start shopping'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Explore now'));
+      final carousel = find.byKey(const ValueKey('home-category-carousel'));
+      expect(carousel, findsOneWidget);
+      await tester.drag(carousel, const Offset(-700, 0));
       await frames();
-      await tester.tap(find.text('Explore now'));
+      expect(find.text('Home Essentials').hitTestable(), findsOneWidget);
+      expect(
+        find.byKey(
+          const ValueKey(
+            'home-category-symbol-00000000-0000-4000-8000-000000000007',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('category-image-00000000-0000-4000-8000-000000000007'),
+        ),
+        findsNothing,
+      );
+      await tester.drag(carousel, const Offset(700, 0));
       await frames();
-      expect(find.text('Explore now'), findsNothing);
+
+      await tester.ensureVisible(find.text('Start shopping'));
+      await frames();
+      await tester.tap(find.text('Start shopping'));
+      await frames();
+      expect(find.text('Start shopping'), findsNothing);
       expect(await router.routerDelegate.popRoute(), isTrue);
       await frames();
       expect(path(), '/');
-      expect(find.text('Explore now'), findsOneWidget);
+      expect(find.text('Start shopping'), findsOneWidget);
 
       router.go('/categories/$categoryId');
       await frames();

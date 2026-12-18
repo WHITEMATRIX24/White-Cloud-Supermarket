@@ -51,6 +51,19 @@ def unmatte_indigo(image):
     return rgba
 
 
+def light_surface_wordmark(image):
+    """Use the same transparent wordmark with readable ink on light surfaces."""
+    mark = unmatte_indigo(image)
+    pixels = mark.load()
+    for y in range(mark.height):
+        for x in range(mark.width):
+            r, g, b, a = pixels[x, y]
+            if a:
+                ink = (8, 122, 113) if g > r + 14 else INDIGO
+                pixels[x, y] = (*ink, a)
+    return mark
+
+
 def outputs():
     logo = Image.open(BRAND / 'original/white-cloud-supermarket.png').convert('RGB')
     if logo.size != (742, 527) or logo.getpixel((0, 0)) != INDIGO:
@@ -86,6 +99,9 @@ def outputs():
     admin = REPO / 'apps/admin-web'
     for name, image in [('full', logo), ('horizontal', wordmark), ('symbol', symbol)]:
         yield admin / f'public/brand/{name}.png', image
+    yield admin / 'public/brand/horizontal-transparent.png', unmatte_indigo(wordmark)
+    yield admin / 'public/brand/symbol-transparent.png', unmatte_indigo(symbol)
+    yield admin / 'public/brand/horizontal-light-surface.png', light_surface_wordmark(wordmark)
     yield admin / 'src/app/favicon.ico', favicon
     for name in ('customer', 'staff'):
         yield from flutter_artwork(REPO / f'apps/{name}-app', symbol)

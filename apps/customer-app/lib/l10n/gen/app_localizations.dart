@@ -2233,6 +2233,324 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your order updates will appear here.'**
   String get cloudOrderUpdates;
+
+  /// No description provided for @appearancePreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get appearancePreferences;
+
+  /// No description provided for @appearanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get appearanceTitle;
+
+  /// No description provided for @appearanceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how White Cloud looks on this device.'**
+  String get appearanceBody;
+
+  /// No description provided for @appearanceLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// No description provided for @appearanceDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// No description provided for @appearanceSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System default'**
+  String get appearanceSystem;
+
+  /// No description provided for @appearanceSwitchLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to light mode'**
+  String get appearanceSwitchLight;
+
+  /// No description provided for @appearanceSwitchDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to dark mode'**
+  String get appearanceSwitchDark;
+
+  /// No description provided for @appearanceSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your appearance preference. Try again.'**
+  String get appearanceSaveFailed;
+
+  /// No description provided for @appearanceLightHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bright surfaces and dark text'**
+  String get appearanceLightHint;
+
+  /// No description provided for @appearanceDarkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark surfaces and softer contrast'**
+  String get appearanceDarkHint;
+
+  /// No description provided for @appearanceSystemHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow your device appearance'**
+  String get appearanceSystemHint;
+
+  /// No description provided for @preferencesSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance and notifications'**
+  String get preferencesSummary;
+
+  /// No description provided for @preferencesAppearanceSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Light, Dark, System default'**
+  String get preferencesAppearanceSummary;
+
+  /// No description provided for @preferencesNotificationsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage notification preferences'**
+  String get preferencesNotificationsSummary;
+
+  /// No description provided for @notificationStayConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay connected'**
+  String get notificationStayConnected;
+
+  /// No description provided for @notificationOptionalIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how you receive optional messages from White Cloud.'**
+  String get notificationOptionalIntro;
+
+  /// No description provided for @notificationPushLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications'**
+  String get notificationPushLabel;
+
+  /// No description provided for @notificationPushHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional updates directly on your device'**
+  String get notificationPushHint;
+
+  /// No description provided for @notificationSmsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'SMS'**
+  String get notificationSmsLabel;
+
+  /// No description provided for @notificationSmsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional updates by text message'**
+  String get notificationSmsHint;
+
+  /// No description provided for @notificationEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get notificationEmailLabel;
+
+  /// No description provided for @notificationEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional updates in your email inbox'**
+  String get notificationEmailHint;
+
+  /// No description provided for @notificationDeviceSection.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get notificationDeviceSection;
+
+  /// No description provided for @notificationDeviceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow phone alerts on this device. Separate from optional messages.'**
+  String get notificationDeviceHint;
+
+  /// No description provided for @notificationAllUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'All updates'**
+  String get notificationAllUpdates;
+
+  /// No description provided for @notificationUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get notificationUnread;
+
+  /// No description provided for @notificationEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier updates'**
+  String get notificationEarlier;
+
+  /// No description provided for @notificationNoMatching.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching updates in the loaded notifications.'**
+  String get notificationNoMatching;
+
+  /// No description provided for @notificationRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get notificationRefresh;
+
+  /// No description provided for @notificationLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get notificationLoadMore;
+
+  /// No description provided for @notificationMarkRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as read'**
+  String get notificationMarkRead;
+
+  /// No description provided for @notificationInvoiceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your order invoice is available.'**
+  String get notificationInvoiceHint;
+
+  /// No description provided for @notificationDeliveredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your groceries have arrived.'**
+  String get notificationDeliveredHint;
+
+  /// No description provided for @notificationDispatchedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your order is on its way.'**
+  String get notificationDispatchedHint;
+
+  /// No description provided for @notificationConfirmedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'We have received your order.'**
+  String get notificationConfirmedHint;
+
+  /// No description provided for @welcomeMascotBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to White Cloud.'**
+  String get welcomeMascotBack;
+
+  /// No description provided for @welcomeMascotPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'What can I get fresh for you today?'**
+  String get welcomeMascotPrompt;
+
+  /// No description provided for @welcomeMascotShop.
+  ///
+  /// In en, this message translates to:
+  /// **'Start shopping'**
+  String get welcomeMascotShop;
+
+  /// No description provided for @similarProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar products'**
+  String get similarProducts;
+
+  /// No description provided for @similarProductsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe for close matches and more recommendations'**
+  String get similarProductsBody;
+
+  /// No description provided for @feedForYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended for you'**
+  String get feedForYou;
+
+  /// No description provided for @feedEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve reached the end. Refresh to discover more.'**
+  String get feedEnd;
+
+  /// No description provided for @feedPersonalization.
+  ///
+  /// In en, this message translates to:
+  /// **'Personalized recommendations'**
+  String get feedPersonalization;
+
+  /// No description provided for @feedPrivacyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your browsing interests on this device and recent purchases to rank products. Turn off to browse without personalization.'**
+  String get feedPrivacyBody;
+
+  /// No description provided for @feedClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear browsing interests'**
+  String get feedClear;
+
+  /// No description provided for @feedClearBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes local browsing signals. Recent purchases may still inform recommendations.'**
+  String get feedClearBody;
+
+  /// No description provided for @comboManufacturer.
+  ///
+  /// In en, this message translates to:
+  /// **'Multipack'**
+  String get comboManufacturer;
+
+  /// No description provided for @comboCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Combo'**
+  String get comboCustom;
+
+  /// No description provided for @comboPromotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Special offer'**
+  String get comboPromotion;
+
+  /// No description provided for @comboPreassembled.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift pack'**
+  String get comboPreassembled;
+
+  /// No description provided for @comboContents.
+  ///
+  /// In en, this message translates to:
+  /// **'Included in this combo'**
+  String get comboContents;
+
+  /// No description provided for @comboOverlap.
+  ///
+  /// In en, this message translates to:
+  /// **'This basket contains the same item separately and in a combo. Remove one before checkout.'**
+  String get comboOverlap;
 }
 
 class _AppLocalizationsDelegate

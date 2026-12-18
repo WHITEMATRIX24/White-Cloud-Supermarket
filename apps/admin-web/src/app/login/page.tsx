@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { Icons } from '@/components/icons';
+import { ThemeModeToggle } from '@/components/themes/theme-mode-toggle';
 import { LoginForm } from '@/features/operations/components/login-form';
 
 export const metadata: Metadata = {
@@ -23,7 +24,7 @@ export default function LoginPage() {
       />
       <div className='mx-auto grid w-full max-w-[1390px] items-center gap-10 lg:grid-cols-[1.3fr_1fr] xl:gap-16'>
         <aside className='hidden flex-col text-white lg:flex'>
-          <BrandMark variant='horizontal' className='w-[255px] rounded-none' />
+          <BrandMark variant='horizontal' transparent className='w-[255px]' />
           <p className='mt-2 text-xs font-bold tracking-[0.24em]'>CLOUD SUPERMARKET</p>
           <span className='mt-8 h-1 w-10 rounded-full bg-[#52eee3]' />
           <p className='mt-4 max-w-[690px] text-3xl leading-tight font-extrabold tracking-tight xl:text-4xl'>
@@ -62,14 +63,15 @@ export default function LoginPage() {
             })}
           </div>
         </aside>
-        <section className='mx-auto w-full max-w-[475px] rounded-[30px] border border-white bg-[#fbfaff] p-6 text-[#17153b] shadow-[0_24px_80px_#19175280] sm:p-9'>
+        <section className='mx-auto w-full max-w-[475px] relative rounded-[20px] border border-white bg-[#fbfaff] p-6 text-[#17153b] shadow-[0_16px_48px_#19175250] dark:border-border dark:bg-card dark:text-foreground sm:p-9'>
+          <div className='mb-4 flex justify-end'><ThemeModeToggle /></div>
           <div className='mb-6 grid justify-items-center text-center'>
-            <BrandMark variant='horizontal' className='w-48' />
-            <p className='mt-2 text-[10px] font-bold tracking-[0.22em] text-[#393086]'>
+            <BrandMark variant='horizontal' lightSurface className='w-48' />
+            <p className='mt-2 text-[10px] font-bold tracking-[0.22em] text-[#393086] dark:text-primary'>
               CLOUD SUPERMARKET
             </p>
-            <h1 className='mt-4 text-3xl font-extrabold tracking-tight'>White Cloud Admin</h1>
-            <p className='mt-1 text-sm font-medium text-[#535381]'>
+            <h1 className='mt-4 text-3xl font-semibold tracking-tight'>White Cloud Admin</h1>
+            <p className='mt-1 text-sm font-medium text-[#535381] dark:text-muted-foreground'>
               Control center for supermarket operations
             </p>
           </div>
@@ -78,8 +80,8 @@ export default function LoginPage() {
               <Icons.lock className='size-5' aria-hidden='true' />
             </span>
             <div>
-              <h2 className='text-lg font-extrabold'>Secure sign in</h2>
-              <p className='text-sm text-[#535381]'>
+              <h2 className='text-lg font-semibold'>Secure sign in</h2>
+              <p className='text-sm text-[#535381] dark:text-muted-foreground'>
                 Use your staff account and authenticator code.
               </p>
             </div>
@@ -87,7 +89,7 @@ export default function LoginPage() {
           <LoginForm />
           <Link
             href='/enrollment'
-            className='mt-5 block text-center text-sm font-semibold text-[#392b94] underline'
+            className='mt-5 block text-center text-sm font-semibold text-[#392b94] dark:text-primary underline'
           >
             Set up a Staff credential
           </Link>

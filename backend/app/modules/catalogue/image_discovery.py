@@ -216,3 +216,14 @@ async def candidate_image(provider: Provider, barcode: str, token: str):
     except (httpx.HTTPError, TimeoutError, ValueError, CommandProblem):
         return None
     return None
+
+
+def sample_image_query(version) -> str:
+    name = version.name.removeprefix("Demo ")
+    return {
+        "Apple Single": "single fresh red apple",
+        "Apple Twin Pack": "two red apples twin pack",
+        "Seasonal Fruit Trio": "apple orange guava fruit trio",
+        "Apples Buy 2 Get 1": "three red apples",
+        "Fruit Gift Hamper": "apple orange fruit gift hamper",
+    }.get(name, name)[:180]

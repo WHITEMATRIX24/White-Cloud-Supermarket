@@ -172,7 +172,9 @@ async def place_order(
     candidate = await find_window(db, area, now, deadline, units, quote)
     window = await locked_window(db, quote.store_id, candidate, units)
     await hold_capacity(db, order.id, window, units, key, staff_id or owner)
-    await lock_reservation_skus(db, (line.sku_id for line in accepted.lines))
+    await lock_reservation_skus(
+        db, [line.sku_id for line in accepted.lines] + [combo.sku_id for combo in accepted.combos]
+    )
     rechecked_at = datetime.now(UTC)
     if rechecked_at >= quote.expires_at:
         raise CommandProblem(409, "QUOTE_EXPIRED")
@@ -210,6 +212,8 @@ async def place_order(
             label_version_id=quoted.label_version_id,
             price_version_id=quoted.price_version_id,
             name=quoted.name,
+            combo_sku_id=quoted.combo_sku_id,
+            combo_name=quoted.combo_name,
             quantity=quoted.quantity,
             unit_price_paise=quoted.unit_price_paise,
             mrp_paise=quoted.mrp_paise,

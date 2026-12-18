@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:white_cloud_customer/app/router/app_router.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
+import 'package:white_cloud_customer/core/theme/appearance.dart';
 import 'package:white_cloud_customer/features/notifications/push_client.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
@@ -43,6 +44,8 @@ class App extends ConsumerWidget {
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ref.watch(appearanceProvider),
       routerConfig: router,
       restorationScopeId: 'white-cloud-customer',
       localizationsDelegates: AppLocalizations.localizationsDelegates,

@@ -1,9 +1,15 @@
 import re
 from datetime import UTC, datetime
+from asyncio import to_thread
+from hashlib import sha256
+from io import BytesIO
+
+from botocore.exceptions import BotoCoreError, ClientError
+from PIL import Image, ImageOps
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select, text
 
@@ -17,6 +23,7 @@ from app.modules.catalogue.publication_models import CategoryPublicationPolicy
 from app.modules.catalogue.receiving import ReceivingChoice
 from app.modules.catalogue.router import Actor, Db, RequestId, WorkflowRoute
 from app.modules.catalogue.versions import DeclarationKey
+from app.modules.ingestion.evidence import _get_object, _private_put
 from app.modules.identity.authorization import PermissionCode
 
 router = APIRouter(route_class=WorkflowRoute, tags=["category management"])
@@ -40,7 +47,15 @@ class CategoryInput(BaseModel):
     expected_revision: int = Field(default=0, ge=0)
 
 
+IconKey = Literal["produce", "dairy", "pantry", "snacks", "drinks", "personal", "home", "basket"]
+MAX_CATEGORY_IMAGE = 4 * 1024 * 1024
+
+
 class CategoryView(BaseModel):
+    image_checksum: str | None = None
+    icon_key: str | None = None
+    display_order: int | None = None
+    presentation_revision: int = 0
     id: UUID
     name: str
     parent_id: UUID | None
@@ -96,6 +111,10 @@ async def view(db, row):
     p = await db.get(CategoryPublicationPolicy, row.id)
     return CategoryView(
         id=row.id,
+        image_checksum=row.image_checksum,
+        icon_key=row.icon_key,
+        display_order=row.display_order,
+        presentation_revision=row.presentation_revision,
         name=row.name,
         parent_id=row.parent_id,
         is_active=row.is_active,
@@ -429,3 +448,119 @@ async def suggest_categories(
                 )
             )
     return [r for _, r in sorted(ranked, key=lambda t: (-t[0], t[1].label))[:5]]
+
+class PresentationClaim(BaseModel):
+    expected_revision: int
+    icon_key: IconKey | None
+    display_order: int | None
+    image_action: Literal["keep", "replace", "remove"]
+    checksum: str | None
+    reason: Reason
+
+
+def normalize_category_image(content_type: str, raw: bytes) -> bytes:
+    formats = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
+    if content_type not in formats:
+        raise CommandProblem(422, "CATEGORY_IMAGE_FORMAT_UNSUPPORTED")
+    if not raw or len(raw) > MAX_CATEGORY_IMAGE:
+        raise CommandProblem(413, "CATEGORY_IMAGE_SIZE_INVALID")
+    try:
+        with Image.open(BytesIO(raw), formats=[formats[content_type]]) as source:
+            if source.width > 4096 or source.height > 4096 or getattr(source, "is_animated", False):
+                raise ValueError("Unsupported image dimensions")
+            clean = ImageOps.exif_transpose(source).convert("RGBA")
+            clean.thumbnail((768, 768), Image.Resampling.LANCZOS)
+            # Re-encode to strip source metadata, preserve genuine alpha.
+            output = BytesIO()
+            Image.frombytes("RGBA", clean.size, clean.tobytes()).save(output, "WEBP", quality=88, method=4)
+            data = output.getvalue()
+    except (Image.DecompressionBombError, OSError, ValueError, SyntaxError):
+        raise CommandProblem(422, "CATEGORY_IMAGE_INVALID") from None
+    if len(data) > MAX_CATEGORY_IMAGE:
+        raise CommandProblem(413, "CATEGORY_IMAGE_SIZE_INVALID")
+    return data
+
+
+def category_object_key(category_id: UUID, checksum: str) -> str:
+    return f"private/category-media/{category_id}/{checksum}.webp"
+
+
+async def category_image(row: Category) -> Response:
+    checksum = row.image_checksum
+    if not checksum or not re.fullmatch(r"[a-f0-9]{64}", checksum):
+        raise CommandProblem(404, "CATEGORY_IMAGE_NOT_FOUND")
+    try:
+        raw = await to_thread(_get_object, category_object_key(row.id, checksum))
+    except (BotoCoreError, ClientError):
+        raise CommandProblem(503, "CATEGORY_IMAGE_STORAGE_UNAVAILABLE") from None
+    if len(raw) > MAX_CATEGORY_IMAGE or sha256(raw).hexdigest() != checksum:
+        raise CommandProblem(503, "CATEGORY_IMAGE_INTEGRITY_ERROR")
+    return Response(raw, media_type="image/webp", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.put(manager + "/{category_id}/presentation")
+async def update_presentation(
+    store_id: UUID, category_id: UUID, actor: Actor, db: Db, key: RequestId,
+    expected_revision: Annotated[int, Form(ge=0)],
+    reason: Annotated[str, Form(min_length=3, max_length=500)],
+    image_action: Annotated[Literal["keep", "replace", "remove"], Form()] = "keep",
+    icon_key: Annotated[IconKey | None, Form()] = None,
+    display_order: Annotated[int | None, Form(ge=0, le=10000)] = None,
+    file: Annotated[UploadFile | None, File()] = None,
+) -> CategoryView:
+    await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
+    data = None
+    if file is not None:
+        try:
+            if image_action != "replace":
+                raise CommandProblem(422, "CATEGORY_IMAGE_ACTION_INVALID")
+            raw = await file.read(MAX_CATEGORY_IMAGE + 1)
+            data = await to_thread(normalize_category_image, file.content_type or "", raw)
+        finally:
+            await file.close()
+    elif image_action == "replace":
+        raise CommandProblem(422, "CATEGORY_IMAGE_REQUIRED")
+    checksum = sha256(data).hexdigest() if data is not None else None
+    body = PresentationClaim(expected_revision=expected_revision, reason=reason, image_action=image_action,
+                             icon_key=icon_key, display_order=display_order, checksum=checksum)
+    async def execute():
+        row = await db.get(Category, category_id, with_for_update=True)
+        if row is None:
+            raise CommandProblem(404, "CATEGORY_NOT_FOUND")
+        if row.presentation_revision != expected_revision:
+            raise CommandProblem(409, "REVISION_CONFLICT")
+        if data is not None and checksum is not None:
+            try:
+                await to_thread(_private_put, category_object_key(category_id, checksum), "image/webp", data)
+            except (BotoCoreError, ClientError):
+                raise CommandProblem(503, "CATEGORY_IMAGE_STORAGE_UNAVAILABLE") from None
+            row.image_checksum = checksum
+        elif image_action == "remove":
+            row.image_checksum = None
+        row.icon_key = icon_key
+        row.display_order = display_order
+        row.presentation_revision += 1
+        record_event(db, action="category.presentation", outcome="SUCCESS", target_type="category",
+                     target_id=row.id, actor_user_id=actor.user_id, store_id=store_id, request_id=key,
+                     facts={"reason": body.reason, "image_action": image_action, "icon_key": icon_key or "automatic",
+                            "display_order": str(display_order), "revision": str(row.presentation_revision)})
+        await db.flush()
+        return await view(db, row)
+    return await commit_command(db, actor.user_id, key, f"category:presentation:{store_id}:{category_id}", body, CategoryView, execute)
+
+
+@router.get(manager + "/{category_id}/image", response_class=Response)
+async def manager_category_image(store_id: UUID, category_id: UUID, actor: Actor, db: Db) -> Response:
+    await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
+    row = await db.get(Category, category_id)
+    if row is None:
+        raise CommandProblem(404, "CATEGORY_NOT_FOUND")
+    return await category_image(row)
+
+
+@router.get("/catalogue/categories/{category_id}/image/{checksum}", response_class=Response)
+async def public_category_image(category_id: UUID, checksum: str, db: Db) -> Response:
+    row = await db.get(Category, category_id)
+    if row is None or not row.is_active or row.image_checksum != checksum:
+        raise CommandProblem(404, "CATEGORY_IMAGE_NOT_FOUND")
+    return await category_image(row)

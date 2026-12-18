@@ -134,14 +134,47 @@ export function useRecordView<T extends RecordRow>(
 type Controls = ReturnType<typeof useRecordView>;
 export function RecordViewControls({
   controls: c,
-  paginated = true
+  paginated = true,
+  groupByProduct,
+  onGroupingChange
 }: {
   controls: Controls;
   paginated?: boolean;
+  groupByProduct?: boolean;
+  onGroupingChange?: (value: boolean) => void;
 }) {
   const fieldClass = 'h-9 max-w-full rounded-md border bg-background px-2 text-sm';
   return (
-    <div className='flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3'>
+    <div
+      className={cn(
+        'flex flex-wrap items-end gap-3',
+        groupByProduct === undefined && 'rounded-lg border bg-card p-3'
+      )}
+    >
+      {groupByProduct !== undefined && (
+        <div className='grid gap-1'>
+          <span className='text-xs font-medium text-muted-foreground'>Group by</span>
+          <div
+            className='flex rounded-lg border bg-background p-0.5'
+            role='group'
+            aria-label='Inventory grouping'
+          >
+            {['Product', 'Batch'].map((name, i) => (
+              <Button
+                key={name}
+                size='sm'
+                aria-pressed={groupByProduct === (i === 0)}
+                variant={groupByProduct === (i === 0) ? 'default' : 'ghost'}
+                onClick={() => {
+                  if (groupByProduct !== (i === 0)) onGroupingChange?.(i === 0);
+                }}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className='grid gap-1'>
         <span className='text-xs font-medium text-muted-foreground'>View</span>
         <div
@@ -253,12 +286,14 @@ export function RecordViewControls({
           Reset filters
         </Button>
       )}
-      <p className='basis-full text-xs text-muted-foreground' role='status'>
-        {c.records.length} of {c.total} records
-        {paginated
-          ? ' on this page. View filters and sorting apply to the loaded page; server filters remain available.'
-          : '.'}
-      </p>
+      {!groupByProduct && (
+        <p className='basis-full text-xs text-muted-foreground' role='status'>
+          {c.records.length} of {c.total} records
+          {paginated
+            ? ' on this page. View filters and sorting apply to the loaded page; server filters remain available.'
+            : '.'}
+        </p>
+      )}
     </div>
   );
 }

@@ -60,23 +60,37 @@ class _CartPageState extends ConsumerState<CartPage> {
         retry: () => ref.invalidate(cartProvider),
         builder: (cart) {
           if (cart == null || cart.lines.isEmpty) {
-            return Center(
-              child: SingleChildScrollView(
-                child: CloudEmpty(
-                  CloudArt.cart,
-                  strings.cartEmpty,
-                  action: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                    ),
-                    onPressed: () => context.go('/'),
-                    iconAlignment: IconAlignment.end,
-                    icon: const Icon(Icons.arrow_forward),
-                    label: Text(strings.shopBrowse),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Text(
+                    strings.redesignMyCart,
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                 ),
-              ),
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: CloudEmpty(
+                        CloudArt.cart,
+                        strings.cartEmpty,
+                        action: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(horizontal: 28),
+                          ),
+                          onPressed: () => context.go('/'),
+                          iconAlignment: IconAlignment.end,
+                          icon: const Icon(Icons.arrow_forward),
+                          label: Text(strings.shopBrowse),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             );
           }
           final pending = cart.pendingOrderId;
@@ -193,7 +207,7 @@ class _CartPageState extends ConsumerState<CartPage> {
                       const SizedBox(height: 6),
                       Text(
                         strings.cartAvailability,
-                        style: const TextStyle(color: CustomerColors.muted),
+                        style: TextStyle(color: context.wcMuted),
                       ),
                       if (saving > 0) ...[
                         const SizedBox(height: 8),
@@ -255,7 +269,7 @@ class _CartItem extends ConsumerWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: ColoredBox(
-                color: const Color(0xffdceef8),
+                color: Colors.white,
                 child: product == null
                     ? const SizedBox(
                         height: 74,
@@ -281,7 +295,7 @@ class _CartItem extends ConsumerWidget {
                 if (product != null)
                   Text(
                     '${product.netQuantity} ${product.unit}',
-                    style: const TextStyle(color: CustomerColors.muted),
+                    style: TextStyle(color: context.wcMuted),
                   ),
                 if (cart.pendingOrderId == null && line.status != 'AVAILABLE')
                   StatusPill(
@@ -301,7 +315,7 @@ class _CartItem extends ConsumerWidget {
                     ),
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: CustomerColors.lavender,
+                        color: context.wcTint,
                         borderRadius: BorderRadius.circular(15),
                       ),
                       child: Row(
@@ -318,8 +332,8 @@ class _CartItem extends ConsumerWidget {
                           ),
                           Text(
                             '${line.quantity}',
-                            style: const TextStyle(
-                              color: CustomerColors.indigo,
+                            style: TextStyle(
+                              color: context.wcPrimary,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -554,8 +568,8 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
               const SizedBox(height: 13),
               Text(
                 strings.redesignCheckoutStep(step),
-                style: const TextStyle(
-                  color: CustomerColors.muted,
+                style: TextStyle(
+                  color: context.wcMuted,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   letterSpacing: .8,
@@ -642,7 +656,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                           _paymentMode == 'ONLINE'
                               ? Icons.check_circle
                               : Icons.radio_button_unchecked,
-                          color: CustomerColors.indigo,
+                          color: context.wcPrimary,
                         ),
                         selected: _paymentMode == 'ONLINE',
                         onTap: _busy || expired
@@ -662,7 +676,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                             _paymentMode == 'PAY_AT_DOOR'
                                 ? Icons.check_circle
                                 : Icons.radio_button_unchecked,
-                            color: CustomerColors.indigo,
+                            color: context.wcPrimary,
                           ),
                           selected: _paymentMode == 'PAY_AT_DOOR',
                           onTap: _busy || expired
@@ -760,7 +774,7 @@ class _CheckoutAddress extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: selected ? CustomerColors.indigo : Colors.transparent,
+          color: selected ? context.wcPrimary : Colors.transparent,
           width: 1.5,
         ),
       ),
@@ -775,7 +789,7 @@ class _CheckoutAddress extends StatelessWidget {
         ),
         trailing: Icon(
           selected ? Icons.check_circle : Icons.radio_button_unchecked,
-          color: CustomerColors.indigo,
+          color: context.wcPrimary,
         ),
         selected: selected,
         onTap: onSelect,

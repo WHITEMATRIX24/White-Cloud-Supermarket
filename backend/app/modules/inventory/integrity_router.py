@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, computed_field
-from sqlalchemy import or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -24,7 +24,7 @@ from app.modules.catalogue.router import (
 )
 from app.modules.catalogue.versions import store_date
 from app.modules.identity.authorization import PermissionCode
-from app.modules.inventory import operations
+from app.modules.inventory import assembly, operations
 from app.modules.inventory.expiry import ExpiryState, assess_expiry
 from app.modules.inventory.integrity_models import (
     BlockedCustody,
@@ -36,7 +36,7 @@ from app.modules.inventory.integrity_models import (
     LotBinBalance,
     ReconciliationRun,
 )
-from app.modules.inventory.models import Bin, Lot, StoreInventory
+from app.modules.inventory.models import AssemblyBatch, AssemblyInput, Bin, Lot, StoreInventory
 from app.modules.inventory.reconciliation import reconcile
 from app.modules.platform.stores import active_store_timezone
 
@@ -46,11 +46,61 @@ router = APIRouter(
     responses=WRITE_ERRORS,
 )
 PREFIX = "/staff/stores/{store_id}/inventory"
+
+# Match ProductVersion.catalogue_name in inventory projections, filters and ordering.
+_DISPLAY_NAME = case(
+    (
+        (ProductVersion.brand == "White Cloud Demo") & ProductVersion.name.startswith("Demo "),
+        func.substr(ProductVersion.name, 6),
+    ),
+    else_=ProductVersion.name,
+)
 MANAGER = "/manager/stores/{store_id}/inventory"
 CAPTURE = PermissionCode.COUNT_CAPTURE
 REVIEW = PermissionCode.QUARANTINE_DECIDE
 READ = PermissionCode.RECEIPT_REVIEW
 Limit = Annotated[int, Query(ge=1, le=200)]
+
+
+@router.post(MANAGER + "/assemblies")
+async def assemble_stock(
+    store_id: UUID, body: assembly.Assemble, key: RequestId, actor: Actor, db: Db
+) -> assembly.AssemblyView:
+    await authorize(db, actor, store_id, REVIEW)
+    command = await claim(
+        db, actor.user_id, key, f"assemble:{store_id}", body.model_dump(mode="json")
+    )
+    if command.result is not None:
+        return assembly.AssemblyView.model_validate(command.result)
+    result = await assembly.assemble(db, store_id, actor.user_id, key, body)
+    command.result = result.model_dump(mode="json")
+    await db.commit()
+    return result
+
+
+@router.post(MANAGER + "/assemblies/{assembly_id}/reverse")
+async def reverse_assembly(
+    store_id: UUID,
+    assembly_id: UUID,
+    body: assembly.ReverseAssembly,
+    key: RequestId,
+    actor: Actor,
+    db: Db,
+) -> assembly.AssemblyView:
+    await authorize(db, actor, store_id, REVIEW)
+    command = await claim(
+        db,
+        actor.user_id,
+        key,
+        f"reverse-assembly:{store_id}:{assembly_id}",
+        body.model_dump(mode="json"),
+    )
+    if command.result is not None:
+        return assembly.AssemblyView.model_validate(command.result)
+    result = await assembly.reverse(db, store_id, actor.user_id, key, assembly_id, body)
+    command.result = result.model_dump(mode="json")
+    await db.commit()
+    return result
 
 
 class Record(BaseModel):
@@ -60,6 +110,56 @@ class Record(BaseModel):
 class Page[T](BaseModel):
     items: list[T]
     next_after: UUID | None = None
+
+
+class AssemblyListRow(BaseModel):
+    product_version_id: UUID
+    id: UUID
+    lot_id: UUID
+    product_name: str
+    quantity: int
+    state: str
+    batch_no: str
+    created_at: datetime
+    source_lots: list[dict] = []
+
+
+@router.get(MANAGER + "/assemblies")
+async def list_assemblies(
+    store_id: UUID, actor: Actor, db: Db, after: UUID | None = None, limit: Limit = 25
+) -> Page[AssemblyListRow]:
+    await authorize(db, actor, store_id, READ)
+    stmt = (
+        select(AssemblyBatch, Lot, _DISPLAY_NAME)
+        .join(Lot, Lot.assembly_id == AssemblyBatch.id)
+        .join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+        .where(AssemblyBatch.store_id == store_id)
+    )
+    if after:
+        stmt = stmt.where(AssemblyBatch.id > after)
+    records = (await db.execute(stmt.order_by(AssemblyBatch.id).limit(limit + 1))).all()
+    result = []
+    for batch, lot, name in records[:limit]:
+        sources = list(
+            await db.scalars(select(AssemblyInput).where(AssemblyInput.assembly_id == batch.id))
+        )
+        result.append(
+            AssemblyListRow(
+                id=batch.id,
+                product_version_id=lot.product_version_id,
+                lot_id=lot.id,
+                product_name=name,
+                quantity=batch.quantity,
+                state="REVERSED" if batch.reversed_at else ("SAFETY_HOLD" if lot.safety_hold else lot.status),
+                batch_no=lot.batch_no,
+                created_at=batch.created_at,
+                source_lots=[
+                    {"lot_id": str(i.lot_id), "bin_id": str(i.bin_id), "quantity": i.quantity}
+                    for i in sources
+                ],
+            )
+        )
+    return Page(items=result, next_after=result[-1].id if len(records) > limit else None)
 
 
 class Balances(Record):
@@ -85,6 +185,7 @@ class Summary(Balances):
 
 
 class LotView(Balances):
+    assembly_id: UUID | None = None
     id: UUID
     store_id: UUID
     sku_id: UUID
@@ -305,7 +406,7 @@ async def _inventory_display_metadata(db: Db, store_id: UUID, items: list) -> No
         lot_id: (name, batch)
         for lot_id, name, batch in (
             await db.execute(
-                select(Lot.id, ProductVersion.name, Lot.batch_no)
+                select(Lot.id, _DISPLAY_NAME, Lot.batch_no)
                 .join(ProductVersion, ProductVersion.id == Lot.product_version_id)
                 .where(Lot.store_id == store_id, Lot.id.in_(lot_ids))
             )
@@ -359,7 +460,7 @@ async def summaries(
         select(
             StoreInventory,
             Sku.sku_code,
-            ProductVersion.name,
+            _DISPLAY_NAME,
             ProductVersion.net_quantity,
             ProductVersion.quantity_unit,
         )
@@ -374,7 +475,7 @@ async def summaries(
         search = q.strip()
         stmt = stmt.where(
             or_(
-                ProductVersion.name.icontains(search, autoescape=True),
+                _DISPLAY_NAME.icontains(search, autoescape=True),
                 ProductVersion.brand.icontains(search, autoescape=True),
                 select(SkuBarcode.id)
                 .where(
@@ -403,7 +504,7 @@ async def summaries(
         if after:
             raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
         col = {
-            "product_name": ProductVersion.name,
+            "product_name": _DISPLAY_NAME,
             "physical_on_hand": StoreInventory.physical_on_hand,
             "available": available,
             "blocked_on_hand": StoreInventory.blocked_on_hand,
@@ -456,6 +557,7 @@ async def lots(
     max_available: Annotated[int | None, Query(ge=0)] = None,
     expires_before: date | None = None,
     shelf: Annotated[str | None, Query(max_length=100)] = None,
+    group_by_sku: bool = False,
 ) -> Page[LotView]:
     await authorize(db, actor, store_id, READ)
     media_id = (
@@ -473,7 +575,7 @@ async def lots(
     stmt = (
         select(
             Lot,
-            ProductVersion.name,
+            _DISPLAY_NAME,
             ProductVersion.net_quantity,
             ProductVersion.quantity_unit,
             Bin.code,
@@ -493,7 +595,7 @@ async def lots(
         search = q.strip()
         stmt = stmt.where(
             or_(
-                ProductVersion.name.icontains(search, autoescape=True),
+                _DISPLAY_NAME.icontains(search, autoescape=True),
                 ProductVersion.brand.icontains(search, autoescape=True),
                 select(SkuBarcode.id)
                 .where(
@@ -555,25 +657,58 @@ async def lots(
             .correlate(Lot)
             .exists()
         )
-    if sort_by or offset:
+    if group_by_sku:
         if after:
             raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
-        col = {
-            "product_name": ProductVersion.name,
-            "physical_on_hand": Lot.physical_on_hand,
-            "available": available,
-            "blocked_on_hand": Lot.blocked_on_hand,
-            "batch_no": Lot.batch_no,
-            "expires_on": Lot.expires_on,
+        # Page matching products before expanding their lots, in one database snapshot.
+        order_key = {
+            "product_name": func.min(_DISPLAY_NAME),
+            "physical_on_hand": func.sum(Lot.physical_on_hand),
+            "available": func.sum(available),
+            "blocked_on_hand": func.sum(Lot.blocked_on_hand),
+            "batch_no": func.min(Lot.batch_no),
+            "expires_on": func.min(Lot.expires_on),
         }[sort_by or "product_name"]
-        stmt = stmt.order_by(
-            (col.asc() if direction == "asc" else col.desc()).nulls_last(), Lot.id
-        ).offset(offset)
+
+        def ordered(col):
+            return (col.asc() if direction == "asc" else col.desc()).nulls_last()
+
+        products = (
+            stmt.with_only_columns(Lot.sku_id, order_key.label("sort_value"))
+            .group_by(Lot.sku_id)
+            .order_by(ordered(order_key), Lot.sku_id)
+            .offset(offset).limit(limit + 1).subquery()
+        )
+        stmt = stmt.join(products, products.c.sku_id == Lot.sku_id).order_by(
+            ordered(products.c.sort_value), Lot.sku_id, Lot.expires_on.asc().nulls_last(), Lot.id
+        )
+        rows = (await db.execute(stmt)).all()
+        keys = list(dict.fromkeys(row[0].sku_id for row in rows))
+        next_id = keys[limit - 1] if len(keys) > limit else None
+        if next_id:
+            rows = [row for row in rows if row[0].sku_id != keys[-1]]
     else:
-        if after:
-            stmt = stmt.where(Lot.id > after)
-        stmt = stmt.order_by(Lot.id)
-    rows = (await db.execute(stmt.limit(limit + 1))).all()
+        if sort_by or offset:
+            if after:
+                raise CommandProblem(422, "PAGINATION_MODE_CONFLICT")
+            col = {
+                "product_name": _DISPLAY_NAME,
+                "physical_on_hand": Lot.physical_on_hand,
+                "available": available,
+                "blocked_on_hand": Lot.blocked_on_hand,
+                "batch_no": Lot.batch_no,
+                "expires_on": Lot.expires_on,
+            }[sort_by or "product_name"]
+            stmt = stmt.order_by(
+                (col.asc() if direction == "asc" else col.desc()).nulls_last(), Lot.id
+            ).offset(offset)
+        else:
+            if after:
+                stmt = stmt.where(Lot.id > after)
+            stmt = stmt.order_by(Lot.id)
+        rows = (await db.execute(stmt.limit(limit + 1))).all()
+        next_id = rows[limit - 1][0].id if len(rows) > limit else None
+        rows = rows[:limit]
     return Page(
         items=[
             LotView(
@@ -593,9 +728,9 @@ async def lots(
                 original_bin_code=code,
                 media_id=image,
             )
-            for lot, name, quantity, unit, code, image in rows[:limit]
+            for lot, name, quantity, unit, code, image in rows
         ],
-        next_after=rows[limit - 1][0].id if len(rows) > limit else None,
+        next_after=next_id,
     )
 
 
@@ -696,7 +831,7 @@ async def _count_detail(db: Db, session: CountSession) -> CountDetail:
                 *CountLine.__table__.c,
                 Lot.sku_id,
                 Lot.batch_no,
-                ProductVersion.name.label("product_name"),
+                _DISPLAY_NAME.label("product_name"),
                 Bin.code.label("bin_code"),
             )
             .join(Lot, Lot.id == CountLine.lot_id)
@@ -862,7 +997,7 @@ async def list_requests(
     if q.strip():
         stmt = stmt.where(
             or_(
-                ProductVersion.name.icontains(q.strip(), autoescape=True),
+                _DISPLAY_NAME.icontains(q.strip(), autoescape=True),
                 Lot.batch_no.icontains(q.strip(), autoescape=True),
             )
         )
@@ -877,7 +1012,7 @@ async def list_requests(
             "created_at": InventoryRequest.created_at,
             "quantity": InventoryRequest.quantity,
             "cause": InventoryRequest.cause,
-            "product_name": ProductVersion.name,
+            "product_name": _DISPLAY_NAME,
             "state": InventoryRequest.state,
             "kind": InventoryRequest.kind,
         }[sort_by or "created_at"]
@@ -955,7 +1090,7 @@ async def list_damage(
     if q.strip():
         stmt = stmt.where(
             or_(
-                ProductVersion.name.icontains(q.strip(), autoescape=True),
+                _DISPLAY_NAME.icontains(q.strip(), autoescape=True),
                 Lot.batch_no.icontains(q.strip(), autoescape=True),
             )
         )
@@ -970,7 +1105,7 @@ async def list_damage(
             "created_at": DamageObservation.created_at,
             "quantity": DamageObservation.quantity,
             "cause": DamageObservation.cause,
-            "product_name": ProductVersion.name,
+            "product_name": _DISPLAY_NAME,
         }[sort_by or "created_at"]
         found = list(
             await db.scalars(
@@ -1015,7 +1150,7 @@ async def damage_disposal_plan(
             blocker = "Damaged quantity is no longer held in this bin. Reconcile stock first."
     return DamageDisposalView(
         observation=DamageView.model_validate(report),
-        product_name=product.name,
+        product_name=product.catalogue_name,
         batch_no=lot.batch_no,
         bin_code=location.code,
         expected_revision=summary.version,

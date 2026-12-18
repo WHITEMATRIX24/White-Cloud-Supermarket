@@ -23,6 +23,19 @@ export function SectionLinks({
   role: Role;
 }) {
   const group = sectionFor(route);
+  if (group?.id === 'settings') {
+    return route === 'settings' ? null : (
+      <nav aria-label='Settings navigation' className='mb-4'>
+        <Link
+          href={destination(store, 'settings')}
+          className='inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring'
+        >
+          <span aria-hidden='true'><Icons.chevronLeft className='size-4' /></span>
+          Back to Settings
+        </Link>
+      </nav>
+    );
+  }
   const links = group?.routes.filter((r) => allowedRoute(r, role)) ?? [];
   if (links.length < 2) return null;
   return (

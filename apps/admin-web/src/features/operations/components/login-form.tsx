@@ -52,7 +52,7 @@ export function LoginForm() {
 
   return (
     <form
-      className='flex flex-col gap-4 text-[#17153b] [&_input]:h-11 [&_input]:rounded-xl [&_input]:border-[#c8c4e1] [&_input]:bg-[#fcfbff]'
+      className='flex flex-col gap-4 text-[#17153b] dark:text-foreground [&_input]:h-11 [&_input]:rounded-lg [&_input]:border-[#c8c4e1] [&_input]:bg-[#fcfbff] dark:[&_input]:border-border dark:[&_input]:bg-background dark:[&_input]:text-foreground'
       method='post'
       onSubmit={submit}
     >
@@ -60,7 +60,7 @@ export function LoginForm() {
         <Label htmlFor='staff-name'>Username</Label>
         <div className='relative'>
           <Icons.account
-            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381]'
+            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381] dark:text-muted-foreground'
             aria-hidden='true'
           />
           <Input
@@ -78,7 +78,7 @@ export function LoginForm() {
         <Label htmlFor='staff-password'>Password</Label>
         <div className='relative'>
           <Icons.lock
-            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381]'
+            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381] dark:text-muted-foreground'
             aria-hidden='true'
           />
           <Input
@@ -94,7 +94,7 @@ export function LoginForm() {
             type='button'
             variant='ghost'
             size='icon'
-            className='absolute top-1 right-1 text-[#535381]'
+            className='absolute top-1 right-1 text-[#535381] dark:text-muted-foreground'
             aria-label={showPassword ? 'Hide password' : 'Show password'}
             onClick={() => setShowPassword((visible) => !visible)}
           >
@@ -104,12 +104,12 @@ export function LoginForm() {
       </div>
       <div className='grid gap-2'>
         <Label htmlFor='staff-code'>Multi-factor authentication</Label>
-        <p id='staff-code-help' className='text-sm text-[#535381]'>
+        <p id='staff-code-help' className='text-sm text-[#535381] dark:text-muted-foreground'>
           Enter the six-digit code from your authenticator app.
         </p>
         <div className='relative'>
           <Icons.phone
-            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381]'
+            className='pointer-events-none absolute top-3 left-3 size-5 text-[#535381] dark:text-muted-foreground'
             aria-hidden='true'
           />
           <Input
@@ -134,7 +134,7 @@ export function LoginForm() {
       <Button
         type='submit'
         disabled={!ready || pending}
-        className='h-12 rounded-xl bg-[linear-gradient(110deg,#5246af,#2c276f)] text-base font-bold text-white shadow-lg'
+        className='h-12 rounded-lg bg-[linear-gradient(110deg,#5246af,#2c276f)] text-base font-semibold text-white shadow-sm dark:bg-none dark:bg-primary dark:text-primary-foreground'
       >
         <Icons.login aria-hidden='true' />
         {pending ? 'Signing in…' : 'Sign in'}
