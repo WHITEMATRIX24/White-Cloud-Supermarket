@@ -151,8 +151,8 @@ async def move_eligibility(
     locked = stock.lot
     stock.require_unallocated()
     if locked.assembly_id is not None and destination == "LIVE":
-        from app.modules.inventory.assembly import validate_output
         from app.modules.authenticity.service import lot_decision
+        from app.modules.inventory.assembly import validate_output
 
         decision = await lot_decision(db, locked.id)
         if not decision or decision.id != decision_id or decision.outcome != "RELEASED":
@@ -195,6 +195,8 @@ async def move_eligibility(
             if row.sellable_on_hand:
                 block_units(db, stock, row, hold_cause, row.sellable_on_hand)
     if destination != "LIVE":
+        # Looking up linked assemblies can autoflush the source lot.
+        stock.set_legacy_cause()
         await hold_outputs(db, locked, hold_cause, request_id, actor_id)
     locked.status = destination
     if delta:

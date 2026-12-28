@@ -1,12 +1,12 @@
 import os
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -99,3 +99,44 @@ async def concurrent_sessions() -> AsyncIterator[
                 await connection.execute(DropSchema(schema, cascade=True))
     finally:
         await engine.dispose()
+
+
+@contextmanager
+def historical_schema(connection: Connection, revision: str, *fixtures: str):
+    """Exercise a forward migration without reversing append-only history."""
+    source = connection.scalar(text("SELECT current_schema()"))
+    assert source.startswith("test_white_cloud_")
+    schema = f"test_legacy_{uuid4().hex}"
+    savepoint = connection.begin_nested()
+    try:
+        connection.execute(CreateSchema(schema))
+        connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+        config = migration_config(connection)
+        command.upgrade(config, revision)
+        if fixtures:
+            inspector = inspect(connection)
+            quote = connection.dialect.identifier_preparer.quote
+            copied = set()
+
+            def copy_table(table):
+                if table in copied:
+                    return
+                copied.add(table)
+                for fk in inspector.get_foreign_keys(table, schema=schema):
+                    copy_table(fk["referred_table"])
+                present = {col["name"] for col in inspector.get_columns(table, schema=source)}
+                columns = ", ".join(
+                    quote(col["name"])
+                    for col in inspector.get_columns(table, schema=schema)
+                    if col["name"] in present
+                )
+                name = quote(table)
+                connection.exec_driver_sql(
+                    f"INSERT INTO {name} ({columns}) SELECT {columns} FROM {quote(source)}.{name}"
+                )
+
+            for fixture in fixtures:
+                copy_table(fixture)
+        yield config
+    finally:
+        savepoint.rollback()

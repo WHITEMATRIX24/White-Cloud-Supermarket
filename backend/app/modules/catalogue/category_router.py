@@ -1,15 +1,14 @@
 import re
-from datetime import UTC, datetime
 from asyncio import to_thread
+from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
-
-from botocore.exceptions import BotoCoreError, ClientError
-from PIL import Image, ImageOps
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select, text
 
@@ -23,8 +22,8 @@ from app.modules.catalogue.publication_models import CategoryPublicationPolicy
 from app.modules.catalogue.receiving import ReceivingChoice
 from app.modules.catalogue.router import Actor, Db, RequestId, WorkflowRoute
 from app.modules.catalogue.versions import DeclarationKey
-from app.modules.ingestion.evidence import _get_object, _private_put
 from app.modules.identity.authorization import PermissionCode
+from app.modules.ingestion.evidence import _get_object, _private_put
 
 router = APIRouter(route_class=WorkflowRoute, tags=["category management"])
 manager = "/manager/stores/{store_id}/categories"
@@ -449,6 +448,7 @@ async def suggest_categories(
             )
     return [r for _, r in sorted(ranked, key=lambda t: (-t[0], t[1].label))[:5]]
 
+
 class PresentationClaim(BaseModel):
     expected_revision: int
     icon_key: IconKey | None
@@ -472,7 +472,9 @@ def normalize_category_image(content_type: str, raw: bytes) -> bytes:
             clean.thumbnail((768, 768), Image.Resampling.LANCZOS)
             # Re-encode to strip source metadata, preserve genuine alpha.
             output = BytesIO()
-            Image.frombytes("RGBA", clean.size, clean.tobytes()).save(output, "WEBP", quality=88, method=4)
+            Image.frombytes("RGBA", clean.size, clean.tobytes()).save(
+                output, "WEBP", quality=88, method=4
+            )
             data = output.getvalue()
     except (Image.DecompressionBombError, OSError, ValueError, SyntaxError):
         raise CommandProblem(422, "CATEGORY_IMAGE_INVALID") from None
@@ -495,12 +497,20 @@ async def category_image(row: Category) -> Response:
         raise CommandProblem(503, "CATEGORY_IMAGE_STORAGE_UNAVAILABLE") from None
     if len(raw) > MAX_CATEGORY_IMAGE or sha256(raw).hexdigest() != checksum:
         raise CommandProblem(503, "CATEGORY_IMAGE_INTEGRITY_ERROR")
-    return Response(raw, media_type="image/webp", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+    return Response(
+        raw,
+        media_type="image/webp",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.put(manager + "/{category_id}/presentation")
 async def update_presentation(
-    store_id: UUID, category_id: UUID, actor: Actor, db: Db, key: RequestId,
+    store_id: UUID,
+    category_id: UUID,
+    actor: Actor,
+    db: Db,
+    key: RequestId,
     expected_revision: Annotated[int, Form(ge=0)],
     reason: Annotated[str, Form(min_length=3, max_length=500)],
     image_action: Annotated[Literal["keep", "replace", "remove"], Form()] = "keep",
@@ -521,8 +531,15 @@ async def update_presentation(
     elif image_action == "replace":
         raise CommandProblem(422, "CATEGORY_IMAGE_REQUIRED")
     checksum = sha256(data).hexdigest() if data is not None else None
-    body = PresentationClaim(expected_revision=expected_revision, reason=reason, image_action=image_action,
-                             icon_key=icon_key, display_order=display_order, checksum=checksum)
+    body = PresentationClaim(
+        expected_revision=expected_revision,
+        reason=reason,
+        image_action=image_action,
+        icon_key=icon_key,
+        display_order=display_order,
+        checksum=checksum,
+    )
+
     async def execute():
         row = await db.get(Category, category_id, with_for_update=True)
         if row is None:
@@ -531,7 +548,9 @@ async def update_presentation(
             raise CommandProblem(409, "REVISION_CONFLICT")
         if data is not None and checksum is not None:
             try:
-                await to_thread(_private_put, category_object_key(category_id, checksum), "image/webp", data)
+                await to_thread(
+                    _private_put, category_object_key(category_id, checksum), "image/webp", data
+                )
             except (BotoCoreError, ClientError):
                 raise CommandProblem(503, "CATEGORY_IMAGE_STORAGE_UNAVAILABLE") from None
             row.image_checksum = checksum
@@ -540,17 +559,41 @@ async def update_presentation(
         row.icon_key = icon_key
         row.display_order = display_order
         row.presentation_revision += 1
-        record_event(db, action="category.presentation", outcome="SUCCESS", target_type="category",
-                     target_id=row.id, actor_user_id=actor.user_id, store_id=store_id, request_id=key,
-                     facts={"reason": body.reason, "image_action": image_action, "icon_key": icon_key or "automatic",
-                            "display_order": str(display_order), "revision": str(row.presentation_revision)})
+        record_event(
+            db,
+            action="category.presentation",
+            outcome="SUCCESS",
+            target_type="category",
+            target_id=row.id,
+            actor_user_id=actor.user_id,
+            store_id=store_id,
+            request_id=key,
+            facts={
+                "reason": body.reason,
+                "image_action": image_action,
+                "icon_key": icon_key or "automatic",
+                "display_order": str(display_order),
+                "revision": str(row.presentation_revision),
+            },
+        )
         await db.flush()
         return await view(db, row)
-    return await commit_command(db, actor.user_id, key, f"category:presentation:{store_id}:{category_id}", body, CategoryView, execute)
+
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"category:presentation:{store_id}:{category_id}",
+        body,
+        CategoryView,
+        execute,
+    )
 
 
 @router.get(manager + "/{category_id}/image", response_class=Response)
-async def manager_category_image(store_id: UUID, category_id: UUID, actor: Actor, db: Db) -> Response:
+async def manager_category_image(
+    store_id: UUID, category_id: UUID, actor: Actor, db: Db
+) -> Response:
     await authorize(db, actor, store_id, PermissionCode.PRODUCT_APPROVE)
     row = await db.get(Category, category_id)
     if row is None:

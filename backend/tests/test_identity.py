@@ -178,7 +178,12 @@ async def test_grants_and_revocations_preserve_history_on_retry(
     with pytest.raises(ValueError, match="request ID already used"):
         await grant_role(session, **(grant | {"store_id": second_store.id}))
     with pytest.raises(ValueError, match="active role conflicts"):
-        await grant_role(session, **(grant | {"role": RoleCode.MANAGER, "request_id": uuid4()}))
+        await grant_role(session, **(grant | {"request_id": uuid4()}))
+    manager = await grant_role(
+        session, **(grant | {"role": RoleCode.MANAGER, "request_id": uuid4()})
+    )
+    assert manager.id != original.id
+    await revoke_role(session, manager.id)
     with pytest.raises(ValueError, match="active role conflicts"):
         await grant_role(
             session, user_id=employee.id, role=RoleCode.SUPER_ADMIN, request_id=uuid4()

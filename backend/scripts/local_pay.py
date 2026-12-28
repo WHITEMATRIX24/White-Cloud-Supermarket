@@ -16,9 +16,7 @@ from app.modules.orders.models import Order
 from app.modules.payments.models import PaymentAttempt
 
 
-async def _load_attempt(
-    attempt_id: UUID | None, *, latest: bool
-) -> tuple[UUID, str, int]:
+async def _load_attempt(attempt_id: UUID | None, *, latest: bool) -> tuple[UUID, str, int]:
     try:
         async with SessionFactory() as session:
             stmt = (
@@ -43,9 +41,7 @@ async def _load_attempt(
         await engine.dispose()
 
 
-def _build_payload(
-    attempt_id: UUID, link_id: str, amount_paise: int, outcome: str
-) -> bytes:
+def _build_payload(attempt_id: UUID, link_id: str, amount_paise: int, outcome: str) -> bytes:
     event_id = f"evt_local_{uuid4().hex[:20]}"
     if outcome == "CAPTURED":
         body = {

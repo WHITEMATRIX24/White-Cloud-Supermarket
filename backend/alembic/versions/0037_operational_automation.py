@@ -1,5 +1,7 @@
 """Allow explicit system attribution for automated assignment and invoices."""
+
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0037_operational_automation"

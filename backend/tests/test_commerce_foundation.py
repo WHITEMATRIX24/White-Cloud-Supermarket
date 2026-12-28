@@ -7,7 +7,7 @@ from json import dumps
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import migration_config
+from conftest import historical_schema
 from pydantic import SecretStr
 from redis.asyncio import Redis
 from sqlalchemy import func, select, text, update
@@ -842,7 +842,16 @@ async def test_assisted_pay_at_door_is_firm_and_collection_due(shop: Shop, call_
     await shop.sweep(due + timedelta(seconds=1))
     async with shop.sessions() as db:
         codes = list(await db.scalars(select(OrderException.code)))
-        assert "PAY_AT_DOOR_COLLECTION_OVERDUE" in codes
+        assert "PAY_AT_DOOR_COLLECTION_OVERDUE" not in codes
+        # An undelivered order cannot have overdue doorstep collection yet.
+        (await db.get(Order, order_id)).status = "DELIVERY_FAILED"
+    from app.modules.assisted_orders.maintenance import maintain_assisted_due
+
+    await maintain_assisted_due(ScopedSessions(shop.sessions), due + timedelta(days=1), uuid4())
+    async with shop.sessions() as db:
+        assert "PAY_AT_DOOR_COLLECTION_OVERDUE" in list(
+            await db.scalars(select(OrderException.code).where(OrderException.order_id == order_id))
+        )
 
 
 async def test_online_and_assisted_compete_for_the_same_final_stock(shop: Shop, call_desk):
@@ -1605,20 +1614,21 @@ async def test_migration_preserves_0011_stock_and_coverage(shop: Shop):
     s = shop
 
     def check(conn: Connection):
-        config = migration_config(conn)
-        command.downgrade(config, "0011_delivery_foundation")
-        before = conn.scalar(
-            text("SELECT physical_on_hand FROM lots WHERE id=:id"), {"id": s.scenario.lot}
-        )
-        command.upgrade(config, "head")
-        assert (
-            before
-            == conn.scalar(
+        with historical_schema(
+            conn, "0011_delivery_foundation", "lots", "store_service_areas"
+        ) as config:
+            before = conn.scalar(
                 text("SELECT physical_on_hand FROM lots WHERE id=:id"), {"id": s.scenario.lot}
             )
-            == 12
-        )
-        command.check(config)
+            command.upgrade(config, "head")
+            assert (
+                before
+                == conn.scalar(
+                    text("SELECT physical_on_hand FROM lots WHERE id=:id"), {"id": s.scenario.lot}
+                )
+                == 12
+            )
+            command.check(config)
 
     async with s.sessions() as db:
         await (await db.connection()).run_sync(check)

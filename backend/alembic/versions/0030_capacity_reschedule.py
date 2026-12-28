@@ -1,4 +1,5 @@
 """Permit an atomic pre-dispatch transfer of consumed capacity."""
+
 from alembic import op
 
 revision = "0030_capacity_reschedule"

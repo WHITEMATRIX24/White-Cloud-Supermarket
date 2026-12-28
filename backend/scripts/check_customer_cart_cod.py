@@ -3,22 +3,24 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
+
 from sqlalchemy import select
-import app.main
-from app.db.session import SessionFactory
+
+import app.main  # noqa: F401 - initialize application models before standalone checks
 from app.core.config import settings
 from app.core.problems import CommandProblem
-from app.modules.identity.address_models import CustomerAddress
-from app.modules.orders import carts, quotes
-from app.modules.orders.models import Cart, CartItem, Order
-from app.modules.orders.checkout import place_order, PlaceOrder
-from app.modules.orders.lifecycle import cancel_order, maintain_order
-from app.modules.orders.confirmation import confirm_capture
+from app.db.session import SessionFactory
 from app.modules.assisted_orders.models import DoorCollection
 from app.modules.catalogue.models import Sku
 from app.modules.catalogue.publication import checkout_offer
-from app.modules.inventory.reservation_models import Reservation
 from app.modules.delivery_capacity.allocations import live_capacity
+from app.modules.identity.address_models import CustomerAddress
+from app.modules.inventory.reservation_models import Reservation
+from app.modules.orders import carts, quotes
+from app.modules.orders.checkout import PlaceOrder, place_order
+from app.modules.orders.confirmation import confirm_capture
+from app.modules.orders.lifecycle import cancel_order, maintain_order
+from app.modules.orders.models import Cart, Order
 
 
 async def main():
@@ -157,7 +159,10 @@ async def main():
             row = await db.get(Cart, c.id, populate_existing=True)
             assert row.status == "CHECKED_OUT"
             print(
-                "PASS: COD confirms, firm stock, committed capacity, collection due and cart cleared",
+                (
+                    "PASS: COD confirms, firm stock, committed capacity, collection "
+                    "due and cart cleared"
+                ),
                 flush=True,
             )
             c = await carts.create_cart(db, owner, carts.CartCreate(address_id=addr.id), uuid4())

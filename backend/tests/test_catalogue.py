@@ -80,7 +80,7 @@ async def test_catalogue_preserves_barcode_and_label_identity(
                 )
                 await session.flush()
 
-        with pytest.raises(DBAPIError, match="Catalogue versions are immutable"):
+        with pytest.raises(DBAPIError, match="Only pending correction details can change"):
             async with session.begin_nested():
                 await session.execute(
                     text("UPDATE product_label_versions SET is_packaged_food = false")

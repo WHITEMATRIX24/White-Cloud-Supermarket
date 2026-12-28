@@ -158,7 +158,8 @@ async def test_privileged_login_requires_mfa_and_rejects_reused_code(
         f"{STAFF_AUTH}/login", json=payload | {"password": "incorrect"}
     )
     assert no_mfa.status_code == bad_password.status_code == 401
-    assert no_mfa.json() == bad_password.json()
+    assert no_mfa.json()["detail"]["code"] == "MFA_REQUIRED"
+    assert bad_password.json() == {"detail": "Invalid staff credentials or session"}
 
     otp = parse_uri(enrollment.authenticator_uri).now()
     first = await client.post(f"{STAFF_AUTH}/login", json=payload | {"totp_code": otp})

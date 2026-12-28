@@ -299,12 +299,18 @@ async def assembly_review(db, lot, actor_id):
     tz = await store_timezone(db, lot.store_id)
     now = datetime.now(UTC)
     expiry = await assess_expiry(db, lot, now, tz)
-    rows = (await db.execute(
-        select(AssemblyInput, Lot)
-        .join(Lot, Lot.id == AssemblyInput.lot_id)
-        .where(AssemblyInput.assembly_id == batch.id, AssemblyInput.store_id == lot.store_id,
-               Lot.store_id == lot.store_id).order_by(Lot.id)
-    )).all()
+    rows = (
+        await db.execute(
+            select(AssemblyInput, Lot)
+            .join(Lot, Lot.id == AssemblyInput.lot_id)
+            .where(
+                AssemblyInput.assembly_id == batch.id,
+                AssemblyInput.store_id == lot.store_id,
+                Lot.store_id == lot.store_id,
+            )
+            .order_by(Lot.id)
+        )
+    ).all()
     blocked = []
     if actor_id == batch.actor_id:
         blocked.append("A different manager must inspect and release this pack.")
@@ -318,18 +324,36 @@ async def assembly_review(db, lot, actor_id):
     sources = []
     for item, source in rows:
         state = await assess_expiry(db, source, now, tz)
-        safe = (source.id in released and source.status == "LIVE" and not source.safety_hold
-                and state in {"CURRENT", "NEAR_EXPIRY"}
-                and (not source.expires_on or bool(lot.expires_on and lot.expires_on <= source.expires_on)))
+        safe = (
+            source.id in released
+            and source.status == "LIVE"
+            and not source.safety_hold
+            and state in {"CURRENT", "NEAR_EXPIRY"}
+            and (
+                not source.expires_on
+                or bool(lot.expires_on and lot.expires_on <= source.expires_on)
+            )
+        )
         if not safe:
             blocked.append(f"Check release status, safety and dates for {source.batch_no}.")
-        sources.append(AssemblySourceReview(
-            product_version_id=source.product_version_id, batch_no=source.batch_no,
-            quantity=item.quantity, expires_on=source.expires_on, expiry_state=state,
-            available_for_review=safe))
-    return AssemblyReview(assembly_id=batch.id, quantity=batch.quantity,
-                          independent_reviewer=actor_id != batch.actor_id,
-                          expiry_state=expiry, sources=sources, blocked=blocked)
+        sources.append(
+            AssemblySourceReview(
+                product_version_id=source.product_version_id,
+                batch_no=source.batch_no,
+                quantity=item.quantity,
+                expires_on=source.expires_on,
+                expiry_state=state,
+                available_for_review=safe,
+            )
+        )
+    return AssemblyReview(
+        assembly_id=batch.id,
+        quantity=batch.quantity,
+        independent_reviewer=actor_id != batch.actor_id,
+        expiry_state=expiry,
+        sources=sources,
+        blocked=blocked,
+    )
 
 
 async def validate_output(db, lot, actor_id):
@@ -345,8 +369,13 @@ async def validate_output(db, lot, actor_id):
     version, recipe = await assembly_recipe(db, lot.store_id, lot.product_version_id)
     if version.sku_id != lot.sku_id or lot.physical_on_hand != batch.quantity:
         raise CommandProblem(409, "ASSEMBLY_NOT_INTACT")
-    inputs = list(await db.scalars(select(AssemblyInput).where(
-        AssemblyInput.assembly_id == batch.id).order_by(AssemblyInput.lot_id)))
+    inputs = list(
+        await db.scalars(
+            select(AssemblyInput)
+            .where(AssemblyInput.assembly_id == batch.id)
+            .order_by(AssemblyInput.lot_id)
+        )
+    )
     tz = await store_timezone(db, lot.store_id)
     now = datetime.now(UTC)
     if await assess_expiry(db, lot, now, tz, lock=True) not in {"CURRENT", "NEAR_EXPIRY"}:
@@ -356,7 +385,9 @@ async def validate_output(db, lot, actor_id):
         stock = await lock_custody(db, lot.store_id, item.lot_id)
         await source_is_safe(db, stock, lot.store_id, now, tz)
         source = stock.lot
-        receipt = await db.get(StockReceipt, source.stock_receipt_id) if source.stock_receipt_id else None
+        receipt = (
+            await db.get(StockReceipt, source.stock_receipt_id) if source.stock_receipt_id else None
+        )
         if not receipt or not await is_active_supplier(db, receipt.supplier_id):
             raise CommandProblem(409, "ASSEMBLY_SOURCE_SUPPLIER")
         if source.expires_on and (not lot.expires_on or lot.expires_on > source.expires_on):

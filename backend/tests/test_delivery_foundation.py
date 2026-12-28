@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import migration_config
+from conftest import historical_schema
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import Connection
@@ -773,32 +773,33 @@ async def test_upgrade_with_existing_store_coverage_and_customer_records(deliver
     d = delivery
 
     def check(connection: Connection) -> None:
-        config = migration_config(connection)
-        command.downgrade(config, "0010_inventory_integrity")
-        reference = {
-            "store": d.store,
-            "area": d.area,
-            "customer": d.actors["customer"],
-        }
-        command.upgrade(config, "head")
-        assert (
-            connection.scalar(
-                text(
-                    "SELECT priority FROM store_service_areas WHERE store_id = :store"
-                    " AND service_area_id = :area"
-                ),
-                reference,
+        with historical_schema(
+            connection, "0010_inventory_integrity", "store_service_areas", "customer_profiles"
+        ) as config:
+            reference = {
+                "store": d.store,
+                "area": d.area,
+                "customer": d.actors["customer"],
+            }
+            command.upgrade(config, "head")
+            assert (
+                connection.scalar(
+                    text(
+                        "SELECT priority FROM store_service_areas WHERE store_id = :store"
+                        " AND service_area_id = :area"
+                    ),
+                    reference,
+                )
+                == 10
             )
-            == 10
-        )
-        assert (
-            connection.scalar(
-                text("SELECT phone_e164 FROM customer_profiles WHERE user_id = :customer"),
-                reference,
+            assert (
+                connection.scalar(
+                    text("SELECT phone_e164 FROM customer_profiles WHERE user_id = :customer"),
+                    reference,
+                )
+                == "+919810000001"
             )
-            == "+919810000001"
-        )
-        command.check(config)
+            command.check(config)
 
     async with d.sessions() as db:
         await (await db.connection()).run_sync(check)

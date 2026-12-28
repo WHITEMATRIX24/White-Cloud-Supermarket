@@ -150,7 +150,9 @@ async def list_assemblies(
                 lot_id=lot.id,
                 product_name=name,
                 quantity=batch.quantity,
-                state="REVERSED" if batch.reversed_at else ("SAFETY_HOLD" if lot.safety_hold else lot.status),
+                state="REVERSED"
+                if batch.reversed_at
+                else ("SAFETY_HOLD" if lot.safety_hold else lot.status),
                 batch_no=lot.batch_no,
                 created_at=batch.created_at,
                 source_lots=[
@@ -677,7 +679,9 @@ async def lots(
             stmt.with_only_columns(Lot.sku_id, order_key.label("sort_value"))
             .group_by(Lot.sku_id)
             .order_by(ordered(order_key), Lot.sku_id)
-            .offset(offset).limit(limit + 1).subquery()
+            .offset(offset)
+            .limit(limit + 1)
+            .subquery()
         )
         stmt = stmt.join(products, products.c.sku_id == Lot.sku_id).order_by(
             ordered(products.c.sort_value), Lot.sku_id, Lot.expires_on.asc().nulls_last(), Lot.id

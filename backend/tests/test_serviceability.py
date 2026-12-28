@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 
 import pytest
-from conftest import migration_config
+from conftest import historical_schema, migration_config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import inspect
 from sqlalchemy.engine import Connection
@@ -122,7 +122,11 @@ async def test_platform_migration_matches_models_and_downgrades(
     def check_and_downgrade(connection: Connection) -> None:
         config = migration_config(connection)
         command.check(config)
-        command.downgrade(config, "base")
-        assert inspect(connection).get_table_names() == ["alembic_version"]
+        with historical_schema(connection, "0001_platform_serviceability") as original:
+            command.downgrade(original, "base")
+            assert inspect(connection).get_table_names() == ["alembic_version"]
+        with historical_schema(connection, "0028_receiver_corrections") as protected:
+            with pytest.raises(RuntimeError, match="Correction history must be retained"):
+                command.downgrade(protected, "-1")
 
     await database_connection.run_sync(check_and_downgrade)

@@ -2,10 +2,12 @@
 
 import asyncio
 from uuid import uuid4
+
 from sqlalchemy import select
-import app.main
-from app.db.session import SessionFactory
+
+import app.main  # noqa: F401 - initialize application models before standalone checks
 from app.core.problems import CommandProblem
+from app.db.session import SessionFactory
 from app.modules.fulfilment import packing
 from app.modules.fulfilment.models import BagEvent, BagItem, OrderBag, PickScan, PickTask
 from app.modules.orders.models import Order

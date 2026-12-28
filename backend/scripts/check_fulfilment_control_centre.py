@@ -2,11 +2,12 @@
 
 import asyncio
 from uuid import UUID, uuid4
-import app.main
-from app.db.session import SessionFactory
+
+import app.main  # noqa: F401 - initialize application models before standalone checks
 from app.core.problems import CommandProblem
-from app.modules.fulfilment.models import PickTask
+from app.db.session import SessionFactory
 from app.modules.fulfilment import packing, picking, router, shortage
+from app.modules.fulfilment.models import PickTask
 from app.modules.identity.authorization import ActorContext, PermissionCode, has_permission
 from app.modules.orders.carts import EditRevision
 from app.modules.orders.models import Order
@@ -18,8 +19,8 @@ async def main():
             t = await db.get(PickTask, UUID("88e7023c-0518-470a-a96b-0e8324b33647"))
             o = await db.get(Order, t.order_id)
             work = await picking.work_view(db, t)
-            assert sum(l.ordered - l.cancelled for l in work.lines) == 2
-            assert sum(l.picked for l in work.lines) == 1
+            assert sum(row_item.ordered - row_item.cancelled for row_item in work.lines) == 2
+            assert sum(row_item.picked for row_item in work.lines) == 1
             print("PASS: actual order progress 1/2")
             picker = ActorContext(t.picker_id)
             reports = await router.list_short(t.store_id, t.id, db, picker)
@@ -79,8 +80,8 @@ async def main():
                 EditRevision(expected_revision=o.revision),
             )
             work = await picking.work_view(db, t)
-            assert sum(l.ordered - l.cancelled for l in work.lines) == 1
-            assert sum(l.picked for l in work.lines) == 1
+            assert sum(row_item.ordered - row_item.cancelled for row_item in work.lines) == 1
+            assert sum(row_item.picked for row_item in work.lines) == 1
             result = await packing.finish_packing(
                 db,
                 t.store_id,

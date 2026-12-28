@@ -269,15 +269,15 @@ class FcmPush:
                             },
                             "data": {"notice_id": str(notice_id)},
                             "android": {
-                                  "ttl": "3600s",
-                                  "priority": "HIGH",
-                                  "notification": {
-                                      "tag": str(notice_id),
-                                      "channel_id": "white_cloud_updates_v1",
-                                      "sound": "default",
-                                      "default_vibrate_timings": True,
-                                  },
-                              },
+                                "ttl": "3600s",
+                                "priority": "HIGH",
+                                "notification": {
+                                    "tag": str(notice_id),
+                                    "channel_id": "white_cloud_updates_v1",
+                                    "sound": "default",
+                                    "default_vibrate_timings": True,
+                                },
+                            },
                         }
                     },
                 )

@@ -1,3 +1,6 @@
+import re
+from asyncio import gather
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -7,21 +10,31 @@ from sqlalchemy import select
 
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
-from app.modules.catalogue import banners, media, image_discovery, marketing_web, marketing_commons, combo_images
-from asyncio import gather
-from decimal import Decimal, InvalidOperation
-import re
-from app.modules.catalogue.models import Sku, SkuComboComponent, SkuBarcode, ProductLabelVersion, ProductVersion
-from app.modules.catalogue.locks import lock_sku
-from app.modules.ingestion.models import Draft, DraftEvidence
-from app.modules.ingestion.evidence_models import EvidenceObject
-from app.modules.ingestion.evidence import download
-from app.modules.ingestion.providers import get_label_extractor, ProviderError
 from app.modules.audit.service import record_event
+from app.modules.catalogue import (
+    banners,
+    combo_images,
+    image_discovery,
+    marketing_commons,
+    marketing_web,
+    media,
+)
+from app.modules.catalogue.locks import lock_sku
 from app.modules.catalogue.media_models import ProductMedia
+from app.modules.catalogue.models import (
+    ProductLabelVersion,
+    ProductVersion,
+    Sku,
+    SkuBarcode,
+    SkuComboComponent,
+)
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.catalogue.versions import scoped_version
 from app.modules.identity.authorization import PermissionCode
+from app.modules.ingestion.evidence import download
+from app.modules.ingestion.evidence_models import EvidenceObject
+from app.modules.ingestion.models import Draft, DraftEvidence
+from app.modules.ingestion.providers import ProviderError, get_label_extractor
 from app.modules.orders.carts import Body
 from app.modules.orders.router import _staff
 
@@ -45,21 +58,40 @@ async def review_media(
 
 async def _image_scope(db: Db, store_id: UUID, version_id: UUID):
     version = await scoped_version(db, store_id, version_id)
-    codes = list(await db.scalars(select(SkuBarcode.normalized_code).where(
-        SkuBarcode.sku_id == version.sku_id, SkuBarcode.scheme == "GTIN",
-        SkuBarcode.retired_at.is_(None)).order_by(SkuBarcode.normalized_code).limit(3)))
+    codes = list(
+        await db.scalars(
+            select(SkuBarcode.normalized_code)
+            .where(
+                SkuBarcode.sku_id == version.sku_id,
+                SkuBarcode.scheme == "GTIN",
+                SkuBarcode.retired_at.is_(None),
+            )
+            .order_by(SkuBarcode.normalized_code)
+            .limit(3)
+        )
+    )
     label = await db.get(ProductLabelVersion, version.label_version_id)
     provider = "food" if label and label.is_packaged_food else "beauty"
     return version, codes, provider
 
 
 async def _front_photos(db: Db, store_id: UUID, version_id: UUID):
-    return list(await db.scalars(select(EvidenceObject).join(
-        DraftEvidence, DraftEvidence.evidence_id == EvidenceObject.id).join(
-        Draft, Draft.id == DraftEvidence.draft_id).where(
-        Draft.store_id == store_id, Draft.state == "SUBMITTED",
-        Draft.submitted_version_id == version_id, EvidenceObject.store_id == store_id,
-        EvidenceObject.category.in_(("FRONT", "PRODUCT_IMAGE"))).distinct().limit(8)))
+    return list(
+        await db.scalars(
+            select(EvidenceObject)
+            .join(DraftEvidence, DraftEvidence.evidence_id == EvidenceObject.id)
+            .join(Draft, Draft.id == DraftEvidence.draft_id)
+            .where(
+                Draft.store_id == store_id,
+                Draft.state == "SUBMITTED",
+                Draft.submitted_version_id == version_id,
+                EvidenceObject.store_id == store_id,
+                EvidenceObject.category.in_(("FRONT", "PRODUCT_IMAGE")),
+            )
+            .distinct()
+            .limit(8)
+        )
+    )
 
 
 class MarketingDiscovery(image_discovery.DiscoveryResult):
@@ -72,8 +104,9 @@ class MarketingDiscovery(image_discovery.DiscoveryResult):
 
 
 @router.get("/manager/stores/{store_id}/products/{version_id}/image-discovery")
-async def discover_images(store_id: UUID, version_id: UUID, db: Db, actor: Actor,
-                          refresh: bool = False) -> MarketingDiscovery:
+async def discover_images(
+    store_id: UUID, version_id: UUID, db: Db, actor: Actor, refresh: bool = False
+) -> MarketingDiscovery:
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
     version, codes, provider = await _image_scope(db, store_id, version_id)
     candidates, unavailable = [], []
@@ -82,10 +115,14 @@ async def discover_images(store_id: UUID, version_id: UUID, db: Db, actor: Actor
     sources = list(dict.fromkeys([provider, "products"])) if codes else []
     results = await gather(
         *(image_discovery.cached_discovery(source, primary, refresh=refresh) for source in sources),
-        marketing_commons.cached_commons(marketing_commons.query_for(version), primary, refresh=refresh),
-        marketing_web.cached_web(marketing_web.query_for(version, primary), primary, refresh=refresh),
+        marketing_commons.cached_commons(
+            marketing_commons.query_for(version), primary, refresh=refresh
+        ),
+        marketing_web.cached_web(
+            marketing_web.query_for(version, primary), primary, refresh=refresh
+        ),
     )
-    for source, (found, failed) in zip(sources, results):
+    for source, (found, failed) in zip(sources, results, strict=True):
         if found:
             candidates.append(found[0])
         if failed:
@@ -99,10 +136,18 @@ async def discover_images(store_id: UUID, version_id: UUID, db: Db, actor: Actor
     if web_failed:
         unavailable.append("Web image search")
     photos = await _front_photos(db, store_id, version_id)
-    return MarketingDiscovery(candidates=candidates, unavailable=unavailable,
-        receiver_photos=[p.id for p in photos], web_search_enabled=marketing_web.enabled(), registered_name=version.catalogue_name,
-        registered_brand=version.catalogue_brand, registered_variant=version.catalogue_variant,
-        registered_quantity=f"{version.net_quantity} {version.quantity_unit}" if version.net_quantity is not None else None)
+    return MarketingDiscovery(
+        candidates=candidates,
+        unavailable=unavailable,
+        receiver_photos=[p.id for p in photos],
+        web_search_enabled=marketing_web.enabled(),
+        registered_name=version.catalogue_name,
+        registered_brand=version.catalogue_brand,
+        registered_variant=version.catalogue_variant,
+        registered_quantity=f"{version.net_quantity} {version.quantity_unit}"
+        if version.net_quantity is not None
+        else None,
+    )
 
 
 class ImageChoice(Body):
@@ -118,18 +163,39 @@ async def _chosen_image(db: Db, store_id: UUID, version_id: UUID, choice: ImageC
         photos = await _front_photos(db, store_id, version_id)
         photo = next((p for p in photos if p.id == choice.evidence_id), None)
         if photo:
-            return version, image_discovery.square_packshot(photo.content_type, await download(photo)), "Receiver front photograph", str(photo.id)
-    elif choice.provider == "web" and choice.barcode == (codes[0] if codes else "") and choice.evidence_id is None:
-        found = await marketing_web.web_image(marketing_web.query_for(version, choice.barcode), choice.barcode, choice.token)
+            return (
+                version,
+                image_discovery.square_packshot(photo.content_type, await download(photo)),
+                "Receiver front photograph",
+                str(photo.id),
+            )
+    elif (
+        choice.provider == "web"
+        and choice.barcode == (codes[0] if codes else "")
+        and choice.evidence_id is None
+    ):
+        found = await marketing_web.web_image(
+            marketing_web.query_for(version, choice.barcode), choice.barcode, choice.token
+        )
         if found:
             candidate, image = found
             return version, image, candidate.source_url, choice.token
-    elif choice.provider == "commons" and choice.barcode == (codes[0] if codes else "") and choice.evidence_id is None:
-        found = await marketing_commons.commons_image(marketing_commons.query_for(version), choice.barcode, choice.token)
+    elif (
+        choice.provider == "commons"
+        and choice.barcode == (codes[0] if codes else "")
+        and choice.evidence_id is None
+    ):
+        found = await marketing_commons.commons_image(
+            marketing_commons.query_for(version), choice.barcode, choice.token
+        )
         if found:
             candidate, image = found
             return version, image, candidate.source_url, choice.token
-    elif choice.provider in (expected, "products") and choice.barcode in codes and choice.evidence_id is None:
+    elif (
+        choice.provider in (expected, "products")
+        and choice.barcode in codes
+        and choice.evidence_id is None
+    ):
         found = await image_discovery.candidate_image(choice.provider, choice.barcode, choice.token)
         if found:
             candidate, image = found
@@ -137,17 +203,35 @@ async def _chosen_image(db: Db, store_id: UUID, version_id: UUID, choice: ImageC
     raise CommandProblem(404, "PRODUCT_IMAGE_SUGGESTION_NOT_FOUND")
 
 
-@router.get("/manager/stores/{store_id}/products/{version_id}/image-discovery/preview",
+@router.get(
+    "/manager/stores/{store_id}/products/{version_id}/image-discovery/preview",
     response_class=Response,
-    responses={200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}})
-async def suggested_preview(store_id: UUID, version_id: UUID, db: Db, actor: Actor,
-    provider: Literal["food", "beauty", "products", "commons", "receiver", "web"], barcode: str = "", token: str = "",
-    evidence_id: UUID | None = None) -> Response:
+    responses={
+        200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}
+    },
+)
+async def suggested_preview(
+    store_id: UUID,
+    version_id: UUID,
+    db: Db,
+    actor: Actor,
+    provider: Literal["food", "beauty", "products", "commons", "receiver", "web"],
+    barcode: str = "",
+    token: str = "",
+    evidence_id: UUID | None = None,
+) -> Response:
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
-    _, image, _, _ = await _chosen_image(db, store_id, version_id,
-        ImageChoice(provider=provider, barcode=barcode, token=token, evidence_id=evidence_id))
-    return Response(image.data, media_type=image.media_type, headers={
-        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+    _, image, _, _ = await _chosen_image(
+        db,
+        store_id,
+        version_id,
+        ImageChoice(provider=provider, barcode=barcode, token=token, evidence_id=evidence_id),
+    )
+    return Response(
+        image.data,
+        media_type=image.media_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 class ImageComparison(Body):
@@ -159,6 +243,7 @@ class ImageComparison(Body):
 def identity_checks(version, observed: dict[str, str]):
     def canonical(value):
         return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
     checks = {}
     for field in ("name", "brand", "variant", "net_quantity", "quantity_unit"):
         expected = getattr(version, field)
@@ -180,8 +265,9 @@ def identity_checks(version, observed: dict[str, str]):
 
 
 @router.post("/manager/stores/{store_id}/products/{version_id}/image-discovery/compare")
-async def compare_image(store_id: UUID, version_id: UUID, db: Db, actor: Actor,
-                        key: RequestId, body: ImageChoice) -> ImageComparison:
+async def compare_image(
+    store_id: UUID, version_id: UUID, db: Db, actor: Actor, key: RequestId, body: ImageChoice
+) -> ImageComparison:
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
     version, image, _, _ = await _chosen_image(db, store_id, version_id, body)
     extractor = get_label_extractor()
@@ -191,9 +277,14 @@ async def compare_image(store_id: UUID, version_id: UUID, db: Db, actor: Actor,
         fields = await extractor.extract(image.data, image.media_type)
     except (ProviderError, TimeoutError):
         return ImageComparison(status="UNAVAILABLE", observed={}, checks={})
-    observed = {f.field: str(f.value)[:200] for f in fields
-        if f.field in {"name", "brand", "variant", "net_quantity", "quantity_unit"}}
-    return ImageComparison(status="REVIEW_REQUIRED", observed=observed, checks=identity_checks(version, observed))
+    observed = {
+        f.field: str(f.value)[:200]
+        for f in fields
+        if f.field in {"name", "brand", "variant", "net_quantity", "quantity_unit"}
+    }
+    return ImageComparison(
+        status="REVIEW_REQUIRED", observed=observed, checks=identity_checks(version, observed)
+    )
 
 
 class ImportMarketingImage(ImageChoice):
@@ -202,10 +293,19 @@ class ImportMarketingImage(ImageChoice):
     expected_checksum: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
-@router.post("/manager/stores/{store_id}/products/{version_id}/image-discovery/import", status_code=201)
-async def import_marketing_image(store_id: UUID, version_id: UUID, db: Db, actor: Actor,
-                                key: RequestId, body: ImportMarketingImage) -> media.MediaStatus:
+@router.post(
+    "/manager/stores/{store_id}/products/{version_id}/image-discovery/import", status_code=201
+)
+async def import_marketing_image(
+    store_id: UUID,
+    version_id: UUID,
+    db: Db,
+    actor: Actor,
+    key: RequestId,
+    body: ImportMarketingImage,
+) -> media.MediaStatus:
     await _staff(db, actor, PermissionCode.INGESTION_EDIT, store_id)
+
     async def execute():
         version, image, source, reference = await _chosen_image(db, store_id, version_id, body)
         if image.checksum != body.expected_checksum:
@@ -214,33 +314,69 @@ async def import_marketing_image(store_id: UUID, version_id: UUID, db: Db, actor
             raise CommandProblem(422, "PRODUCT_IMAGE_RIGHTS_REQUIRED")
         await lock_sku(db, version.sku_id)
         await scoped_version(db, store_id, version_id)
-        existing = await db.scalar(select(ProductMedia).where(
-            ProductMedia.store_id == store_id, ProductMedia.version_id == version_id,
-            ProductMedia.checksum == image.checksum, ProductMedia.state != "ARCHIVED").limit(1))
+        existing = await db.scalar(
+            select(ProductMedia)
+            .where(
+                ProductMedia.store_id == store_id,
+                ProductMedia.version_id == version_id,
+                ProductMedia.checksum == image.checksum,
+                ProductMedia.state != "ARCHIVED",
+            )
+            .limit(1)
+        )
         if existing:
             return media.MediaStatus.model_validate(existing)
-        result = await media.upload_media(db, store_id, version_id, actor.user_id, key,
-            version.catalogue_name[:160], 0, image)
-        record_event(db, action="catalogue.media.marketing_import", outcome="SUCCESS",
-            target_type="product_media", target_id=result.id, actor_user_id=actor.user_id,
-            store_id=store_id, request_id=key, facts={"source": source,
-            "reference": reference, "rights_reason": body.rights_reason.strip(),
-            "exact_match_confirmed": True, "checksum": image.checksum})
+        result = await media.upload_media(
+            db, store_id, version_id, actor.user_id, key, version.catalogue_name[:160], 0, image
+        )
+        record_event(
+            db,
+            action="catalogue.media.marketing_import",
+            outcome="SUCCESS",
+            target_type="product_media",
+            target_id=result.id,
+            actor_user_id=actor.user_id,
+            store_id=store_id,
+            request_id=key,
+            facts={
+                "source": source,
+                "reference": reference,
+                "rights_reason": body.rights_reason.strip(),
+                "exact_match_confirmed": True,
+                "checksum": image.checksum,
+            },
+        )
         return result
-    return await commit_command(db, actor.user_id, key,
-        f"catalogue:marketing-image:{store_id}:{version_id}", body, media.MediaStatus, execute)
+
+    return await commit_command(
+        db,
+        actor.user_id,
+        key,
+        f"catalogue:marketing-image:{store_id}:{version_id}",
+        body,
+        media.MediaStatus,
+        execute,
+    )
 
 
-@router.get("/manager/stores/{store_id}/media/{media_id}/preview", response_class=Response,
-    responses={200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}})
+@router.get(
+    "/manager/stores/{store_id}/media/{media_id}/preview",
+    response_class=Response,
+    responses={
+        200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}
+    },
+)
 async def private_media_preview(store_id: UUID, media_id: UUID, db: Db, actor: Actor) -> Response:
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
     row = await db.get(ProductMedia, media_id)
     if row is None or row.store_id != store_id:
         raise CommandProblem(404, "PRODUCT_MEDIA_NOT_FOUND")
     await scoped_version(db, store_id, row.version_id)
-    return Response(await media.media_bytes(row), media_type=row.content_type,
-        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+    return Response(
+        await media.media_bytes(row),
+        media_type=row.content_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 class ComboSource(Body):
@@ -257,22 +393,42 @@ async def combo_sources(store_id: UUID, db: Db, actor: Actor, q: str = "") -> li
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
     if len(q) > 120:
         raise CommandProblem(422, "COMBO_SEARCH_TOO_LONG")
-    statement = select(ProductMedia, ProductVersion).join(ProductVersion, ProductVersion.id == ProductMedia.version_id).where(
-        ProductMedia.store_id == store_id, ProductMedia.state.in_(("APPROVED", "PUBLISHED")))
+    statement = (
+        select(ProductMedia, ProductVersion)
+        .join(ProductVersion, ProductVersion.id == ProductMedia.version_id)
+        .where(ProductMedia.store_id == store_id, ProductMedia.state.in_(("APPROVED", "PUBLISHED")))
+    )
     if q.startswith("sku:"):
-        statement = statement.join(Sku, Sku.id == ProductVersion.sku_id).where(Sku.sku_code == q[4:])
+        statement = statement.join(Sku, Sku.id == ProductVersion.sku_id).where(
+            Sku.sku_code == q[4:]
+        )
     elif q.strip():
         statement = statement.where(ProductVersion.name.icontains(q.strip(), autoescape=True))
-    rows = (await db.execute(statement.order_by(ProductVersion.name, ProductMedia.display_order, ProductMedia.id).limit(100))).all()
+    rows = (
+        await db.execute(
+            statement.order_by(
+                ProductVersion.name, ProductMedia.display_order, ProductMedia.id
+            ).limit(100)
+        )
+    ).all()
     result = []
     for row, version in rows:
         try:
             await scoped_version(db, store_id, version.id)
         except CommandProblem:
             continue
-        result.append(ComboSource(id=row.id, version_id=version.id, name=version.catalogue_name, brand=version.catalogue_brand,
-            quantity=f"{version.net_quantity} {version.quantity_unit}" if version.net_quantity is not None else None,
-            state=row.state))
+        result.append(
+            ComboSource(
+                id=row.id,
+                version_id=version.id,
+                name=version.catalogue_name,
+                brand=version.catalogue_brand,
+                quantity=f"{version.net_quantity} {version.quantity_unit}"
+                if version.net_quantity is not None
+                else None,
+                state=row.state,
+            )
+        )
     return result
 
 
@@ -283,9 +439,16 @@ class ComboImageRequest(Body):
     composition_rights_confirmed: Literal[True]
 
 
-@router.post("/manager/stores/{store_id}/combo-images/render", response_class=Response,
-    responses={200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}})
-async def render_combo(store_id: UUID, db: Db, actor: Actor, key: RequestId, body: ComboImageRequest) -> Response:
+@router.post(
+    "/manager/stores/{store_id}/combo-images/render",
+    response_class=Response,
+    responses={
+        200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}
+    },
+)
+async def render_combo(
+    store_id: UUID, db: Db, actor: Actor, key: RequestId, body: ComboImageRequest
+) -> Response:
     await _staff(db, actor, PermissionCode.PRODUCT_APPROVE, store_id)
     images = {}
     source_skus = {}
@@ -296,23 +459,38 @@ async def render_combo(store_id: UUID, db: Db, actor: Actor, key: RequestId, bod
         source_skus[identifier] = (await scoped_version(db, store_id, row.version_id)).sku_id
         images[identifier] = await media.media_bytes(row)
     from asyncio import to_thread
+
     free = 0
     if body.version_id:
         from collections import Counter
+
         target = await scoped_version(db, store_id, body.version_id)
         sku = await db.get(Sku, target.sku_id)
-        parts = list(await db.scalars(select(SkuComboComponent).where(
-            SkuComboComponent.combo_sku_id == target.sku_id)))
-        if parts and Counter(source_skus[i] for i in body.media_ids) != {p.component_sku_id: p.quantity for p in parts}:
+        parts = list(
+            await db.scalars(
+                select(SkuComboComponent).where(SkuComboComponent.combo_sku_id == target.sku_id)
+            )
+        )
+        if parts and Counter(source_skus[i] for i in body.media_ids) != {
+            p.component_sku_id: p.quantity for p in parts
+        }:
             raise CommandProblem(409, "COMBO_RECIPE_CHANGED")
         if sku.product_type == "PROMOTIONAL_COMBO":
             if len(parts) != 1 or not 0 < parts[0].free_quantity < parts[0].quantity:
                 raise CommandProblem(409, "COMBO_RECIPE_CHANGED")
             free = parts[0].free_quantity
-    output = await to_thread(combo_images.compose, [images[i] for i in body.media_ids], body.layout, free)
-    return Response(output, media_type="image/webp", headers={
-        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": "attachment; filename=white-cloud-combo.webp"})
+    output = await to_thread(
+        combo_images.compose, [images[i] for i in body.media_ids], body.layout, free
+    )
+    return Response(
+        output,
+        media_type="image/webp",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "attachment; filename=white-cloud-combo.webp",
+        },
+    )
 
 
 class MediaUploadClaim(Body):
@@ -416,5 +594,6 @@ async def public_asset(media_id: UUID, store_id: UUID, db: Db) -> Response:
         media_type=row.content_type,
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
+
 
 banners.register(router)

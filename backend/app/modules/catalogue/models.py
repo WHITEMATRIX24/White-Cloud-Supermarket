@@ -21,13 +21,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-
 VIRTUAL_TYPES = frozenset({"CUSTOM_COMBO", "PROMOTIONAL_COMBO"})
 
 
 class Category(Base):
     __tablename__ = "categories"
-    __table_args__ = (CheckConstraint("display_order IS NULL OR display_order BETWEEN 0 AND 10000", name="ck_category_presentation_order"),)
+    __table_args__ = (
+        CheckConstraint(
+            "display_order IS NULL OR display_order BETWEEN 0 AND 10000",
+            name="ck_category_presentation_order",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     code: Mapped[str] = mapped_column(String(32), unique=True)

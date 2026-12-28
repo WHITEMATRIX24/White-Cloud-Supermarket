@@ -38,6 +38,7 @@ def enabled() -> bool:
 def query_for(version, barcode: str) -> str:
     if version.brand == "White Cloud Demo":
         from app.modules.catalogue.image_discovery import sample_image_query
+
         exact = sample_image_query(version)
         broad = {
             "two red apples twin pack": "two red apples",

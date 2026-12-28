@@ -1,33 +1,37 @@
 """Barcode-linked image suggestions, not approved customer media."""
+
 import asyncio
 import json
-import re
 import logging
-from datetime import UTC, datetime, timedelta
+import re
 from collections import OrderedDict
-from time import monotonic
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
-
-from PIL import Image, ImageOps
-from sqlalchemy.dialects.postgresql import insert
+from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
+from PIL import Image
 from pydantic import BaseModel
+from sqlalchemy.dialects.postgresql import insert
 
-from app.modules.catalogue.barcodes import BarcodeScheme, normalize_barcode
-from app.modules.catalogue.media import normalize_image, ImageUpload
-from app.db.session import SessionFactory
-from app.modules.ingestion.models import ProviderCache
 from app.core.problems import CommandProblem
+from app.db.session import SessionFactory
+from app.modules.catalogue.barcodes import BarcodeScheme, normalize_barcode
+from app.modules.catalogue.media import ImageUpload, normalize_image
+from app.modules.ingestion.models import ProviderCache
 
 Provider = Literal["food", "beauty", "products"]
 SOURCES = {
     "food": ("Open Food Facts", "world.openfoodfacts.org", "images.openfoodfacts.org"),
     "beauty": ("Open Beauty Facts", "world.openbeautyfacts.org", "images.openbeautyfacts.org"),
-    "products": ("Open Products Facts", "world.openproductsfacts.org", "images.openproductsfacts.org"),
+    "products": (
+        "Open Products Facts",
+        "world.openproductsfacts.org",
+        "images.openproductsfacts.org",
+    ),
 }
 LICENSE = "Check image attribution and reuse terms at the original source"
 
@@ -51,7 +55,9 @@ class DiscoveryResult(BaseModel):
 
 def same_gtin(first: str, second: str) -> bool:
     try:
-        return normalize_barcode(BarcodeScheme.GTIN, first) == normalize_barcode(BarcodeScheme.GTIN, second)
+        return normalize_barcode(BarcodeScheme.GTIN, first) == normalize_barcode(
+            BarcodeScheme.GTIN, second
+        )
     except (ValueError, TypeError):
         return False
 
@@ -61,9 +67,22 @@ def valid_image_url(provider: Provider, barcode: str, url: object) -> bool:
         return False
     try:
         parsed = urlsplit(url)
-        if parsed.scheme != "https" or parsed.netloc not in ({SOURCES[provider][2], "images.openfoodfacts.org"} if provider == "products" else {SOURCES[provider][2]}) or parsed.query or parsed.fragment:
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc
+            not in (
+                {SOURCES[provider][2], "images.openfoodfacts.org"}
+                if provider == "products"
+                else {SOURCES[provider][2]}
+            )
+            or parsed.query
+            or parsed.fragment
+        ):
             return False
-        match = re.fullmatch(r"/images/products/([0-9/]+)/front(?:_[a-z]{2,3})?\.[0-9]+\.(?:400|200|100|full)\.jpg", parsed.path)
+        match = re.fullmatch(
+            r"/images/products/([0-9/]+)/front(?:_[a-z]{2,3})?\.[0-9]+\.(?:400|200|100|full)\.jpg",
+            parsed.path,
+        )
         return bool(match and same_gtin(barcode, match.group(1).replace("/", "")))
     except ValueError:
         return False
@@ -83,15 +102,29 @@ def parse_candidate(provider: Provider, barcode: str, payload: object):
     if not valid_image_url(provider, barcode, url):
         return None
     source, host, _ = SOURCES[provider]
-    return ImageCandidate(provider=provider, source=source, barcode=barcode,
-        product_name=_text(product.get("product_name")), brand=_text(product.get("brands")),
-        quantity=_text(product.get("quantity")), source_url=f"https://{host}/product/{str(product['code']).strip()}", token=sha256(url.encode()).hexdigest()), url
+    return ImageCandidate(
+        provider=provider,
+        source=source,
+        barcode=barcode,
+        product_name=_text(product.get("product_name")),
+        brand=_text(product.get("brands")),
+        quantity=_text(product.get("quantity")),
+        source_url=f"https://{host}/product/{str(product['code']).strip()}",
+        token=sha256(url.encode()).hexdigest(),
+    ), url
 
 
 async def bounded_get(url: str, maximum: int, accept: str):
     async with asyncio.timeout(8):
-        async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=6.0,
-            headers={"User-Agent": "WhiteCloudSupermarket/0.1 (catalogue image review)", "Accept": accept}) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False,
+            trust_env=False,
+            timeout=6.0,
+            headers={
+                "User-Agent": "WhiteCloudSupermarket/0.1 (catalogue image review)",
+                "Accept": accept,
+            },
+        ) as client:
             async with client.stream("GET", url) as response:
                 if response.status_code != 200:
                     return response.status_code, "", b""
@@ -107,9 +140,11 @@ async def discover_one(provider: Provider, barcode: str):
     canonical = normalize_barcode(BarcodeScheme.GTIN, barcode)
     _, host, _ = SOURCES[provider]
     # Open product databases commonly use the unpadded EAN-13.
-    codes = list(dict.fromkeys([canonical[1:] if canonical.startswith("0") else canonical, canonical]))
+    codes = list(
+        dict.fromkeys([canonical[1:] if canonical.startswith("0") else canonical, canonical])
+    )
     for size in (12, 8):
-        if canonical[:-size] == "0" * (14-size):
+        if canonical[:-size] == "0" * (14 - size):
             codes.append(canonical[-size:])
     try:
         for code in dict.fromkeys(codes):
@@ -137,30 +172,46 @@ async def cached_discovery(provider: Provider, barcode: str, *, refresh: bool = 
                 return None, bool(data.get("failed"))
             candidate = ImageCandidate.model_validate(data["candidate"])
             url = data.get("url")
-            if candidate.provider == provider and candidate.barcode == canonical and valid_image_url(provider, canonical, url):
+            if (
+                candidate.provider == provider
+                and candidate.barcode == canonical
+                and valid_image_url(provider, canonical, url)
+            ):
                 return (candidate, url), False
     found, failed = await discover_one(provider, canonical)
-    payload = {"candidate": found[0].model_dump(mode="json") if found else None,
-               "url": found[1] if found else None, "failed": failed}
+    payload = {
+        "candidate": found[0].model_dump(mode="json") if found else None,
+        "url": found[1] if found else None,
+        "failed": failed,
+    }
     expires = datetime.now(UTC) + timedelta(seconds=45 if failed else 3600 if found else 600)
     async with SessionFactory.begin() as db:
-        await db.execute(insert(ProviderCache).values(key=key, result=payload, expires_at=expires)
-            .on_conflict_do_update(index_elements=[ProviderCache.key], set_={"result": payload, "expires_at": expires}))
+        await db.execute(
+            insert(ProviderCache)
+            .values(key=key, result=payload, expires_at=expires)
+            .on_conflict_do_update(
+                index_elements=[ProviderCache.key], set_={"result": payload, "expires_at": expires}
+            )
+        )
     return found, failed
 
 
-async def warm_discovery(barcode: str, provider: Provider, query: str = "", commons_query: str = "") -> None:
+async def warm_discovery(
+    barcode: str, provider: Provider, query: str = "", commons_query: str = ""
+) -> None:
     try:
         sources = list(dict.fromkeys([provider, "products"]))
         results = await asyncio.gather(*(cached_discovery(source, barcode) for source in sources))
-        for source, (found, _) in zip(sources, results):
+        for source, (found, _) in zip(sources, results, strict=True):
             if found:
                 await candidate_image(source, barcode, found[0].token)
         if commons_query:
             from app.modules.catalogue.marketing_commons import cached_commons
+
             await cached_commons(commons_query, barcode)
         if query:
             from app.modules.catalogue.marketing_web import cached_web
+
             await cached_web(query, barcode)
     except Exception:
         logging.getLogger(__name__).warning("Product image prefetch failed; review can retry")
@@ -171,7 +222,9 @@ def square_packshot(mime: str, raw: bytes) -> ImageUpload:
     with Image.open(BytesIO(normalized.data)) as source:
         source.thumbnail((900, 900), Image.Resampling.LANCZOS)
         canvas = Image.new("RGB", (1000, 1000), "white")
-        canvas.paste(source.convert("RGB"), ((1000-source.width)//2, (1000-source.height)//2))
+        canvas.paste(
+            source.convert("RGB"), ((1000 - source.width) // 2, (1000 - source.height) // 2)
+        )
         output = BytesIO()
         canvas.save(output, format="WEBP", quality=86, method=4)
     return ImageUpload(output.getvalue(), "image/webp", 1000, 1000)
@@ -192,9 +245,12 @@ def recent_image(provider: str, barcode: str, token: str) -> ImageUpload | None:
 
 def remember_image(provider: str, barcode: str, token: str, image: ImageUpload) -> ImageUpload:
     key = (provider, barcode, token)
-    _images[key] = (monotonic()+600, image)
+    _images[key] = (monotonic() + 600, image)
     _images.move_to_end(key)
-    while len(_images) > 16 or sum(len(value[1].data) for value in _images.values()) > 16*1024*1024:
+    while (
+        len(_images) > 16
+        or sum(len(value[1].data) for value in _images.values()) > 16 * 1024 * 1024
+    ):
         _images.popitem(last=False)
     return image
 
@@ -212,7 +268,9 @@ async def candidate_image(provider: Provider, barcode: str, token: str):
     try:
         status, mime, data = await bounded_get(url, 4 * 1024 * 1024, "image/jpeg")
         if status == 200 and mime == "image/jpeg":
-            return candidate, remember_image(provider, candidate.barcode, token, square_packshot(mime, data))
+            return candidate, remember_image(
+                provider, candidate.barcode, token, square_packshot(mime, data)
+            )
     except (httpx.HTTPError, TimeoutError, ValueError, CommandProblem):
         return None
     return None

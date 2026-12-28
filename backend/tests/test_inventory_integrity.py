@@ -406,7 +406,7 @@ async def test_disposal_is_separate_from_block_and_records_wastage(
     await _public_lot(s)
     if cause == "DAMAGE":
         s.actor = s.receiver
-        success(await damage(s, 3))
+        report = success(await damage(s, 2))
     else:
         now = datetime.now(UTC)
         async with concurrent_sessions() as db:
@@ -427,15 +427,32 @@ async def test_disposal_is_separate_from_block_and_records_wastage(
         "reason": "Documented disposal",
         "evidence_id": str(s.evidence["LOT"]),
     }
-    request = success(await post(s, "disposals", data))
-    assert (await detail(s))["physical_on_hand"] == 12
-    s.actor = s.checker
-    assert (
-        success(
-            await post(s, f"requests/{request['id']}/decision", approve_body(request), manager=True)
-        )["state"]
-        == "APPROVED"
-    )
+    if cause == "DAMAGE":
+        assert_problem(await post(s, "disposals", data), 409, "USE_LINKED_DAMAGE_DISPOSAL")
+        assert (await detail(s))["physical_on_hand"] == 12
+        s.actor = s.checker
+        request = success(
+            await post(
+                s,
+                f"damage-reports/{report['id']}/disposal/approve",
+                {"confirmed": True, "expected_revision": held["revision"]},
+                manager=True,
+            )
+        )
+        assert request["damage_observation_id"] == report["id"]
+        assert request["state"] == "APPROVED"
+    else:
+        request = success(await post(s, "disposals", data))
+        assert (await detail(s))["physical_on_hand"] == 12
+        s.actor = s.checker
+        assert (
+            success(
+                await post(
+                    s, f"requests/{request['id']}/decision", approve_body(request), manager=True
+                )
+            )["state"]
+            == "APPROVED"
+        )
     assert (await detail(s))["physical_on_hand"] == 10
     async with concurrent_sessions() as db:
         move = await db.scalar(select(StockMovement).where(StockMovement.kind == "WASTAGE"))

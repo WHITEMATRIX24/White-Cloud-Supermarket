@@ -2,12 +2,14 @@
 
 import asyncio
 from uuid import UUID, uuid4
+
 from sqlalchemy import select
-import app.main
+
+import app.main  # noqa: F401 - initialize application models before standalone checks
 from app.core.problems import CommandProblem
 from app.db.session import SessionFactory
 from app.modules.fulfilment import cancellation, router
-from app.modules.fulfilment.models import PickTask, UnpickTask, PickScan
+from app.modules.fulfilment.models import PickScan, PickTask, UnpickTask
 from app.modules.identity.authorization import ActorContext
 from app.modules.inventory.models import StockMovement
 

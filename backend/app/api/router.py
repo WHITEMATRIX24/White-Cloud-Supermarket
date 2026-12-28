@@ -17,9 +17,9 @@ from app.modules.delivery.router import manager_router as cash_settlement_router
 from app.modules.delivery.router import router as delivery_router
 from app.modules.fulfilment.router import router as fulfilment_router
 from app.modules.identity.address_router import router as address_router
-from app.modules.identity.availability import router as staff_availability_router
 from app.modules.identity.admin_router import router as staff_admin_router
 from app.modules.identity.admin_router import workspace_router as staff_options_router
+from app.modules.identity.availability import router as staff_availability_router
 from app.modules.identity.customer_router import router as customer_auth_router
 from app.modules.identity.profile_router import router as customer_profile_router
 from app.modules.identity.router import router as staff_auth_router

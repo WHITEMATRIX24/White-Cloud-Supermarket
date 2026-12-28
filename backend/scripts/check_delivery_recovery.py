@@ -1,26 +1,27 @@
 """Rollback-only recovery regression for the local delayed Pomegranate order."""
 
 import asyncio
-from datetime import datetime, UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
-from app.modules.orders import carts, quotes
-from app.modules.orders.checkout import PlaceOrder, place_order
-from app.modules.identity.address_models import CustomerAddress
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+
+import app.main  # noqa: F401 - initialize application models before standalone checks
+from app.core.problems import CommandProblem
+from app.db.session import SessionFactory
+from app.modules.assisted_orders.models import DoorCollection
 from app.modules.catalogue.models import Sku
 from app.modules.catalogue.publication import checkout_offer
-from app.modules.orders.models import Cart
-from uuid import UUID, uuid4
-from sqlalchemy import select
-import app.main
-from app.db.session import SessionFactory
-from app.core.problems import CommandProblem
-from app.modules.fulfilment import recovery, picking
+from app.modules.delivery_capacity.allocations import capacity_mismatches, live_capacity
+from app.modules.fulfilment import picking, recovery
 from app.modules.fulfilment.models import PickTask
-from app.modules.orders.models import Order
-from app.modules.orders.carts import EditRevision
-from app.modules.delivery_capacity.allocations import live_capacity, capacity_mismatches
-from app.modules.assisted_orders.models import DoorCollection
+from app.modules.identity.address_models import CustomerAddress
 from app.modules.notifications.models import OutboxEvent
+from app.modules.orders import carts, quotes
+from app.modules.orders.carts import EditRevision
+from app.modules.orders.checkout import PlaceOrder, place_order
+from app.modules.orders.models import Cart, Order
 
 
 async def main():
@@ -144,7 +145,8 @@ async def main():
                     )
                 )
                 print(
-                    "PASS: capacity transferred, original snapshots preserved, customer notice queued"
+                    "PASS: capacity transferred, original snapshots preserved, "
+                    "customer notice queued"
                 )
                 work = await picking.work_view(db, t)
                 assert not work.safety_blocked and not work.blocking_reasons

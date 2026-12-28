@@ -539,16 +539,20 @@ async def test_public_catalogue_media_requires_approval_and_separate_storage(
     public = f"/v1/catalogue/media/{uploaded['id']}?store_id={store}"
     assert_problem(await shop.scenario.client.get(public), 404, "PRODUCT_MEDIA_NOT_FOUND")
     state = f"/v1/manager/stores/{store}/media/{uploaded['id']}/state"
-    assert_problem(
-        await delivery_post(shop, state, {"action": "publish"}),
-        409,
-        "PRODUCT_MEDIA_APPROVAL_REQUIRED",
-    )
-    assert_problem(
-        await delivery_post(shop, state, {"action": "approve"}),
-        409,
-        "PRODUCT_MEDIA_REQUIRES_SEPARATE_APPROVAL",
-    )
+    # Managers can publish reviewed marketing copies directly, or approve first.
+    shop.scenario.actor = shop.scenario.receiver
+    for action in ("approve", "publish"):
+        denied = await delivery_post(shop, state, {"action": action})
+        assert denied.status_code == 403
+    assert_problem(await shop.scenario.client.get(public), 404, "PRODUCT_MEDIA_NOT_FOUND")
+    shop.scenario.actor = shop.scenario.maker
+    assert good(await delivery_post(shop, state, {"action": "publish"}))["state"] == "PUBLISHED"
+    assert (await shop.scenario.client.get(public)).status_code == 200
+    good(await delivery_post(shop, state, {"action": "archive"}))
+    assert_problem(await shop.scenario.client.get(public), 404, "PRODUCT_MEDIA_NOT_FOUND")
+    uploaded = good(await upload("image/png"), 201)
+    public = f"/v1/catalogue/media/{uploaded['id']}?store_id={store}"
+    state = f"/v1/manager/stores/{store}/media/{uploaded['id']}/state"
     shop.scenario.actor = shop.scenario.checker
     good(await delivery_post(shop, state, {"action": "approve"}))
     assert_problem(await shop.scenario.client.get(public), 404, "PRODUCT_MEDIA_NOT_FOUND")

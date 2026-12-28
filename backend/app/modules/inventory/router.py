@@ -92,7 +92,12 @@ async def receipt_history(
     await _require_receiver(db, actor, store_id)
     response.headers["Cache-Control"] = "no-store"
     recent = (
-        select(StockReceipt.id, StockReceipt.received_at, StockReceipt.supplier_invoice_ref, Supplier.name.label("supplier_name"))
+        select(
+            StockReceipt.id,
+            StockReceipt.received_at,
+            StockReceipt.supplier_invoice_ref,
+            Supplier.name.label("supplier_name"),
+        )
         .join(Supplier, Supplier.id == StockReceipt.supplier_id)
         .where(StockReceipt.store_id == store_id)
         .order_by(StockReceipt.received_at.desc(), StockReceipt.id.desc())
@@ -102,7 +107,9 @@ async def receipt_history(
     rows = await db.execute(
         select(recent, func.count(Lot.id), func.coalesce(func.sum(Lot.blocked_on_hand), 0))
         .outerjoin(Lot, Lot.stock_receipt_id == recent.c.id)
-        .group_by(recent.c.id, recent.c.received_at, recent.c.supplier_invoice_ref, recent.c.supplier_name)
+        .group_by(
+            recent.c.id, recent.c.received_at, recent.c.supplier_invoice_ref, recent.c.supplier_name
+        )
         .order_by(recent.c.received_at.desc(), recent.c.id.desc())
     )
     return [
@@ -111,7 +118,8 @@ async def receipt_history(
             received_at=received_at,
             invoice_ref=invoice,
             lot_count=lots,
-            blocked_units=blocked, supplier_name=supplier_name,
+            blocked_units=blocked,
+            supplier_name=supplier_name,
         )
         for receipt, received_at, invoice, supplier_name, lots, blocked in rows
     ]

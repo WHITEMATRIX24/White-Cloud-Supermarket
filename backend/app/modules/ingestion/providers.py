@@ -61,11 +61,7 @@ async def _read_bounded_json(response: httpx.Response, *, max_bytes: int = 26214
 
 
 def _validated_https_endpoint(config: ProviderSettings) -> str:
-    if (
-        config.endpoint.scheme != "https"
-        or config.endpoint.username
-        or config.endpoint.password
-    ):
+    if config.endpoint.scheme != "https" or config.endpoint.username or config.endpoint.password:
         raise ProviderError
     return str(config.endpoint)
 

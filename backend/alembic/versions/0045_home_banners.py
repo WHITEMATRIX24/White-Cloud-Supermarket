@@ -13,7 +13,7 @@ def upgrade():
         created_by uuid NOT NULL REFERENCES users(id), starts_at timestamptz NOT NULL,
         ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
         stopped boolean NOT NULL, artwork bytea NOT NULL)""")
-    op.create_index("ix_home_banners_store_id","home_banners",["store_id"])
+    op.create_index("ix_home_banners_store_id", "home_banners", ["store_id"])
 
 
 def downgrade():

@@ -301,7 +301,10 @@ class GeminiLabelExtractor:
 
         logger.info(
             "Gemini OCR started | Model=%s | MIME=%s | Bytes=%s | Timeout=%ss",
-            self._model, mime_type, len(content), self.timeout_seconds,
+            self._model,
+            mime_type,
+            len(content),
+            self.timeout_seconds,
         )
 
         url = f"{_GEMINI_BASE_URL}/models/{self._model}:generateContent"
@@ -327,12 +330,10 @@ class GeminiLabelExtractor:
                 }
             ],
             "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseSchema": _RESPONSE_SCHEMA,
-            "thinkingConfig": {
-             "thinkingLevel": "MINIMAL"
+                "responseMimeType": "application/json",
+                "responseSchema": _RESPONSE_SCHEMA,
+                "thinkingConfig": {"thinkingLevel": "MINIMAL"},
             },
-        },
         }
         headers = {
             "Content-Type": "application/json",
@@ -351,35 +352,44 @@ class GeminiLabelExtractor:
                         try:
                             error_body = await _read_bounded_json(response, max_bytes=16384)
                             error = (
-                                error_body.get("error", {})
-                                if isinstance(error_body, dict)
-                                else {}
+                                error_body.get("error", {}) if isinstance(error_body, dict) else {}
                             )
                             if not isinstance(error, dict):
                                 error = {}
                             status = str(error.get("status", "UNKNOWN"))
                             message = str(error.get("message", "No error message returned"))
                             status = re.sub(
-                                r"[\x00-\x1f\x7f]", " ",
+                                r"[\x00-\x1f\x7f]",
+                                " ",
                                 status.replace(self._api_key, "[REDACTED]"),
                             )
                             message = re.sub(
-                                r"[\x00-\x1f\x7f]", " ",
+                                r"[\x00-\x1f\x7f]",
+                                " ",
                                 message.replace(self._api_key, "[REDACTED]"),
                             )
                             logger.error(
                                 "Gemini OCR failed | HTTP=%s | Model=%s | Status=%s | Message=%s",
-                                response.status_code, self._model, status[:80], message[:1000],
+                                response.status_code,
+                                self._model,
+                                status[:80],
+                                message[:1000],
                             )
                         except (ProviderError, ValueError, httpx.HTTPError, TypeError):
                             logger.error(
-                                "Gemini OCR failed | HTTP=%s | Model=%s | Error details unavailable",
-                                response.status_code, self._model,
+                                (
+                                    "Gemini OCR failed | HTTP=%s | Model=%s | Error details "
+                                    "unavailable"
+                                ),
+                                response.status_code,
+                                self._model,
                             )
                         raise ProviderError
                     payload = await _read_bounded_json(response, max_bytes=524288)
         except httpx.TimeoutException as error:
-            logger.warning("Gemini OCR timed out | Model=%s | Timeout=%ss", self._model, self.timeout_seconds)
+            logger.warning(
+                "Gemini OCR timed out | Model=%s | Timeout=%ss", self._model, self.timeout_seconds
+            )
             raise TimeoutError from error
         except httpx.TransportError as error:
             logger.warning("Gemini extraction transport error: %s", type(error).__name__)
@@ -394,5 +404,7 @@ class GeminiLabelExtractor:
         except (ValueError, ProviderError) as error:
             logger.warning("Gemini OCR could not parse structured output | Model=%s", self._model)
             raise ProviderError from error
-        logger.info("Gemini OCR completed | Model=%s | Suggested fields=%s", self._model, len(fields))
+        logger.info(
+            "Gemini OCR completed | Model=%s | Suggested fields=%s", self._model, len(fields)
+        )
         return fields
