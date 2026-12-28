@@ -32,6 +32,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "pytest>=9.0.3,<10.0",
+  "pytest-asyncio>=0.23,<2.0",
   "ruff>=0.6,<1.0",
   "mypy>=1.10,<2.0",
 ]
@@ -42,6 +44,10 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.modules.invoicing" = ["brand_invoice.png"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100

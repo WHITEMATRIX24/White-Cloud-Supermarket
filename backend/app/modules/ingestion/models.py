@@ -102,6 +102,7 @@ class Draft(Base):
             name="ck_ingestion_submission",
         ),
         Index("ix_ingestion_draft_review", "store_id", "state", "id"),
+        Index("ix_draft_correction_source", "correction_source_id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

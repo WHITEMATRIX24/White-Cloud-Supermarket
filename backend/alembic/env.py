@@ -12,10 +12,11 @@ from app.modules.assisted_orders import models as assisted_order_models  # noqa:
 from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.authenticity import models as authenticity_models  # noqa: F401
 from app.modules.catalogue import (
+    category_models,  # noqa: F401
     media_models,  # noqa: F401
     publication_models,  # noqa: F401
+    supplier_models,  # noqa: F401
 )
-from app.modules.catalogue import supplier_models  # noqa: F401
 from app.modules.catalogue import models as catalogue_models  # noqa: F401
 from app.modules.customer_support import models as support_models  # noqa: F401
 from app.modules.delivery import models as delivery_models  # noqa: F401

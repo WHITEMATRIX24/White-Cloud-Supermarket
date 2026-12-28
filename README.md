@@ -16,75 +16,63 @@ Custom cloud-supermarket platform with three clients and one FastAPI modular-mon
 - S3-compatible object storage: private product media, label photos and evidence.
 - OpenAPI: API contract source for generated client SDKs.
 
-## Repository status
-
-This package is the initial monorepo scaffold. The backend skeleton and local infrastructure files are included. The selected upstream starters are imported by `scripts/bootstrap-starters.ps1` (Windows) or `scripts/bootstrap-starters.sh` (macOS/Linux). Those scripts require Git and internet access. The upstream repositories are not vendored in this archive because the build environment could not resolve GitHub during assembly.
-
-The import script preserves each upstream repository's licence and notice files. After importing, review `docs/STARTER_IMPORT_STATUS.md` and each app's README before running it. Authentication in the admin and Flutter starter projects is demonstration/provider-specific scaffolding and must be replaced with White Cloud's FastAPI-backed authentication before production.
-
 ## Quick start
 
-### 1. Import the selected starters
+The repository includes the customer app, staff app, Admin Web and backend. Work from the existing source. Reimporting starter templates would overwrite the applications.
 
-Windows PowerShell:
+### 1. Configure the local environment
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\bootstrap-starters.ps1
-```
+Start Docker Desktop and open a terminal in the repository root. Keep your existing `.env` if present. For a fresh checkout, copy the example and configure local credentials.
 
-macOS/Linux:
-
-```bash
-chmod +x scripts/bootstrap-starters.sh
-./scripts/bootstrap-starters.sh
-```
-
-### 2. Configure environment
-
-```bash
-cp .env.example .env
-```
-
-On Windows PowerShell:
+Windows PowerShell
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Change development secrets before exposing any service beyond localhost.
-
-### 3. Start backend services
+macOS or Linux
 
 ```bash
-docker compose up --build
+test -e .env || cp .env.example .env
 ```
 
-API: <http://localhost:8000>
-OpenAPI: <http://localhost:8000/docs>
-Liveness: <http://localhost:8000/health/live>
-Readiness: <http://localhost:8000/health/ready>
+Keep credentials and private configuration out of Git.
 
-### 4. Run backend checks
-
-From the repository root, run the PostgreSQL and Redis integration suite against the dedicated test services:
+### 2. Start backend services
 
 ```bash
+docker compose up -d --build
+docker compose exec api alembic upgrade head
+docker compose ps
+```
+
+Use the migration command only against your local development database.
+
+### 3. Check local services
+
+- [API documentation](http://localhost:8000/docs)
+- [Liveness](http://localhost:8000/health/live)
+- [Readiness](http://localhost:8000/health/ready)
+- [Mailpit](http://localhost:8025)
+
+### 4. Check the service configuration and Admin Web contract
+
+The [versioned OpenAPI snapshot](contracts/openapi/v1.json) is used by Admin Web and backend validation. Run these checks from the repository root with Bun and the admin dependencies installed.
+
+```bash
+docker compose config --services
+cd apps/admin-web
+bun run contract:check
+```
+
+### 5. Run the backend tests
+
+From the repository root, use the dedicated test configuration. It starts disposable PostgreSQL and Redis services and builds a separate test image. Keep the `-f docker-compose.test.yml` option on every command to isolate test data from development data.
+
+```bash
+docker compose -f docker-compose.test.yml build test
 docker compose -f docker-compose.test.yml run --rm test
-```
-
-For local Python checks:
-
-```bash
-cd backend
-python -m venv .venv
-```
-
-Activate the environment, then install:
-
-```bash
-pip install -e ".[dev]"
-pytest
+docker compose -f docker-compose.test.yml down --volumes
 ```
 
 ## Architecture rules
@@ -102,4 +90,4 @@ pytest
 
 ## Phase 2 development
 
-The local backend uses migration `0022_business_operations`. See the [implementation tracker](docs/architecture/phase-2-completion-tracker.md), [architecture](docs/architecture/OVERVIEW.md), [client contracts](docs/clients/api-integration-guide.md) and [local development runbook](docs/runbooks/local-development.md).
+Run `docker compose exec api alembic current` to check the local database revision. See the [implementation tracker](docs/architecture/phase-2-completion-tracker.md), [architecture](docs/architecture/OVERVIEW.md), [client contracts](docs/clients/api-integration-guide.md) and [local development runbook](docs/runbooks/local-development.md).

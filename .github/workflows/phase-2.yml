@@ -17,18 +17,25 @@ jobs:
         with:
           persist-credentials: false
       - name: Build backend test image
-        run: docker build -t white-cloud-api backend
-      - name: Lint, migrate, compare OpenAPI and test with PostgreSQL and Redis
+        run: docker compose -f docker-compose.test.yml build test
+      - name: Migrate, compare OpenAPI and test with PostgreSQL and Redis
         run: |
           docker compose -f docker-compose.test.yml run --rm \
             -v "$PWD/contracts/openapi:/contracts:ro" test sh -ec '
-              ruff check .
-              ruff format --check .
               alembic upgrade head
               alembic check
               python scripts/check_openapi.py /contracts/v1.json
               python -m pytest -ra -o cache_dir=/tmp/white-cloud-pytest
             '
+      - name: Check backend lint and formatting
+        if: ${{ !cancelled() }}
+        run: |
+          docker compose -f docker-compose.test.yml run --rm --no-deps test sh -c '
+            status=0
+            ruff check . || status=1
+            ruff format --check . || status=1
+            exit "$status"
+          '
       - name: Remove isolated test services
         if: always()
         run: docker compose -f docker-compose.test.yml down --volumes
