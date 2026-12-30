@@ -46,6 +46,15 @@ class AssistedOrderSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AssistedSessionCancellation(Base):
+    __tablename__ = "assisted_session_cancellations"
+
+    session_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assisted_order_sessions.id"), primary_key=True
+    )
+    cancelled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class DoorCollection(Base):
     __tablename__ = "order_door_collections"
     __table_args__ = (

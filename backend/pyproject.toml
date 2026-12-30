@@ -27,6 +27,8 @@ dependencies = [
   "cryptography>=50.0.0,<51.0",
   "pyotp>=2.9,<3.0",
   "Pillow>=13.0,<14.0",
+  "rembg[cpu]==2.0.98",
+  "opencv-python-headless>=4.10,<5",
   "pypdf>=7.0.1,<8.0",
 ]
 

@@ -770,6 +770,33 @@ async def test_exact_phone_lookup_rate_limit_scope_and_audit(shop: Shop, call_de
         assert all("981000" not in str(event.facts) for event in entries)
 
 
+async def test_assisted_cancel_session(shop: Shop, call_desk):
+    s = shop.scenario
+    lookup = good(await desk_post(shop, "/lookup", {"phone_e164": "+919810000001"}))
+    path = f"/sessions/{lookup['id']}/cancel"
+    s.actor = call_desk[1].id
+    assert_problem(await desk_post(shop, path, {}), 404, "ASSISTED_SESSION_NOT_FOUND")
+    s.actor = call_desk[0].id
+    key = uuid4()
+    closed = good(await desk_post(shop, path, {}, key))
+    assert good(await desk_post(shop, path, {}, key)) == closed
+    assert good(await s.client.get(call_path(shop) + "/sessions")) == []
+    assert_problem(
+        await s.client.get(call_path(shop) + f"/sessions/{lookup['id']}"),
+        409, "ASSISTED_SESSION_CANCELLED",
+    )
+    base, confirmation = await consented_desk_quote(shop)
+    good(await desk_post(shop, f"/sessions{base}/cancel", {}))
+    assert_problem(
+        await desk_post(shop, base + "/orders", confirmation), 409, "ASSISTED_SESSION_CANCELLED"
+    )
+    async with shop.sessions() as db:
+        events = await db.scalars(
+            select(AuditEvent).where(AuditEvent.action == "assisted.session_cancel")
+        )
+        assert len(events.all()) == 2
+
+
 async def test_assisted_order_and_sms_intent_use_phone_hold(
     shop: Shop, call_desk, payment_secret: str
 ):
@@ -781,6 +808,9 @@ async def test_assisted_order_and_sms_intent_use_phone_hold(
     )
     key = uuid4()
     order = good(await desk_post(shop, base + "/orders", confirmation, key), 201)
+    assert_problem(
+        await desk_post(shop, f"/sessions{base}/cancel", {}), 409, "ASSISTED_ORDER_ALREADY_PLACED"
+    )
     assert good(await desk_post(shop, base + "/orders", confirmation, key), 201) == order
     assert (order["status"], order["payment_link_queued"]) == ("PENDING_PAYMENT", True)
     order_id = UUID(order["id"])
@@ -943,6 +973,45 @@ async def test_online_and_assisted_reconcile_a_concurrent_store_closure(
     assert phone.status_code in (201, 409)
     await shop.sweep()
     assert await balances(shop) == (12, 0, 0, sum(r.status_code == 201 for r in (online, phone)))
+
+
+async def test_partial_cart_only_buys_available_items(shop: Shop, monkeypatch):
+    from app.modules.catalogue.models import Sku
+    from app.modules.orders.models import CartItem
+
+    cart = await shop.cart()
+    saved = uuid4()
+    async with shop.sessions() as db:
+        original = await db.get(Sku, shop.scenario.sku)
+        db.add(Sku(id=saved, product_id=original.product_id, sku_code="UNAVAILABLE-TEST"))
+        await db.flush()
+        db.add(CartItem(
+            cart_id=UUID(cart["id"]), sku_id=saved, quantity=3, advisory_price_paise=1500,
+            display_snapshot={"name": "Saved pack", "store_id": str(shop.scenario.store)},
+        ))
+        await db.flush()
+    body = {"cart_id": cart["id"], "expected_revision": cart["revision"]}
+    path = "/checkout/quote"
+    assert_problem(await shop.request("POST", path, body), 409, "STOCK_UNAVAILABLE")
+    body["excluded_sku_ids"] = [str(shop.scenario.sku)]
+    assert_problem(await shop.request("POST", path, body), 409, "QUOTE_CART_CHANGED")
+    body["excluded_sku_ids"] = [str(saved)]
+    monkeypatch.setattr(settings, "customer_pay_at_door_store_ids", [shop.scenario.store])
+    quote = good(await shop.request("POST", path, body), 201)
+    assert len(quote["lines"]) == 1
+    assert quote["lines"][0]["sku_id"] == str(shop.scenario.sku)
+    good(await shop.request("POST", "/orders", {
+        "quote_id": quote["id"], "expected_revision": quote["cart_revision"],
+        "payment_mode": "PAY_AT_DOOR",
+    }), 201)
+    remaining = good(await shop.request("GET", "/cart"))
+    assert len(remaining["items"]) == 1
+    line = remaining["items"][0]
+    assert line["name"] == "Saved pack" and line["status"] == "UNAVAILABLE"
+    assert line["quantity"] == 3 and line["sku_id"] == str(saved)
+    good(await shop.request("POST", f"/cart/{cart['id']}/items/{saved}/remove",
+                            {"expected_revision": remaining["revision"]}))
+    assert not good(await shop.request("GET", "/cart"))["items"]
 
 
 async def test_cart_ownership_duplicates_revisions_and_advisory_quote(shop: Shop):

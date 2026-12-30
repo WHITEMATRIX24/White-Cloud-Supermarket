@@ -58,6 +58,24 @@ class ActorContext:
     session_id: UUID | None = None
 
 
+async def is_super_admin(session: AsyncSession, actor: ActorContext) -> bool:
+    """Check the active global role separately from the operation's own permission."""
+    if not actor.mfa_verified:
+        return False
+    return await session.scalar(
+        select(UserRole.user_id)
+        .join(User, User.id == UserRole.user_id)
+        .where(
+            UserRole.user_id == actor.user_id,
+            UserRole.role_code == RoleCode.SUPER_ADMIN,
+            UserRole.store_id.is_(None),
+            UserRole.revoked_at.is_(None),
+            User.status == "ACTIVE",
+        )
+        .limit(1)
+    ) is not None
+
+
 async def has_permission(
     session: AsyncSession,
     actor: ActorContext,

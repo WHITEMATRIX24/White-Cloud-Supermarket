@@ -6,4 +6,4 @@ Delivery completion requires a single-use, expiring delivery OTP and verified pa
 
 Returned bag and item scans reconcile the dispatched quantities and record returned stock in blocked custody. A separate disposition is required for each return line. Packaged food and safety-held lots remain blocked. Failed delivery closure checks dispositions and settled online refunds and records the Manager's support review. Door payments needing offline refund review remain open for the support workflow.
 
-Rider cash handover records the original collections, the physical cash received and any variance. The original customer payment remains intact. A different Manager resolves a variance. UPI collections are excluded from cash settlement.
+Rider cash handover records the original collections, the physical cash received and any variance. The original customer payment remains intact. A different Manager or a Super Admin resolves a variance. Super Admins may review their own handovers. UPI collections are excluded from cash settlement.

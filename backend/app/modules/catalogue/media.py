@@ -1,4 +1,5 @@
 from asyncio import to_thread
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
+from app.modules.catalogue import packshot
 from app.modules.catalogue.media_models import ProductMedia
 from app.modules.catalogue.models import ProductVersion
 from app.modules.catalogue.publication import checkout_offer
@@ -34,6 +36,39 @@ class MediaRef(BaseModel):
 
 class MediaStatus(MediaRef):
     state: Literal["UPLOADED", "APPROVED", "PUBLISHED", "ARCHIVED"]
+
+
+def gallery_items(
+    version_id: UUID, components: list[UUID], rows: list[ProductMedia]
+) -> list[MediaRef]:
+    """Keep offer artwork first, then one published back per distinct product."""
+    if not components:
+        return [MediaRef.model_validate(row) for row in rows]
+
+    own = []
+    fallback = []
+    backs = {}
+    for row in rows:
+        if row.version_id == version_id:
+            own.append(row)
+        # The catalogue importer marks the side in the image description.
+        # Display order alone cannot distinguish a back from alternate artwork.
+        elif row.alt_text.rstrip().casefold().endswith("(back)"):
+            backs.setdefault(row.version_id, row)
+        else:
+            fallback.append(row)
+
+    gallery = own or fallback
+    seen = {row.checksum for row in gallery}
+    for component in components:
+        back = backs.get(component)
+        if back and back.checksum not in seen:
+            gallery.append(back)
+            seen.add(back.checksum)
+    return [
+        MediaRef.model_validate(row).model_copy(update={"display_order": index})
+        for index, row in enumerate(gallery)
+    ]
 
 
 @dataclass(frozen=True)
@@ -84,9 +119,12 @@ async def upload_media(
 ) -> MediaStatus:
     await scoped_version(db, store, version)
     identifier = uuid4()
-    object_key = f"private/catalogue-media/{store}/{identifier}"
+    master = await to_thread(packshot.render, image.data, segment=True)
+    digest = sha256(master).hexdigest()
+    object_key = f"private/catalogue-media/{store}/{identifier}/source-v2-{digest}"
     try:
         await to_thread(_private_put, object_key, image.media_type, image.data)
+        await to_thread(_private_put, object_key + ".studio", "image/webp", master)
     except (BotoCoreError, ClientError):
         raise CommandProblem(503, "PRODUCT_MEDIA_STORAGE_UNAVAILABLE") from None
     row = ProductMedia(
@@ -144,11 +182,50 @@ async def change_media(
     return MediaStatus.model_validate(row)
 
 
-async def require_catalogue_media(db: AsyncSession, store: UUID, version_id: UUID) -> None:
+async def require_catalogue_media(db: AsyncSession, store: UUID, version_id: UUID):
     version = await db.get(ProductVersion, version_id)
     offer = await checkout_offer(db, store, version.sku_id, datetime.now(UTC)) if version else None
     if offer is None or offer.version.id != version_id:
         raise CommandProblem(404, "PRODUCT_MEDIA_NOT_FOUND")
+    return offer.item.component_version_ids
+
+
+# Only encoded previews are cached. Each route still checks access before calling here.
+_previews: OrderedDict[tuple[str, str, int], bytes] = OrderedDict()
+
+
+async def packshot_bytes(media: ProductMedia, size: int) -> bytes:
+    key = (media.object_key, media.checksum, size)
+    if key in _previews:
+        _previews.move_to_end(key)
+        return _previews[key]
+    result = await _render_packshot(media, size)
+    if len(result) <= 256 * 1024:
+        _previews[key] = result
+        if len(_previews) > 96:
+            _previews.popitem(last=False)
+    return result
+
+
+async def _render_packshot(media: ProductMedia, size: int) -> bytes:
+    # Older listings keep their original artwork. Only trim white margins on request.
+    key = media.object_key
+    if "/source-" not in key:
+        return await to_thread(packshot.render, await media_bytes(media), size=size)
+    prefix = f"private/catalogue-media/{media.store_id}/{media.id}/source-"
+    if not key.startswith(prefix):
+        raise CommandProblem(503, "PRODUCT_MEDIA_INTEGRITY_ERROR")
+    # Early studio images could isolate a logo and discard the surrounding package.
+    # Rebuild those previews from the checksum-verified original on cache misses.
+    if not key.startswith(prefix + "v2-"):
+        return await to_thread(packshot.render, await media_bytes(media), size=size)
+    try:
+        master = await to_thread(_get_object, key + ".studio")
+    except (BotoCoreError, ClientError):
+        raise CommandProblem(503, "PRODUCT_MEDIA_STORAGE_UNAVAILABLE") from None
+    if sha256(master).hexdigest() != key.removeprefix(prefix + "v2-"):
+        raise CommandProblem(503, "PRODUCT_MEDIA_INTEGRITY_ERROR")
+    return await to_thread(packshot.resize, master, size)
 
 
 async def media_bytes(media: ProductMedia) -> bytes:

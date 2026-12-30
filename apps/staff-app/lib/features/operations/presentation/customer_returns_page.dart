@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:white_cloud_staff/core/network/staff_api.dart';
-import 'package:white_cloud_staff/core/theme/app_theme.dart';
 import 'package:white_cloud_staff/core/network/staff_commands.dart';
+import 'package:white_cloud_staff/core/theme/app_theme.dart';
 import 'package:white_cloud_staff/features/auth/domain/staff_auth.dart';
 import 'package:white_cloud_staff/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_staff/l10n/failure_l10n.dart';
@@ -86,7 +86,7 @@ class _CustomerReturnsPageState extends ConsumerState<CustomerReturnsPage> {
                     value: checks.contains(line['scan_id']),
                     title: Text(line['name'] as String),
                     subtitle: Text(
-                      'Batch ${line['batch']} ? ${line['quantity']} units',
+                      'Batch ${line['batch']} · ${line['quantity']} units',
                     ),
                     onChanged: (v) => update(() {
                       if (v == true) {

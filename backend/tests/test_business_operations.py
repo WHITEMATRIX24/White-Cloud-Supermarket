@@ -539,6 +539,9 @@ async def test_public_catalogue_media_requires_approval_and_separate_storage(
     public = f"/v1/catalogue/media/{uploaded['id']}?store_id={store}"
     assert_problem(await shop.scenario.client.get(public), 404, "PRODUCT_MEDIA_NOT_FOUND")
     state = f"/v1/manager/stores/{store}/media/{uploaded['id']}/state"
+    assert_problem(
+        await shop.scenario.client.get(public + "&size=400"), 404, "PRODUCT_MEDIA_NOT_FOUND"
+    )
     # Managers can publish reviewed marketing copies directly, or approve first.
     shop.scenario.actor = shop.scenario.receiver
     for action in ("approve", "publish"):
@@ -559,6 +562,14 @@ async def test_public_catalogue_media_requires_approval_and_separate_storage(
     good(await delivery_post(shop, state, {"action": "publish"}))
     served = await shop.scenario.client.get(public)
     assert served.status_code == 200 and served.headers["content-type"] == "image/webp"
+    for size in (200, 400, 600, 1200):
+        preview = await shop.scenario.client.get(f"{public}&size={size}")
+        assert preview.status_code == 200
+        with Image.open(BytesIO(preview.content)) as picture:
+            assert picture.size == (size, size)
+            assert picture.getpixel((0, 0))[0] > 230
+            assert picture.getpixel((size // 2, size // 2))[2] > 200
+    assert (await shop.scenario.client.get(public + "&size=4000")).status_code == 422
     private = f"/v1/catalogue/media/{shop.scenario.evidence['PRODUCT_IMAGE']}?store_id={store}"
     assert_problem(await shop.scenario.client.get(private), 404, "PRODUCT_MEDIA_NOT_FOUND")
     good(await delivery_post(shop, state, {"action": "archive"}))
@@ -618,8 +629,9 @@ async def test_msg91_adapter_sends_only_approved_template_payload(monkeypatch):
     assert channels.sms_provider() is None
 
 
-async def test_offline_refund_uses_independent_payout_evidence(
-    shop: Shop, payment_secret: str, picker: UUID, rider: UUID, call_desk, monkeypatch
+@pytest.mark.parametrize("above_limit", [False, True])
+async def test_offline_refund_payout_authority(
+    shop: Shop, payment_secret: str, picker: UUID, rider: UUID, call_desk, monkeypatch, above_limit
 ):
     order, due = await door_order(shop, monkeypatch)
     route, revision, bag = await packed_with_rider(shop, payment_secret, picker, rider, order)
@@ -650,6 +662,9 @@ async def test_offline_refund_uses_independent_payout_evidence(
             },
         )
     )
+    monkeypatch.setattr(settings, "payment_manager_refund_limit_paise", due - int(above_limit))
+    if above_limit:
+        shop.scenario.actor = shop.scenario.admin
     approved = good(
         await delivery_post(
             shop,
@@ -665,10 +680,24 @@ async def test_offline_refund_uses_independent_payout_evidence(
     assert approved["mode"] == "OFFLINE"
     evidence = scope + f"/offline-refunds/{approved['reference']}/payout-evidence"
     body = {"expected_revision": reviewed["revision"] + 1, "payout_reference": "PAYOUT_TEST_23031"}
+    pending = good(await shop.scenario.client.get(scope))
+    assert pending["payout_requires_other_operator"] is False
+    assert pending["refund_status"] == "PAYOUT_REQUIRED"
+    key = uuid4()
+    result = good(await delivery_post(shop, evidence, body, key))
+    assert result["mode"] == "OFFLINE"
+    assert good(await delivery_post(shop, evidence, body, key)) == result
+    shop.scenario.actor = shop.scenario.admin
+    detail = good(await shop.scenario.client.get(scope))
+    assert detail["payout_same_operator"] is True
+    assert detail["payout_reference"] == body["payout_reference"]
+    assert detail["payout_recorded_at"]
     assert_problem(
-        await delivery_post(shop, evidence, body), 403, "OFFLINE_REFUND_REQUIRES_SEPARATE_REVIEW"
+        await delivery_post(shop, evidence, {**body, "expected_revision": detail["revision"]}),
+        409, "OFFLINE_REFUND_ALREADY_SETTLED",
     )
-    shop.scenario.actor = shop.scenario.maker
-    assert good(await delivery_post(shop, evidence, body))["mode"] == "OFFLINE"
+    own = good(await shop.request("GET", f"/customer/support-cases/{opened['id']}"))
+    assert own["refund_status"] == "SETTLED"
+    assert "payout_reference" not in own
     payment = good(await shop.request("GET", f"/orders/{order['id']}/payment"))
     assert (payment["status"], payment["offline_refunded_paise"]) == ("REFUNDED", due)

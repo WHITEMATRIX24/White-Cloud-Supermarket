@@ -1,4 +1,6 @@
 'use client';
+import { DecisionNote } from './decision-note';
+import { SmartConsumer, type ReviewBarcode } from './smart-consumer';
 import { BannerManager } from './banner-manager';
 import { CatalogueGenerator } from './catalogue-generator';
 
@@ -20,6 +22,11 @@ import { RecordPresentation, asRecord } from './record-presentation';
 
 type Decision = { decision_id: string; outcome: string; evidence_ids: string[] };
 type Product = RecordRow & {
+  manager_offer?: boolean;
+  offer_available?: number;
+  offer_products?: string[];
+  offer_price_paise?: number | null;
+  barcodes?: ReviewBarcode[];
   name: string;
   product_version_id: string;
   product_type?: string;
@@ -363,7 +370,7 @@ export function GuidedLot({
     (!qualified.length ? 'Select or upload a photo of this batch.' :
       qualified.length > 20 ? 'Select at most 20 photos.' :
       !fresh ? 'Upload a new photo for this held batch.' :
-      !checks.every(Boolean) ? 'Photo selected. Confirm all three checks for this photo.' : '');
+      !checks.every(Boolean) ? 'Complete the batch checks.' : '');
   async function release() {
     if (
       busy ||
@@ -696,24 +703,24 @@ export function GuidedLot({
             onChange={(v) => setChecks((a) => [v, a[1], a[2]])}
             disabled={busy || Boolean(assembly?.blocked.length)}
           >
-            {assembly ? 'I matched the contents and quantities to the source batches above.' :
-              'I checked the physical batch number and dates against the selected photo and recorded details.'}
+            {assembly ? 'Contents and quantities match the source batches.' :
+              'Batch number and dates match the photo and records.'}
           </Check>
           <Check
             value={checks[1]}
             onChange={(v) => setChecks((a) => [a[0], v, a[2]])}
             disabled={busy || Boolean(assembly?.blocked.length)}
           >
-            {assembly ? 'I checked the pack label and confirmed its expiry is no later than any dated component.' :
-              'Printed MRP matches the approved product. Packaging and storage are acceptable.'}
+            {assembly ? 'Pack expiry is on or before the earliest component expiry.' :
+              'Printed MRP, packaging and storage checked.'}
           </Check>
           <Check
             value={checks[2]}
             onChange={(v) => setChecks((a) => [a[0], a[1], v])}
             disabled={busy || Boolean(assembly?.blocked.length)}
           >
-            {assembly ? 'I checked the seal, label, MRP and condition. The finished pack is safe for sale.' :
-              'I reviewed the supplier and actual received stock. No unresolved safety or authenticity concerns.'}
+            {assembly ? 'Seal, label, MRP and condition checked. Safe for sale.' :
+              'Supplier and stock checked. No safety or authenticity concerns.'}
           </Check>
           {blocker && !assembly?.blocked.length && (
             <p role='status' className='text-sm font-medium text-muted-foreground'>{blocker}</p>
@@ -734,8 +741,7 @@ export function GuidedLot({
                 : assembly ? 'Verify & release assembly' : 'Verify & release stock'}
           </Button>
           <p className='text-xs text-muted-foreground'>
-            If inspection fails, do not confirm. Choose Report an issue. Server checks all stock,
-            policy and permissions before release.
+            If a check fails, choose Report an issue.
           </p>
         </>
       ) : (
@@ -751,8 +757,6 @@ function ComboRecipeEditor({product, store, reload}: {product: Product; store: s
   const [type, setType] = useState(product.product_type ?? 'STANDARD');
   const [parts, setParts] = useState(product.combo_components ?? []);
   const [reason, setReason] = useState('');
-  const [taxMode, setTaxMode] = useState(product.combo_tax_mode ?? 'ZERO_ONLY');
-  const [taxRef, setTaxRef] = useState(product.combo_tax_review_ref ?? '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const post = useCommands(store);
@@ -763,14 +767,15 @@ function ComboRecipeEditor({product, store, reload}: {product: Product; store: s
     try {
       await post(productPath + '/combo-recipe', {version_id: product.product_version_id}, {
         store_id: store, expected_revision: product.combo_revision ?? 0,
-        product_type: type, combo_tax_mode: type === 'CUSTOM_COMBO' ? taxMode : 'ZERO_ONLY',
-        combo_tax_review_ref: type === 'CUSTOM_COMBO' && taxMode === 'PER_COMPONENT_INCLUSIVE' ? taxRef : null, components: hasRecipe ? parts.map(p => ({
+        product_type: type, components: hasRecipe ? parts.map(p => ({
           sku_code: p.sku_code.trim(), quantity: p.quantity,
           free_quantity: type === 'PROMOTIONAL_COMBO' ? p.free_quantity : 0
-        })) : [], reason
+        })) : [], reason: reason.trim() || 'Draft recipe updated'
       });
       await reload();
-      setMessage('Recipe saved. Product approval is required before publication.');
+      setMessage(['CUSTOM_COMBO', 'PROMOTIONAL_COMBO'].includes(type)
+        ? 'Recipe saved. Set the price and end date to publish.'
+        : 'Recipe saved. Product approval is required before publication.');
     } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
   };
@@ -781,8 +786,12 @@ function ComboRecipeEditor({product, store, reload}: {product: Product; store: s
         Product type
         <select className='rounded-md border bg-background p-2' value={type} disabled={busy}
           onChange={e => {setType(e.target.value); setParts([]);}}>
-          {['STANDARD','MANUFACTURER_COMBO','CUSTOM_COMBO','PROMOTIONAL_COMBO','PREASSEMBLED_COMBO'].map(t =>
-            <option key={t} value={t}>{label(t)}</option>)}
+          {[
+            ...(product.product_type === 'STANDARD' ? ['STANDARD'] : []),
+            'CUSTOM_COMBO', 'PROMOTIONAL_COMBO',
+            ...(product.product_type === 'PREASSEMBLED_COMBO' ? ['PREASSEMBLED_COMBO'] : [])
+          ].map(t =>
+            <option key={t} value={t}>{t === 'CUSTOM_COMBO' ? 'Custom combo (includes hampers)' : label(t)}</option>)}
         </select>
       </label>
       {hasRecipe && <>
@@ -807,21 +816,8 @@ function ComboRecipeEditor({product, store, reload}: {product: Product; store: s
         <Button variant='outline' disabled={parts.length >= (type === 'PROMOTIONAL_COMBO' ? 1 : 20)}
           onClick={() => setParts(old => [...old,{sku_code:'',quantity:type === 'PROMOTIONAL_COMBO' ? 3 : 1,free_quantity:type === 'PROMOTIONAL_COMBO' ? 1 : 0}])}>Add component</Button>
       </>}
-      {type === 'CUSTOM_COMBO' && <div className='grid gap-2'>
-        <label className='grid gap-1 text-sm'>Tax treatment (local testing)
-          <select className='rounded-md border bg-background p-2' value={taxMode} onChange={e => setTaxMode(e.target.value)}>
-            <option value='ZERO_ONLY'>Zero-rated components only</option>
-            <option value='PER_COMPONENT_INCLUSIVE'>Reviewed tax-inclusive component pricing</option>
-          </select>
-        </label>
-        {taxMode === 'PER_COMPONENT_INCLUSIVE' && <label className='grid gap-1 text-sm'>Tax policy review reference
-          <input className='rounded-md border bg-background p-2' value={taxRef} onChange={e => setTaxRef(e.target.value)}/>
-        </label>}
-      </div>}
-      <label className='grid gap-1 text-sm'>Reason for change
-        <input className='rounded-md border bg-background p-2' value={reason} onChange={e => setReason(e.target.value)}/>
-      </label>
-      <Button onClick={save} disabled={busy || !reason.trim() || (hasRecipe && (!parts.length || parts.some(p => !p.sku_code.trim() || p.quantity < 1)))}>Save draft recipe</Button>
+      <DecisionNote value={reason} onChange={setReason} disabled={busy} />
+      <Button onClick={save} disabled={busy || (hasRecipe && (!parts.length || parts.some(p => !p.sku_code.trim() || p.quantity < 1)))}>Save draft recipe</Button>
       {message && <p role='status' className='text-sm'>{message}</p>}
     </section>
   );
@@ -844,9 +840,8 @@ export function PublicationAssistant({
     [authCheck, setAuthCheck] = useState(false),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
-    [price, setPrice] = useState(''),
+    [enteredPrice, setPrice] = useState(''),
     [until, setUntil] = useState(''),
-    [priceCheck, setPriceCheck] = useState(false),
     [changingPrice, setChangingPrice] = useState(false),
     [keepPriceEnd, setKeepPriceEnd] = useState(true),
     [priceReason, setPriceReason] = useState(''),
@@ -876,22 +871,27 @@ export function PublicationAssistant({
     retry: false
   });
   const p = product.data;
+  const managed = p?.manager_offer === true;
+  const promo = managed && p.product_type === 'PROMOTIONAL_COMBO';
+  const custom = managed && p.product_type === 'CUSTOM_COMBO';
+  const priceLimit = custom ? p.offer_price_paise : p?.mrp_paise;
+  const price = promo && p.offer_price_paise != null ? rupeeInput(p.offer_price_paise) : enteredPrice;
   const approved = p?.approval?.outcome === 'APPROVED',
     verified = p?.authenticity?.outcome === 'VERIFIED';
   const blockers = p?.ineligibility ?? [];
   const stockReady = !!p && !blockers.includes('NO_ELIGIBLE_STOCK');
   const current = p?.current_price;
-  const priceReady = !!current && !blockers.includes('PRICE_UNAVAILABLE');
+  const priceReady = !!current && !blockers.includes('PRICE_UNAVAILABLE') && !blockers.includes('COMBO_PRICE_INVALID');
   const currentDiscount =
     current && p?.mrp_paise != null ? savingsPercent(p.mrp_paise, current.price_paise) : 0;
   const canPublishAfterPrice =
-    approved &&
-    verified &&
+    (managed || (approved && verified)) &&
     stockReady &&
     blockers.every((b) => ['PRICE_UNAVAILABLE', 'LISTING_DISABLED'].includes(b));
   const visible = !!p && blockers.length === 0;
   const imageReady = media.data?.some((m) => m.state === 'PUBLISHED') ?? false;
-  const done = [approved && verified, stockReady, priceReady, visible, imageReady].filter(
+  const stages = managed ? [stockReady, priceReady, visible] : [approved && verified, stockReady, priceReady, visible, imageReady];
+  const done = stages.filter(
     Boolean
   ).length;
   const options = [
@@ -976,7 +976,7 @@ export function PublicationAssistant({
   const priceValid =
     /^\d+(\.\d{1,2})?$/.test(price) &&
     p?.mrp_paise != null &&
-    cents >= 0 &&
+    (managed ? cents > 0 && stockReady && cents <= (p.offer_price_paise ?? 0) : cents >= 0) &&
     cents <= p.mrp_paise &&
     !!end &&
     Number.isFinite(end.getTime());
@@ -995,7 +995,12 @@ export function PublicationAssistant({
   );
   return (
     <div className='grid gap-4'>
-      {p.combo_recipe_editable && <ComboRecipeEditor key={p.product_version_id + ':' + p.combo_revision} product={p} store={store} reload={reload}/>}
+      {p.combo_recipe_editable && p.product_type !== 'MANUFACTURER_COMBO' && (
+        <details>
+          <summary className='cursor-pointer font-medium text-primary'>Edit product type and recipe</summary>
+          <ComboRecipeEditor key={p.product_version_id + ':' + p.combo_revision} product={p} store={store} reload={reload}/>
+        </details>
+      )}
       {p.ineligibility.includes('COMBO_COMPONENT_CHECKOUT_NOT_ENABLED') && (
         <p role='status' className='rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm'>
           This combo is a draft. Component reservations and promotional pricing are not enabled.
@@ -1010,12 +1015,12 @@ export function PublicationAssistant({
               Review only what is missing. Completed work stays completed.
             </p>
           </div>
-          <strong className='text-2xl'>{done}/5</strong>
+          <strong className='text-2xl'>{done}/{stages.length}</strong>
         </div>
         <div className='mt-4 h-2 rounded-full bg-primary-foreground/20'>
           <div
             className='h-full rounded-full bg-primary-foreground'
-            style={{ width: done * 20 + '%' }}
+            style={{ width: (done * 100 / stages.length) + '%' }}
           />
         </div>
         <p className='mt-3 text-sm'>
@@ -1049,7 +1054,18 @@ export function PublicationAssistant({
           Awaiting Receiver correction. Review becomes available after resubmission.
         </p>
       )}
+      {managed ? (
+        <Step number={1} title='Included products' done={stockReady}>
+          {p.offer_products?.map((name, index) => <p key={index}>{name}</p>)}
+          {stockReady ? (
+            <p className='text-sm'>{p.offer_available} combos available from verified stock. Staff pack each set after the order arrives.</p>
+          ) : (
+            <p role='alert'>Check product availability, stock and tax settings before pricing this offer.</p>
+          )}
+        </Step>
+      ) : <>
       <Step number={1} title='Review product & authenticity' done={approved && verified}>
+        <SmartConsumer media={media.data} store={store} version={version} barcodes={p.barcodes} />
         {approved && verified ? (
           <p className='text-sm text-muted-foreground'>
             Both approvals are already recorded. No need to repeat them.
@@ -1119,14 +1135,12 @@ export function PublicationAssistant({
             </details>
             {!approved && (
               <Check value={dataCheck} onChange={setDataCheck} disabled={busy}>
-                Product name, brand, classification, label declarations and printed MRP match the
-                packaging.
+                Name, brand, category, declarations and MRP match the pack.
               </Check>
             )}
             {!verified && (
               <Check value={authCheck} onChange={setAuthCheck} disabled={busy}>
-                I checked the supplier and product authenticity using the selected photos. No
-                unresolved concerns.
+                Photos and supplier checked. No authenticity concerns.
               </Check>
             )}
             <Button
@@ -1136,8 +1150,7 @@ export function PublicationAssistant({
               {busy ? 'Saving…' : 'Complete product review'}
             </Button>
             <p className='text-xs text-muted-foreground'>
-              Choose Report an issue for corrections, rejection or an authenticity hold. Independent
-              review from the original Receiver is still enforced.
+              Need a correction or hold? Choose Report an issue.
             </p>
           </>
         )}
@@ -1172,7 +1185,8 @@ export function PublicationAssistant({
           </p>
         )}
       </Step>
-      <Step number={3} title='Set selling price' done={priceReady}>
+      </>}
+      <Step number={managed ? 2 : 3} title='Set selling price' done={priceReady}>
         {current && (
           <div className='rounded-xl border p-3 space-y-2'>
             <div className='flex flex-wrap justify-between gap-2'>
@@ -1180,7 +1194,7 @@ export function PublicationAssistant({
               <strong className='text-xl'>{money(current.price_paise)}</strong>
             </div>
             <p className='text-sm'>
-              Printed MRP {money(p.mrp_paise)} - Customer savings{' '}
+              {custom ? 'Combined MRP' : 'Printed MRP'} {money(p.mrp_paise)} - Customer savings{' '}
               {money((p.mrp_paise ?? current.price_paise) - current.price_paise)} (
               {currentDiscount.toFixed(2)}%)
             </p>
@@ -1206,7 +1220,6 @@ export function PublicationAssistant({
                       day: '2-digit'
                     }).format(new Date(current.ends_at))
                   );
-                  setPriceCheck(false);
                   setDiscountCheck(false);
                   setPublishCheck(false);
                   setPriceReason('');
@@ -1219,35 +1232,41 @@ export function PublicationAssistant({
         )}
         {(!priceReady || changingPrice) && (
           <>
-            <p className='text-sm'>
-              Printed MRP: <strong>{money(p.mrp_paise)}</strong>. Enter the selling price in rupees,
-              not paise.
-            </p>
-            {p.mrp_paise != null && (
+            {promo ? <p className='text-sm'>Calculated from the paid units. The free units add no charge.</p> : <>
+            {custom ? (
+              <p className='text-sm'>
+                Combined MRP {money(p.mrp_paise)} · {priceLimit == null
+                  ? 'Check the stock and prices of the included products.'
+                  : <>Maximum selling price <strong>{money(priceLimit)}</strong></>}
+              </p>
+            ) : (
+              <p className='text-sm'>Printed MRP <strong>{money(p.mrp_paise)}</strong>. Enter the selling price in rupees.</p>
+            )}
+            {priceLimit != null && (
               <Button
                 variant='outline'
                 disabled={busy}
                 onClick={() => {
-                  setPrice(rupeeInput(p.mrp_paise!));
+                  setPrice(rupeeInput(priceLimit));
                   setDiscountCheck(false);
-                  setPriceCheck(false);
                   setPublishCheck(false);
                 }}
               >
-                Use printed MRP ({money(p.mrp_paise)})
+                {custom ? 'Use regular total' : 'Use printed MRP'} ({money(priceLimit)})
               </Button>
             )}
+            </>}
             <div className='grid gap-3 sm:grid-cols-2'>
               <label className='grid gap-1 text-sm'>
                 Selling price (₹)
                 <input
+                  readOnly={promo}
                   className='rounded-lg border bg-background p-2'
                   inputMode='decimal'
                   value={price}
                   onChange={(e) => {
                     setPrice(e.target.value);
                     setDiscountCheck(false);
-                    setPriceCheck(false);
                     setPublishCheck(false);
                   }}
                   disabled={busy}
@@ -1263,7 +1282,6 @@ export function PublicationAssistant({
                   onChange={(e) => {
                     setUntil(e.target.value);
                     setKeepPriceEnd(false);
-                    setPriceCheck(false);
                     setPublishCheck(false);
                   }}
                   disabled={busy}
@@ -1277,7 +1295,15 @@ export function PublicationAssistant({
                 IST. Change the date to choose a different end.
               </p>
             )}
-            {cents >= 0 && p.mrp_paise != null && cents <= p.mrp_paise && (
+            {custom && priceLimit != null && cents > priceLimit && (
+              <p role='alert' className='text-sm text-destructive'>
+                Enter {money(priceLimit)} or less. This is the total if bought separately.
+              </p>
+            )}
+            {custom && cents > 0 && cents <= (priceLimit ?? 0) && !end && (
+              <p className='text-sm text-muted-foreground'>Choose an end date to save the price.</p>
+            )}
+            {cents >= 0 && p.mrp_paise != null && priceLimit != null && cents <= priceLimit && (
               <div className='rounded-xl border bg-muted/30 p-3'>
                 <p className='text-xs text-muted-foreground'>Customer price preview</p>
                 <p className='text-2xl font-semibold'>{money(cents)}</p>
@@ -1293,30 +1319,12 @@ export function PublicationAssistant({
                 offer it.
               </Check>
             )}
-            {changingPrice && (
-              <label className='grid gap-1 text-sm'>
-                Reason for price change
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  value={priceReason}
-                  disabled={busy}
-                  className='rounded-lg border bg-background p-2'
-                  onChange={(e) => {
-                    setPriceReason(e.target.value);
-                    setPriceCheck(false);
-                  }}
-                />
-              </label>
+            {changingPrice && <DecisionNote value={priceReason} onChange={setPriceReason} disabled={busy} />}
+            {end && Number.isFinite(end.getTime()) && (
+              <p className='text-sm text-muted-foreground'>
+                Valid until {end.toLocaleString('en-IN', {timeZone:'Asia/Kolkata'})} IST
+              </p>
             )}
-            <Check value={priceCheck} onChange={setPriceCheck} disabled={busy}>
-              Confirm customer selling price {cents >= 0 ? money(cents) : 'as entered'} from now
-              until{' '}
-              {end && Number.isFinite(end.getTime())
-                ? end.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST'
-                : 'the selected end time'}
-              .
-            </Check>
             {canPublishAfterPrice && (
               <Check value={publishCheck} onChange={setPublishCheck} disabled={busy}>
                 Make this product available to customers as soon as this price is saved.
@@ -1327,9 +1335,8 @@ export function PublicationAssistant({
                 busy ||
                 product.isFetching ||
                 !priceValid ||
-                !priceCheck ||
                 (unusual && !discountCheck) ||
-                (changingPrice && (!current || priceReason.trim().length < 3))
+                (changingPrice && !current)
               }
               onClick={() =>
                 void run(
@@ -1348,12 +1355,11 @@ export function PublicationAssistant({
                         ends_at: end!.toISOString(),
                         ...(changingPrice && current ? { replace_price_id: current.id } : {}),
                         reason: changingPrice
-                          ? priceReason.trim()
+                          ? priceReason.trim() || 'Selling price updated to ' + money(cents)
                           : 'Manager confirmed selling price and validity in publication assistant.'
                       }
                     );
                     setChangingPrice(false);
-                    setPriceCheck(false);
                     setDiscountCheck(false);
                     if (
                       canPublishAfterPrice &&
@@ -1376,11 +1382,8 @@ export function PublicationAssistant({
                 )
               }
             >
-              {canPublishAfterPrice && publishCheck
-                ? 'Save price & publish product'
-                : changingPrice
-                  ? 'Confirm new selling price'
-                  : 'Save selling price'}
+              {canPublishAfterPrice && publishCheck ? 'Publish at ' : 'Save price '}
+              {priceValid ? money(cents) : ''}
             </Button>
             {changingPrice && (
               <Button
@@ -1388,7 +1391,6 @@ export function PublicationAssistant({
                 disabled={busy}
                 onClick={() => {
                   setChangingPrice(false);
-                  setPriceCheck(false);
                   setDiscountCheck(false);
                 }}
               >
@@ -1398,7 +1400,7 @@ export function PublicationAssistant({
           </>
         )}
       </Step>
-      <Step number={4} title='Make available to customers' done={visible}>
+      {(!managed || current || !canPublishAfterPrice) && <Step number={managed ? 3 : 4} title='Make available to customers' done={visible}>
         {visible ? (
           <p className='text-sm text-primary'>
             Product is eligible and the store listing is enabled.
@@ -1441,9 +1443,10 @@ export function PublicationAssistant({
             </Button>
           </>
         )}
-      </Step>
+      </Step>}
       <BannerManager key={store+version} store={store} product={{id:version,name:p.name,price:p.current_price?.price_paise}}/>
-      <Step number={5} title='Customer catalogue image' done={imageReady}>
+      <Step number={managed ? 4 : 5} title={managed ? 'Combo marketing image (optional)' : 'Customer catalogue image'} done={imageReady}>
+        {managed && !imageReady && <p className='text-sm'>Customers see the published product photos until you publish a combo image.</p>}
         {p.product_type && p.product_type !== 'STANDARD' && (
           <CatalogueGenerator key={store + version + p.combo_revision} store={store} version={version}
             name={p.name} kind={p.product_type} parts={p.combo_components ?? []} refresh={media.refetch} />
@@ -1522,7 +1525,7 @@ export function PublicationAssistant({
             Manage catalogue images
           </summary>
           <div className='mt-3'>
-            <ProductMarketingImages store={store} version={version} />
+            <ProductMarketingImages store={store} version={version} barcodes={p.barcodes} />
             <Button variant='outline' onClick={() => media.refetch()}>
               Refresh saved images
             </Button>

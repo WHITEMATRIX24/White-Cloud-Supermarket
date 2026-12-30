@@ -11,7 +11,7 @@ from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, Wor
 from app.modules.customer_support import returns, service
 from app.modules.customer_support.models import CustomerReturn, SupportCase
 from app.modules.identity.address_router import Customer, private_address_response
-from app.modules.identity.authorization import PermissionCode, has_permission
+from app.modules.identity.authorization import PermissionCode, has_permission, is_super_admin
 from app.modules.orders.models import Order
 from app.modules.orders.router import Limit, _staff
 
@@ -145,11 +145,16 @@ async def _cases(db: Db, query, after: UUID | None, limit: int) -> list[service.
 
 
 @router.get(MANAGER + "/{case_id}")
-async def store_case(store_id: UUID, case_id: UUID, db: Db, actor: Actor) -> service.CaseDetail:
+async def store_case(
+    store_id: UUID, case_id: UUID, db: Db, actor: Actor
+) -> service.StaffCaseDetail:
     await _staff(db, actor, PermissionCode.SUPPORT_DECIDE, store_id)
-    return await service.detail(
-        db, await service.scoped_case(db, case_id, store=store_id), staff=True
+    detail = await service.detail(
+        db, await service.scoped_case(db, case_id, store=store_id), staff_actor=actor.user_id,
+        super_admin=await is_super_admin(db, actor),
     )
+    assert isinstance(detail, service.StaffCaseDetail)
+    return detail
 
 
 @router.post(MANAGER + "/{case_id}/messages", status_code=201)
@@ -243,6 +248,7 @@ async def payout(
     actor: Actor,
 ) -> service.DecisionView:
     await _staff(db, actor, PermissionCode.REFUND_DECIDE, store_id)
+    super_admin = await is_super_admin(db, actor)
     return await commit_command(
         db,
         actor.user_id,
@@ -250,7 +256,9 @@ async def payout(
         f"support:case:{case_id}:offline:{refund_id}",
         body,
         service.DecisionView,
-        lambda: service.confirm_payout(db, store_id, case_id, refund_id, actor.user_id, key, body),
+        lambda: service.confirm_payout(
+            db, store_id, case_id, refund_id, actor.user_id, key, body, super_admin=super_admin
+        ),
     )
 
 

@@ -228,6 +228,7 @@ async def test_scope_and_role_checks_on_counts_requests_and_exceptions(scenario:
     assert_problem(
         await s.client.get(path(s, "exceptions", manager=True)), 403, "STORE_SCOPE_DENIED"
     )
+    assert_problem(await s.client.get(path(s, "health", manager=True)), 403, "STORE_SCOPE_DENIED")
     s.actor = s.admin
     assert_problem(await s.client.get(endpoint), 404, "COUNT_SESSION_NOT_FOUND")
     assert_problem(
@@ -442,7 +443,23 @@ async def test_disposal_is_separate_from_block_and_records_wastage(
         assert request["damage_observation_id"] == report["id"]
         assert request["state"] == "APPROVED"
     else:
-        request = success(await post(s, "disposals", data))
+        if cause == "EXPIRY":
+            queue = path(s, "expired-stock")
+            ready = success(await s.client.get(queue))
+            assert ready["total"] == 1
+            (row,) = ready["items"]
+            assert row["lot_id"] == str(s.lot) and row["bin_id"] == str(s.bin_id)
+            assert row["quantity"] == 12 and row["revision"] == held["revision"]
+            assert row["bin_code"] and row["product_name"]
+            assert success(await s.client.get(queue, params={"offset": 1}))["items"] == []
+            key = uuid4()
+            request = success(await post(s, "disposals", data, key=key))
+            assert success(await post(s, "disposals", data, key=key)) == request
+            assert_problem(await post(s, "disposals", data), 409, "EXPIRY_DISPOSAL_PENDING")
+            assert success(await s.client.get(queue)) == {"total": 0, "items": []}
+        else:
+            assert success(await s.client.get(path(s, "expired-stock")))["total"] == 0
+            request = success(await post(s, "disposals", data))
         assert (await detail(s))["physical_on_hand"] == 12
         s.actor = s.checker
         assert (
@@ -454,6 +471,10 @@ async def test_disposal_is_separate_from_block_and_records_wastage(
             == "APPROVED"
         )
     assert (await detail(s))["physical_on_hand"] == 10
+    if cause == "EXPIRY":
+        s.actor = s.receiver
+        remaining = success(await s.client.get(queue))
+        assert remaining["items"][0]["quantity"] == 10
     async with concurrent_sessions() as db:
         move = await db.scalar(select(StockMovement).where(StockMovement.kind == "WASTAGE"))
         assert (move.physical_delta, move.blocked_delta, move.sellable_delta) == (-2, -2, 0)
@@ -540,6 +561,14 @@ async def test_reconciliation_details_and_acknowledgement_do_not_repair_stock(
         "BLOCKED_CLASSIFICATION_REQUIRED",
     }
     listed = success(await s.client.get(path(s, "exceptions", manager=True)))["items"]
+    health = path(s, "health", manager=True)
+    dashboard = success(await s.client.get(health, params={"limit": 2}))
+    assert dashboard["attention"] == 4 and dashboard["critical"] == 0
+    assert dashboard["unaffected_skus"] == 0 and dashboard["has_more"]
+    assert dashboard["latest"]["id"] == run["id"]
+    assert all(item["product_name"] for item in report["findings"])
+    assert all(item["batch_no"] for item in report["findings"] if item["lot_id"])
+    assert len(success(await s.client.get(health, params={"offset": 2}))["items"]) == 2
     example = listed[0]
     ack = success(
         await post(
@@ -552,6 +581,10 @@ async def test_reconciliation_details_and_acknowledgement_do_not_repair_stock(
         )
     )
     assert ack["acknowledged_by"] == str(s.checker) and ack["resolved_at"] is None
+    reviewed = success(await s.client.get(health, params={"section": "reviewed"}))
+    assert reviewed["reviewed"] == 1 and reviewed["attention"] == 4
+    assert reviewed["items"][0]["id"] == example["id"]
+    assert success(await s.client.get(health, params={"section": "checks"}))["checks"] == [run]
     success(await post(s, "reconciliation", manager=True))
     async with concurrent_sessions() as db:
         assert await db.scalar(select(func.count()).select_from(InventoryException)) == 4
@@ -638,6 +671,10 @@ async def test_safety_hold_persists_without_releasing_allocations(
     lot = await detail(s)
     assert lot["safety_hold"] and lot["physical_on_hand"] == 12
     assert lot["picked_for_orders" if picked else "reserved"] == 1
+    health = path(s, "health", manager=True)
+    summary = success(await s.client.get(health, params={"section": "critical"}))
+    assert summary["critical"] == 1 and summary["unaffected_skus"] == 0
+    assert summary["items"][0]["critical"] and summary["items"][0]["product_name"]
     assert success(await s.public())["items"] == []
     assert success(await s.client.get(path(s, "exceptions", manager=True)))["items"][0]["code"] == (
         "SAFETY_HOLD_RECONCILIATION_REQUIRED"
@@ -682,3 +719,186 @@ def test_expiry_uses_store_date_and_minimum_shelf_life(days, required, result):
         expiry_state(expires_on, today=today, earliest=today + timedelta(days=3), required=required)
         == result
     )
+
+
+@pytest.mark.parametrize("expires_before_verification", [True, False])
+async def test_expired_assembly_recovery(
+    scenario: Scenario, concurrent_sessions: Sessions, expires_before_verification
+):
+    from dataclasses import replace
+
+    from app.modules.catalogue.barcodes import BarcodeScheme
+    from app.modules.catalogue.combo_recipes import RecipeCreate, create_recipe
+    from app.modules.catalogue.intake import intake_snapshot, materialize
+    from app.modules.identity.authorization import ActorContext
+    from app.modules.inventory.assembly import Assemble, assemble
+    from app.modules.inventory.receiving import ReceiptLine, ReceiptSubmission, post_receipt
+
+    s = scenario
+    await _public_lot(s)
+    now = datetime.now(UTC)
+    today = store_date(now, "Asia/Kolkata")
+    async with concurrent_sessions() as db:
+        original = await db.get(ProductVersion, s.version)
+        snapshot = await intake_snapshot(db, original)
+        v, _ = await materialize(
+            db,
+            store_id=s.store,
+            actor_id=s.maker,
+            contributors={s.maker},
+            scheme=BarcodeScheme.INTERNAL,
+            code="SOAP",
+            sku_id=None,
+            base=None,
+            data=snapshot.model_copy(update={"name": "Soap"}),
+        )
+        receipt = await post_receipt(
+            db,
+            ActorContext(s.receiver),
+            ReceiptSubmission(
+                store_id=s.store,
+                supplier_id=s.supplier,
+                client_event_id=uuid4(),
+                lines=[
+                    ReceiptLine(
+                        product_version_id=v.id,
+                        bin_id=s.bin_id,
+                        batch_no="B2",
+                        expires_on=today + timedelta(days=10),
+                        pack_mrp_paise=5000,
+                        quantity=6,
+                    )
+                ],
+            ),
+        )
+        second = replace(s, version=v.id, sku=v.sku_id, lot=receipt.lot_ids[0])
+        tax = original.tax_classification_id
+    await _public_lot(second)
+    async with concurrent_sessions() as db:
+        recipe = await create_recipe(
+            db,
+            s.store,
+            RecipeCreate(
+                name="Gift pack",
+                brand="Fixture",
+                product_type="PREASSEMBLED_COMBO",
+                reason="Test pack",
+                is_packaged_food=False,
+                category_id=s.category,
+                tax_classification_id=tax,
+                mrp_paise=12000,
+                components=[
+                    {"sku_code": "CLEANER", "quantity": 2, "free_quantity": 0},
+                    {"sku_code": "SOAP", "quantity": 1, "free_quantity": 0},
+                ],
+            ),
+            s.maker,
+            uuid4(),
+        )
+        pack = await assemble(
+            db,
+            s.store,
+            s.maker,
+            uuid4(),
+            Assemble(
+                product_version_id=recipe.product_version_id,
+                destination_bin_id=s.bin_id,
+                quantity=2,
+                sources=[{"lot_id": lot, "bin_id": s.bin_id} for lot in (s.lot, second.lot)],
+            ),
+        )
+        for lot_id in (second.lot, pack.lot_id):
+            lot = await db.get(Lot, lot_id)
+            lot.expires_on = today
+            await db.flush()
+            await process_expiry(db, s.store, lot_id, now, "Asia/Kolkata", uuid4())
+    s.actor = s.receiver
+    ready = success(await s.client.get(path(s, "expired-stock")))["items"]
+    row = next(x for x in ready if x["lot_id"] == str(pack.lot_id))
+    assert {x["lot_id"]: x["eligible"] for x in row["components"]} == {
+        str(s.lot): True,
+        str(second.lot): False,
+    }
+    data = {
+        "lot_id": row["lot_id"],
+        "bin_id": row["bin_id"],
+        "expected_revision": row["revision"],
+        "cause": "EXPIRY",
+        "quantity": 1,
+        "reason": "Dismantle pack",
+        "evidence_id": str(s.evidence["LOT"]),
+    }
+    assert_problem(
+        await post(s, "disposals", data | {"recover_lot_ids": [str(second.lot)]}),
+        409,
+        "RECOVERY_COMPONENT_UNAVAILABLE",
+    )
+    data["recover_lot_ids"] = [str(s.lot)]
+    key = uuid4()
+    request = success(await post(s, "disposals", data, key=key))
+    assert success(await post(s, "disposals", data, key=key)) == request
+    s.actor = s.checker
+    decision = f"requests/{request['id']}/decision"
+    # A later hold must abort the entire operation, including the parent deduction.
+    async with concurrent_sessions() as db:
+        (await db.get(Lot, s.lot)).safety_hold = True
+    assert_problem(
+        await post(s, decision, approve_body(request), manager=True), 409, "ASSEMBLY_SOURCE_UNSAFE"
+    )
+    async with concurrent_sessions() as db:
+        assert (await db.get(Lot, pack.lot_id)).physical_on_hand == 2
+        assert not await db.scalar(
+            select(StockMovement.id).where(StockMovement.kind == "DISMANTLE")
+        )
+        (await db.get(Lot, s.lot)).safety_hold = False
+    key = uuid4()
+    approved = success(await post(s, decision, approve_body(request), manager=True, key=key))
+    assert (
+        success(await post(s, decision, approve_body(request), manager=True, key=key)) == approved
+    )
+    assert {x["state"] for x in approved["recovery"]} == {"BLOCKED", "WASTED"}
+    async with concurrent_sessions() as db:
+        assert (await db.get(Lot, pack.lot_id)).physical_on_hand == 1
+        source = await db.get(Lot, s.lot)
+        assert (source.physical_on_hand, source.sellable_on_hand, source.blocked_on_hand) == (
+            10,
+            8,
+            2,
+        )
+        assert (await db.get(Lot, second.lot)).physical_on_hand == 4
+        assert (
+            await db.scalar(
+                select(StockMovement.physical_delta).where(StockMovement.kind == "WASTAGE")
+            )
+            == -1
+        )
+    pending = path(s, "requests", manager=True) + "?recovery_pending=true"
+    assert success(await s.client.get(pending))["items"][0]["id"] == request["id"]
+    verify = f"requests/{request['id']}/recovery/{s.lot}"
+    body = {"action": "release", "confirmed": True, "reason": "Checked sealed units"}
+    s.actor = s.receiver
+    assert_problem(await post(s, verify, body, manager=True), 403, "STORE_SCOPE_DENIED")
+    s.actor = s.checker
+    key = uuid4()
+    s.actor = s.maker
+    assert_problem(await post(s, verify, body, manager=True), 403, "MAKER_CHECKER_VIOLATION")
+    s.actor = s.checker
+    if expires_before_verification:
+        async with concurrent_sessions() as db:
+            source = await db.get(Lot, s.lot)
+            source.expires_on = today
+        assert_problem(await post(s, verify, body, manager=True), 409, "ASSEMBLY_SOURCE_EXPIRY")
+        body["action"] = "discard"
+        body["reason"] = "Expired during inspection"
+    done = success(await post(s, verify, body, manager=True, key=key))
+    assert success(await post(s, verify, body, manager=True, key=key)) == done
+    assert not success(await s.client.get(pending))["items"]
+    assert_problem(await post(s, verify, body, manager=True), 409, "RECOVERY_NOT_PENDING")
+    async with concurrent_sessions() as db:
+        source = await db.get(Lot, s.lot)
+        expected = 8 if expires_before_verification else 10
+        assert (source.physical_on_hand, source.sellable_on_hand, source.blocked_on_hand) == (
+            expected,
+            expected,
+            0,
+        )

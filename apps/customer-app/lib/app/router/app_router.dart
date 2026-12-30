@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/appearance.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
@@ -18,7 +20,6 @@ import 'package:white_cloud_customer/l10n/l10n.dart';
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _Refresh();
   ref.listen(authControllerProvider, (_, _) => refresh.changed());
-  ref.listen(hasOnboardedProvider, (_, _) => refresh.changed());
   ref.onDispose(refresh.dispose);
   final router = GoRouter(
     initialLocation: '/',
@@ -34,23 +35,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             : _redirect('/splash', state.uri.toString());
       }
       final signedIn = auth.asData?.value != null;
-      if (signedIn &&
-          const {'/splash', '/login', '/welcome', '/launch'}.contains(path)) {
+      if (path == '/splash' || (signedIn && path == '/login')) {
         return from;
       }
-
       if (!signedIn && _needsSession(path)) {
         return _redirect('/login', state.uri.toString());
-      }
-      if (!signedIn && path == '/splash') {
-        final onboarded = ref.read(hasOnboardedProvider);
-        if (onboarded.isLoading) return null;
-        return onboarded.value == true ? from : _redirect('/welcome', from);
-      }
-      if (!signedIn && path == '/') {
-        final onboarded = ref.read(hasOnboardedProvider);
-        if (onboarded.isLoading) return _redirect('/splash', '/');
-        if (onboarded.value != true) return _redirect('/welcome', '/');
       }
       if (state.pathParameters.values.any((value) => !_uuid.hasMatch(value))) {
         return '/unavailable';
@@ -59,18 +48,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
-      GoRoute(
-        path: '/welcome',
-        builder: (_, state) => OnboardingPage(
-          _redirect('/login', _returnPath(state.uri.queryParameters['from'])),
+      for (final oldPath in ['/welcome', '/launch'])
+        GoRoute(
+          path: oldPath,
+          redirect: (_, state) => _returnPath(state.uri.queryParameters['from']),
         ),
-      ),
-      GoRoute(
-        path: '/launch',
-        builder: (_, state) => OnboardingPage(
-          _redirect('/login', _returnPath(state.uri.queryParameters['from'])),
-        ),
-      ),
       GoRoute(
         path: '/login',
         builder: (_, _) =>
@@ -91,19 +73,62 @@ final routerProvider = Provider<GoRouter>((ref) {
             AddressEditorPage(id: state.pathParameters['id']),
       ),
       GoRoute(
+        path: '/saved',
+        builder: (_, state) => _StandaloneBack(
+          fallback: '/',
+          child: SavedShoppingPage(
+            section: state.uri.queryParameters['section'],
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/checkout',
         builder: (_, _) =>
             const _StandaloneBack(fallback: '/cart', child: CheckoutPage()),
       ),
       GoRoute(
         path: '/products/:store/:sku',
-        builder: (_, state) => _StandaloneBack(
-          fallback: '/',
-          child: ProductPage(
-            store: state.pathParameters['store']!,
-            sku: state.pathParameters['sku']!,
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final reduced =
+              MediaQuery.disableAnimationsOf(context) ||
+              MediaQuery.accessibleNavigationOf(context);
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            transitionDuration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 270),
+            reverseTransitionDuration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 185),
+            child: _StandaloneBack(
+              fallback: '/',
+              child: ProductPage(
+                store: state.pathParameters['store']!,
+                sku: state.pathParameters['sku']!,
+              ),
+            ),
+            transitionsBuilder: (_, animation, _, child) {
+              if (reduced) return child;
+              final ease = animation.drive(
+                CurveTween(curve: Curves.easeOutCubic),
+              );
+              return FadeTransition(
+                opacity: ease,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, .045),
+                    end: Offset.zero,
+                  ).animate(ease),
+                  child: ScaleTransition(
+                    scale: Tween(begin: .955, end: 1.0).animate(ease),
+                    alignment: Alignment.topCenter,
+                    child: child,
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
       GoRoute(
         path: '/unavailable',
@@ -234,6 +259,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 final _uuid = RegExp(r'^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$');
 
 bool _needsSession(String path) => const [
+  'saved',
   'cart',
   'checkout',
   'addresses',
@@ -337,12 +363,13 @@ class _NavigationState extends ConsumerState<_Navigation>
     final path = GoRouterState.of(context).uri.path;
     final showTabs =
         !path.startsWith('/orders/') && !path.startsWith('/account/');
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final items = [
-      (Icons.home_outlined, strings.tabHome),
-      (Icons.grid_view_rounded, strings.tabCategories),
-      (Icons.shopping_cart_outlined, strings.tabCart),
-      (Icons.inventory_2_outlined, strings.tabOrders),
-      (Icons.person_outline_rounded, strings.tabAccount),
+      (LucideIcons.house, strings.tabHome),
+      (LucideIcons.layoutGrid, strings.tabCategories),
+      (LucideIcons.shoppingCart, strings.tabCart),
+      (LucideIcons.receiptText, strings.tabOrders),
+      (LucideIcons.userRound, strings.tabAccount),
     ];
     // A branch root has no route to pop. Keep Android Back inside the
     // application; nested detail pages retain normal navigator pop behavior.
@@ -423,15 +450,35 @@ class _NavigationState extends ConsumerState<_Navigation>
                                               Badge(
                                                 isLabelVisible:
                                                     index == 2 && count > 0,
-                                                label: Text('$count'),
-                                                child: Icon(
+                                                label:
+                                                    reducedMotion || index != 2
+                                                    ? Text('$count')
+                                                    : AnimatedSwitcher(
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds: 180,
+                                                            ),
+                                                        transitionBuilder:
+                                                            (
+                                                              child,
+                                                              animation,
+                                                            ) =>
+                                                                ScaleTransition(
+                                                                  scale:
+                                                                      animation,
+                                                                  child: child,
+                                                                ),
+                                                        child: Text(
+                                                          '$count',
+                                                          key: ValueKey(count),
+                                                        ),
+                                                      ),
+                                                child: _TabIcon(
                                                   item.$1,
-                                                  size: 23,
-                                                  color:
+                                                  selected:
                                                       shell.currentIndex ==
-                                                          index
-                                                      ? context.wcPrimary
-                                                      : context.wcMuted,
+                                                      index,
+                                                  reducedMotion: reducedMotion,
                                                 ),
                                               ),
                                               Text(
@@ -447,11 +494,8 @@ class _NavigationState extends ConsumerState<_Navigation>
                                                           index
                                                       ? context.wcPrimary
                                                       : context.wcMuted,
-                                                  fontWeight:
-                                                      shell.currentIndex ==
-                                                          index
-                                                      ? FontWeight.w800
-                                                      : FontWeight.w500,
+                                                  fontFamily: CustomerType.body,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                             ],
@@ -471,5 +515,35 @@ class _NavigationState extends ConsumerState<_Navigation>
               ),
       ),
     );
+  }
+}
+
+class _TabIcon extends StatelessWidget {
+  const _TabIcon(
+    this.icon, {
+    required this.selected,
+    required this.reducedMotion,
+  });
+
+  final IconData icon;
+  final bool selected;
+  final bool reducedMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = Icon(
+      icon,
+      size: 23,
+      color: selected ? context.wcPrimary : context.wcMuted,
+    );
+    if (reducedMotion) return glyph;
+    return glyph
+        .animate(target: selected ? 1 : 0)
+        .scale(
+          begin: const Offset(1, 1),
+          end: const Offset(1.09, 1.09),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+        );
   }
 }

@@ -81,21 +81,48 @@ class _CampaignsState extends State<_Campaigns> {
                     controller: controller,
                     itemCount: n,
                     onPageChanged: (i) => setState(() => index = i),
-                    itemBuilder: (context, i) => _OfferTile(
-                      widget.items[i],
-                      widget.store,
-                      hero: true,
-                      art: widget.art.isEmpty ? null : widget.art[i],
-                      tone: i,
-                    ),
+                    itemBuilder: (context, i) {
+                      final tile = _OfferTile(
+                        widget.items[i],
+                        widget.store,
+                        hero: true,
+                        art: widget.art.isEmpty ? null : widget.art[i],
+                        tone: i,
+                      );
+                      if (MediaQuery.disableAnimationsOf(context) ||
+                          MediaQuery.accessibleNavigationOf(context)) {
+                        return tile;
+                      }
+                      return AnimatedBuilder(
+                        animation: controller,
+                        child: tile,
+                        builder: (_, child) {
+                          final page =
+                              controller.hasClients &&
+                                  controller.position.hasContentDimensions
+                              ? controller.page ?? index.toDouble()
+                              : index.toDouble();
+                          final distance = (page - i).abs().clamp(0.0, 1.0);
+                          return Transform.scale(
+                            scale: 1 - .055 * distance,
+                            child: child,
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
               ),
               if (n > 1)
                 Positioned(
                   right: 5,
-                  bottom: 3,
-                  child: IconButton(
+                  bottom: 4,
+                  child: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: .32),
+                      minimumSize: const Size.square(32),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
                     tooltip: paused ? 'Play' : 'Pause',
                     color: Colors.white,
                     iconSize: 17,
@@ -142,12 +169,11 @@ class _OfferTile extends StatelessWidget {
     required this.tone,
     this.art,
     this.hero = false,
-    this.tall = false,
   });
   final Product p;
   final String? store;
   final int tone;
-  final bool hero, tall;
+  final bool hero;
   final Uri? art;
   @override
   Widget build(BuildContext context) {
@@ -169,17 +195,14 @@ class _OfferTile extends StatelessWidget {
           ][tone % 3];
     final title = Text(
       hero && p.productType == 'PROMOTIONAL_COMBO'
-          ? p.name.replaceFirst(' Buy ', '\nBuy ')
-          : p.name,
+          ? context.l10n.productLabel(p.name).replaceFirst(' Buy ', '\nBuy ')
+          : context.l10n.productLabel(p.name),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        fontWeight: FontWeight.w900,
-        fontSize: hero
-            ? 24
-            : tall
-            ? 19
-            : 14,
+        fontFamily: hero ? CustomerType.heading : CustomerType.body,
+        fontWeight: hero ? FontWeight.w800 : FontWeight.w600,
+        fontSize: hero ? 24 : 14,
         height: 1.1,
         letterSpacing: hero ? -.65 : -.2,
         color: ink,
@@ -193,9 +216,8 @@ class _OfferTile extends StatelessWidget {
         children: [
           Text(
             price,
-            style: TextStyle(
+            style: CustomerType.price.copyWith(
               color: ink,
-              fontWeight: FontWeight.w900,
               fontSize: hero ? 21 : 17,
             ),
           ),
@@ -215,17 +237,19 @@ class _OfferTile extends StatelessWidget {
     final photo = Center(
       child: AspectRatio(
         aspectRatio: 1,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: ProductPicture(
-            store: active,
-            product: p,
-            height: hero ? 140 : 90,
-            tint: hero ? const Color(0xffe2ddff) : colors.first,
-          ),
+        child: ProductPicture(
+          store: active,
+          product: p,
+          height: hero ? 150 : 112,
         ),
       ),
     );
+    final featured = hero
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 15),
+            child: photo,
+          )
+        : photo;
     final artwork = art;
     if (artwork != null) {
       return ClipRRect(
@@ -236,6 +260,7 @@ class _OfferTile extends StatelessWidget {
             Image.network(
               artwork.toString(),
               fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
               alignment: Alignment.centerRight,
               errorBuilder: (_, _, _) =>
                   _OfferTile(p, store, tone: tone, hero: true),
@@ -251,8 +276,8 @@ class _OfferTile extends StatelessWidget {
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
-                            Color(0xc014093b),
-                            Color(0x9814093b),
+                            Color(0xe0201047),
+                            Color(0xae201047),
                             Color(0x0014093b),
                           ],
                           stops: [0, .38, .69],
@@ -278,7 +303,8 @@ class _OfferTile extends StatelessWidget {
                                 style: const TextStyle(
                                   color: CustomerColors.teal,
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w800,
+                                  fontFamily: CustomerType.heading,
+                                  fontWeight: FontWeight.w700,
                                   letterSpacing: 1,
                                 ),
                               ),
@@ -302,7 +328,8 @@ class _OfferTile extends StatelessWidget {
                                       context.l10n.homeShopNow,
                                       style: const TextStyle(
                                         color: CustomerColors.ink,
-                                        fontWeight: FontWeight.w800,
+                                        fontFamily: CustomerType.heading,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
@@ -338,7 +365,13 @@ class _OfferTile extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: colors,
+            colors: hero
+                ? [
+                    colors.first,
+                    colors.last,
+                    Color.lerp(colors.last, Colors.white, .19)!,
+                  ]
+                : colors,
           ),
         ),
         child: InkWell(
@@ -346,36 +379,40 @@ class _OfferTile extends StatelessWidget {
             active == null ? '/delivery' : '/products/$active/${p.id}',
           ),
           child: Padding(
-            padding: EdgeInsets.all(hero ? 16 : 11),
-            child: tall
+            padding: EdgeInsets.all(hero ? 14 : 8),
+            child: !hero
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        saving,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: accent,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
+                      Expanded(child: photo),
+                      const SizedBox(height: 7),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          saving,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: accent,
+                            fontFamily: CustomerType.heading,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 5),
-                      title,
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: photo,
-                        ),
+                      const SizedBox(height: 3),
+                      SizedBox(
+                        height:
+                            MediaQuery.textScalerOf(context).scale(14) * 2.3,
+                        child: title,
                       ),
+                      const SizedBox(height: 4),
                       cost,
                     ],
                   )
                 : Row(
                     children: [
                       Expanded(
-                        flex: hero ? 55 : 60,
+                        flex: 53,
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,7 +427,8 @@ class _OfferTile extends StatelessWidget {
                                   color: accent,
                                   fontSize: 11,
                                   letterSpacing: 1,
-                                  fontWeight: FontWeight.w800,
+                                  fontFamily: CustomerType.heading,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -418,7 +456,8 @@ class _OfferTile extends StatelessWidget {
                                         Text(
                                           context.l10n.homeShopNow,
                                           style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
+                                            fontFamily: CustomerType.heading,
+                                            fontWeight: FontWeight.w700,
                                             fontSize: 13,
                                             color: CustomerColors.ink,
                                           ),
@@ -439,7 +478,7 @@ class _OfferTile extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Expanded(flex: hero ? 45 : 40, child: photo),
+                      Expanded(flex: 47, child: featured),
                     ],
                   ),
           ),

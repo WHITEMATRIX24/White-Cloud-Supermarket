@@ -255,7 +255,7 @@ function DecisionForm({
     ),
     ...(!positive && !chosen.length ? ['Select at least one supporting photograph.'] : []),
     ...(positive && checks.length !== checklist.length
-      ? ['Complete all review checkboxes after selecting your photos.']
+      ? ['Confirm the packaging checks.']
       : []),
     ...(!positive && !reason.trim() ? ['Enter the reason for your decision.'] : []),
     ...(uploading ? ['Wait for the photo upload to finish.'] : [])
@@ -606,37 +606,29 @@ function DecisionForm({
           </fieldset>
           {action && (
             <section className='grid gap-3'>
-              <h3 className='font-semibold'>3. Confirm your review</h3>
-              {positive &&
-                checklist.map((item) => (
-                  <label
-                    key={item}
-                    className='flex min-h-11 items-start gap-3 rounded-lg border p-3 text-sm cursor-pointer'
-                  >
-                    <input
-                      type='checkbox'
-                      className='mt-0.5 size-4 accent-primary'
-                      checked={checks.includes(item)}
-                      onChange={(e) =>
-                        setChecks((old) =>
-                          e.target.checked ? [...old, item] : old.filter((v) => v !== item)
-                        )
-                      }
-                    />
-                    {item}
+              <h3 className='font-semibold'>3. Review</h3>
+              {positive ? (
+                <>
+                  <ul className='list-disc space-y-1 pl-5 text-sm'>
+                    {checklist.map(item => <li key={item}>{item}</li>)}
+                  </ul>
+                  <label className='flex items-center gap-2 text-sm'>
+                    <input type='checkbox' checked={checks.length === checklist.length}
+                      onChange={e => setChecks(e.target.checked ? checklist : [])} />
+                    I verified all items above.
                   </label>
-                ))}
-              <Label htmlFor='review-reason'>
-                {positive ? 'Additional note (optional)' : 'Reason for this decision (required)'}
-              </Label>
-              <Textarea
-                id='review-reason'
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={500}
-                required={!positive}
-                placeholder={positive ? 'Add a note if needed' : 'Explain what needs attention'}
-              />
+                  <details>
+                    <summary className='cursor-pointer text-sm text-primary'>Add a note</summary>
+                    <Textarea value={reason} aria-label='Review note'
+                      onChange={e => setReason(e.target.value)} maxLength={500} />
+                  </details>
+                </>
+              ) : (
+                <label htmlFor='review-reason' className='grid gap-1 text-sm'>What needs attention?
+                  <Textarea id='review-reason' value={reason} onChange={e => setReason(e.target.value)}
+                    maxLength={500} required rows={2} />
+                </label>
+              )}
               {remaining.length > 0 && (
                 <div role='status' className='rounded-lg border border-destructive/40 p-3 text-sm'>
                   <p className='font-semibold'>Before you can continue</p>
@@ -648,11 +640,10 @@ function DecisionForm({
                 </div>
               )}
               <Button type='submit' disabled={!ready} className='min-h-11 w-full'>
-                {decisionName(action)} — review decision
+                Review · {decisionName(action)}
               </Button>
               <p className='text-xs text-muted-foreground'>
-                Your decision is recorded with your account. Product approval alone does not release
-                stock or publish the product.
+                Stock release and publishing are separate steps.
               </p>
             </section>
           )}

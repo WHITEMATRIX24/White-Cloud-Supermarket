@@ -26,6 +26,25 @@ enum _PaymentChoice { cash, upi }
 
 enum _ReattemptChoice { reattempt, coordinateReturn }
 
+class PackInstructions extends StatelessWidget {
+  const PackInstructions(this.pack, {required this.picking, super.key});
+  final OrderedPack pack;
+  final bool picking;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: StaffNoticeBanner(
+      icon: Icons.inventory_2_outlined,
+      title: '${pack.quantity} × ${pack.name}',
+      body: picking
+          ? 'Pack each set before dispatch. Per set\n${pack.contents.join('\n')}'
+                '\nFollow the pick list for total quantities. Keep food separate from cleaning products.'
+          : 'Hand over as a complete set. Check all bag labels.',
+    ),
+  );
+}
+
 class TaskPanel extends ConsumerStatefulWidget {
   const TaskPanel(
     this.scope, {
@@ -1059,6 +1078,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             ),
           ],
         ),
+        for (final pack in work.packs) PackInstructions(pack, picking: true),
         if (total > 0) ...[
           const SizedBox(height: 10),
           Row(
@@ -1133,7 +1153,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
               subtitle: [
                 shortage.reason,
                 shortage.unresolved > 0 ? s.staffAwaitManager : shortage.state,
-              ].whereType<String>().join(' ? '),
+              ].whereType<String>().join(' · '),
               pillLabel: '${shortage.unresolved} / ${shortage.missing}',
               pillTone: shortage.unresolved > 0
                   ? StaffPillTone.danger
@@ -1149,7 +1169,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
               icon: Icons.undo_rounded,
               iconTone: StaffPillTone.danger,
               title: item.productName,
-              subtitle: '${item.quantity} ? ${item.batch} ? ${item.binCode}',
+              subtitle: '${item.quantity} · ${item.batch} · ${item.binCode}',
               onTap: !owned || _blocked
                   ? null
                   : () => _confirmUnpick(work.task.id, item),
@@ -1462,7 +1482,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
         ),
         if (remaining.isNotEmpty) ...[
           const SizedBox(height: 12),
-          SectionHeader(title: 'Remaining items'),
+          const SectionHeader(title: 'Remaining items'),
           for (final item in remaining) ...[
             StaffActionTile(
               icon: Icons.inventory_2_outlined,
@@ -1617,6 +1637,8 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
                   ],
                 ),
               ],
+              for (final pack in work.packs)
+                PackInstructions(pack, picking: false),
               const SizedBox(height: 12),
               StaffKeyValueCard(
                 rows: [
@@ -1902,7 +1924,10 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
                             uri,
                             mode: LaunchMode.externalApplication,
                           );
-                        } on Exception {}
+                        } on Exception {
+                          // Use the same message as a failed launch below.
+                          launched = false;
+                        }
                         if (_authorized && !launched && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -1947,6 +1972,7 @@ class _TaskPanelState extends ConsumerState<TaskPanel> {
             ),
           ),
         ],
+        for (final pack in work.packs) PackInstructions(pack, picking: false),
         const SizedBox(height: 12),
         StaffKeyValueCard(
           rows: [

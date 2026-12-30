@@ -11,6 +11,7 @@ from app.modules.audit.service import record_event
 from app.modules.catalogue.locks import lock_sku
 from app.modules.catalogue.models import Sku
 from app.modules.ingestion.evidence import evidence_in_store
+from app.modules.inventory import recovery
 from app.modules.inventory.custody import (
     RELEASABLE_CAUSES,
     Custody,
@@ -95,6 +96,7 @@ class CustodyRequest(Location):
 
 class DisposalCreate(CustodyRequest):
     cause: DisposalCause
+    recover_lot_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=20)
 
 
 class DamageDisposalApproval(Body):
@@ -334,6 +336,30 @@ async def request_adjustment(
     )
 
 
+def pending_expiry_request(store_id, lot_id, bin_id):
+    return select(InventoryRequest.id).where(
+        InventoryRequest.store_id == store_id,
+        InventoryRequest.lot_id == lot_id,
+        InventoryRequest.bin_id == bin_id,
+        InventoryRequest.cause == "EXPIRY",
+        InventoryRequest.state == "PENDING",
+    )
+
+
+async def require_disposable(db, stock, cause):
+    if not stock.lot.safety_hold:
+        return
+    if (
+        cause == "EXPIRY"
+        and stock.lot.assembly_id
+        and await db.scalar(
+            select(Lot.id).where(Lot.id == stock.lot.id, recovery.expiry_only_hold())
+        )
+    ):
+        return
+    raise CommandProblem(409, "STOCK_RECONCILIATION_REQUIRED")
+
+
 async def request_disposal(
     db: AsyncSession, store_id: UUID, actor_id: UUID, key: UUID, body: DisposalCreate
 ) -> InventoryRequest:
@@ -341,6 +367,10 @@ async def request_disposal(
         raise CommandProblem(409, "USE_LINKED_CUSTOMER_RETURN_DISPOSAL")
     stock = await lock_custody(db, store_id, body.lot_id)
     stock.require_revision(body.expected_revision)
+    if body.cause == "EXPIRY":
+        await require_disposable(db, stock, body.cause)
+        if await db.scalar(pending_expiry_request(store_id, body.lot_id, body.bin_id)):
+            raise CommandProblem(409, "EXPIRY_DISPOSAL_PENDING")
     if body.cause == "DAMAGE" and await db.scalar(
         select(DamageObservation.id)
         .where(
@@ -353,7 +383,8 @@ async def request_disposal(
     ):
         raise CommandProblem(409, "USE_LINKED_DAMAGE_DISPOSAL")
     _available_for_disposal(stock, body.bin_id, body.cause, body.quantity)
-    return await _create_request(
+    lines = await recovery.plan(db, stock, actor_id, body) if body.recover_lot_ids else None
+    request = await _create_request(
         db,
         stock,
         body.bin_id,
@@ -365,6 +396,8 @@ async def request_disposal(
         body.evidence_id,
         cause=body.cause,
     )
+    request.recovery = lines
+    return request
 
 
 async def damage_record(db, store_id, observation_id, *, lock=False):
@@ -544,12 +577,15 @@ async def decide_request(
                 raise CommandProblem(403, "MAKER_CHECKER_VIOLATION")
             if line.discrepancy != -request.quantity:
                 raise CommandProblem(409, "COUNT_DISCREPANCY_MISMATCH")
-        stock = await lock_custody(db, request.store_id, request.lot_id)
+        if request.recovery:
+            await recovery.lock_pack(db, request)
+        stock = await lock_custody(
+            db, request.store_id, request.lot_id, sku_locked=bool(request.recovery)
+        )
         stock.require_revision(request.revision)
         stock.require_unallocated()
         stock.validate()
-        if stock.lot.safety_hold:
-            raise CommandProblem(409, "STOCK_RECONCILIATION_REQUIRED")
+        await require_disposable(db, stock, request.cause)
         row = stock.location(request.bin_id)
         before = stock.snapshot()
         if request.cause:
@@ -565,13 +601,15 @@ async def decide_request(
             db,
             stock,
             before,
-            kind="WASTAGE" if request.cause else "ADJUSTMENT",
+            kind="DISMANTLE" if request.recovery else "WASTAGE" if request.cause else "ADJUSTMENT",
             reason=body.reason,
             request_id=key,
             operation_id=request.id,
             actor_id=actor_id,
             approval_actor_id=actor_id,
         )
+        if request.recovery:
+            await recovery.dismantle(db, stock, request, actor_id, key)
     request.state = "APPROVED" if body.action == "approve" else "REJECTED"
     request.reviewer_id = actor_id
     request.decision_reason = body.reason

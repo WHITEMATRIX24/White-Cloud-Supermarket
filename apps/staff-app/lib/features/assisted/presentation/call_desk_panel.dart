@@ -38,7 +38,7 @@ class CallDeskPanel extends ConsumerStatefulWidget {
 }
 
 class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
-  final _phone = TextEditingController();
+  final _phone = TextEditingController(text: defaultCallCode);
   final _filter = TextEditingController();
   final _cart = <String, (CallProduct, int)>{};
   CallSession? _session;
@@ -145,8 +145,8 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
   }
 
   Future<void> _lookup() => _run(() async {
-    final phone = _phone.text.trim();
-    if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+    final phone = callDeskPhone(_phone.text);
+    if (phone == null) {
       setState(() => _failure = const ServerFailure(statusCode: 422));
       return;
     }
@@ -154,7 +154,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
     _order = null;
     _expired = false;
     final result = await _repo.lookup(phone);
-    if (mounted) _phone.clear();
+    if (mounted) _phone.text = defaultCallCode;
     if (_apply(result, _begin) && _authorized && _policy == null) {
       _apply(await _repo.policy(), (policy) => _policy = policy);
     }
@@ -168,6 +168,51 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
   });
 
   Future<void> _resume(CallSession session) => _run(() => _restore(session));
+
+  Widget _cancelButton(CallSession session) => TextButton.icon(
+    icon: const Icon(Icons.call_end_outlined),
+    label: Text(context.l10n.staffCancelCall),
+    style: TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.error,
+    ),
+    onPressed: _busy || _uncertainPayment != null
+        ? null
+        : () => _cancelCall(session),
+  );
+
+  Future<void> _cancelCall(CallSession session) async {
+    if (!_authorized || _busy || _uncertainPayment != null) return;
+    final s = context.l10n;
+    final accepted = await showConfirmDialog(
+      context,
+      title: s.staffCancelCall,
+      message: s.staffCancelCallMessage,
+      confirmLabel: s.staffCancelCall,
+      cancelLabel: s.staffKeepCall,
+      isDestructive: true,
+    );
+    if (!accepted || !_authorized || _uncertainPayment != null) return;
+    await _run(() async {
+      final result = await _repo.cancelSession(session.id);
+      if (!_apply(result, (_) {
+        if (_session?.id == session.id) {
+          _reset();
+          _expired = false;
+          _phone.text = defaultCallCode;
+        }
+        _monitor = _monitor?.where((m) => m.session.id != session.id).toList();
+      })) {
+        return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.staffCallEnded),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    });
+  }
 
   Future<void> _restore(CallSession session) async {
     _apply(await _repo.recover(session.id), (work) {
@@ -479,6 +524,11 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
           ),
           const SizedBox(height: 12),
         ],
+        if (widget.activeTab != 0 &&
+            _session != null &&
+            _managed == null &&
+            _order == null)
+          _cancelButton(_session!),
         if (widget.activeTab == 0)
           _buildHomeTab(context)
         else
@@ -536,6 +586,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
             pillLabel: _quote != null ? s.staffQuote : s.staffActiveCall,
             onTap: () => widget.onTabSelected?.call(1),
           ),
+          _cancelButton(session),
         ],
         const SizedBox(height: 14),
         StaffNoticeBanner(
@@ -592,6 +643,8 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
                   ? () => _openManage(entry.session.id)
                   : () => _resume(entry.session),
             ),
+            if (entry.reference == null && entry.session.id != _session?.id)
+              _cancelButton(entry.session),
             const SizedBox(height: 8),
           ],
       ],
@@ -742,7 +795,7 @@ class _CallDeskPanelState extends ConsumerState<CallDeskPanel> {
             enabled: !_busy,
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.phone_outlined, color: StaffColors.muted),
-              hintText: '+91 9876543210',
+              hintText: '9876543210',
             ),
           ),
           const SizedBox(height: 14),

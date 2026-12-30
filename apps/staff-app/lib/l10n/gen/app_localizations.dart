@@ -98,6 +98,48 @@ abstract class AppLocalizations {
     Locale('es'),
   ];
 
+  /// No description provided for @gs1Missing.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching details available. Continue with the package label.'**
+  String get gs1Missing;
+
+  /// No description provided for @gs1Front.
+  ///
+  /// In en, this message translates to:
+  /// **'Front'**
+  String get gs1Front;
+
+  /// No description provided for @gs1Back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get gs1Back;
+
+  /// No description provided for @gs1NoPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'No product photo available'**
+  String get gs1NoPhoto;
+
+  /// No description provided for @gs1PhotoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo could not load. Tap refresh to retry.'**
+  String get gs1PhotoFailed;
+
+  /// No description provided for @gs1PhotoDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Same image as the front'**
+  String get gs1PhotoDuplicate;
+
+  /// No description provided for @gs1Use.
+  ///
+  /// In en, this message translates to:
+  /// **'Review in draft'**
+  String get gs1Use;
+
   /// The application title
   ///
   /// In en, this message translates to:
@@ -812,6 +854,30 @@ abstract class AppLocalizations {
   /// **'Active assisted session'**
   String get staffActiveCall;
 
+  /// No description provided for @staffCancelCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel session'**
+  String get staffCancelCall;
+
+  /// No description provided for @staffCancelCallMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'End this call and discard the unfinished cart? Placed orders are unaffected.'**
+  String get staffCancelCallMessage;
+
+  /// No description provided for @staffKeepCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep session'**
+  String get staffKeepCall;
+
+  /// No description provided for @staffCallEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Session cancelled'**
+  String get staffCallEnded;
+
   /// No description provided for @staffPaymentLink.
   ///
   /// In en, this message translates to:
@@ -1427,7 +1493,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffPrintedMrp.
   ///
   /// In en, this message translates to:
-  /// **'Printed MRP (?)'**
+  /// **'Printed MRP (₹)'**
   String get staffPrintedMrp;
 
   /// No description provided for @staffExpiry.
@@ -3647,7 +3713,7 @@ abstract class AppLocalizations {
   /// No description provided for @staffAwaitManager.
   ///
   /// In en, this message translates to:
-  /// **'Unresolved items ? awaiting Manager resolution'**
+  /// **'Waiting for manager review'**
   String get staffAwaitManager;
 
   /// No description provided for @staffSealAllBags.
@@ -3911,7 +3977,7 @@ abstract class AppLocalizations {
   /// No description provided for @receiverVerifyConfirmMatch.
   ///
   /// In en, this message translates to:
-  /// **'Matches packaging ? confirm'**
+  /// **'Confirm packaging match'**
   String get receiverVerifyConfirmMatch;
 
   /// No description provided for @receiverVerifyConflictReason.
@@ -4097,7 +4163,7 @@ abstract class AppLocalizations {
   /// No description provided for @supplierSending.
   ///
   /// In en, this message translates to:
-  /// **'Submitting?'**
+  /// **'Submitting…'**
   String get supplierSending;
 
   /// No description provided for @supplierSent.
@@ -4267,6 +4333,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Resume or review submissions'**
   String get receiverGridSubmissionsHint;
+
+  /// No description provided for @receiverProductType.
+  ///
+  /// In en, this message translates to:
+  /// **'Product type'**
+  String get receiverProductType;
+
+  /// No description provided for @receiverStandardProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard product'**
+  String get receiverStandardProduct;
+
+  /// No description provided for @receiverManufacturerPack.
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturer pack'**
+  String get receiverManufacturerPack;
+
+  /// No description provided for @receiverPackInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the barcode and MRP on the sealed outer pack. Count each pack as one unit.'**
+  String get receiverPackInstructions;
+
+  /// No description provided for @receiverPackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Manufacturer pack for a sealed multipack sold as one product.'**
+  String get receiverPackHint;
+
+  /// No description provided for @expiredStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired Stock'**
+  String get expiredStock;
+
+  /// No description provided for @expiredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review expired batches and request disposal'**
+  String get expiredHint;
+
+  /// No description provided for @expiredEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No expired stock is waiting for a disposal request.'**
+  String get expiredEmpty;
+
+  /// No description provided for @expiredRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Request disposal'**
+  String get expiredRequest;
+
+  /// No description provided for @expiredSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit for approval'**
+  String get expiredSubmit;
+
+  /// No description provided for @expiredSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent for approval. Keep the stock separate until approved.'**
+  String get expiredSent;
+
+  /// No description provided for @expiredChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock or request status changed. Refresh the list before continuing.'**
+  String get expiredChanged;
+
+  /// No description provided for @expiredPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photograph the batch and expiry label.'**
+  String get expiredPhoto;
+
+  /// No description provided for @expiredBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch'**
+  String get expiredBatch;
+
+  /// No description provided for @expiredBin.
+  ///
+  /// In en, this message translates to:
+  /// **'Bin'**
+  String get expiredBin;
+
+  /// No description provided for @expiredDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get expiredDate;
+
+  /// No description provided for @expiredCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the physical count'**
+  String get expiredCount;
+
+  /// No description provided for @expiredInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a positive quantity up to the blocked amount.'**
+  String get expiredInvalid;
+
+  /// No description provided for @expiredPhotoError.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a clear JPEG or PNG photo and try again.'**
+  String get expiredPhotoError;
+
+  /// No description provided for @expiredRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh expired stock'**
+  String get expiredRefresh;
+
+  /// No description provided for @packReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review pack'**
+  String get packReview;
+
+  /// No description provided for @packDismantle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismantle and recover'**
+  String get packDismantle;
+
+  /// No description provided for @packWhole.
+  ///
+  /// In en, this message translates to:
+  /// **'Dispose entire pack'**
+  String get packWhole;
+
+  /// No description provided for @packHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select intact items for inspection. Unchecked items will be discarded after approval. Keep recovered units separate until verified.'**
+  String get packHint;
+
+  /// No description provided for @packWholeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'All contents will be discarded after approval.'**
+  String get packWholeHint;
+
+  /// No description provided for @packRecover.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep for inspection'**
+  String get packRecover;
+
+  /// No description provided for @packDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get packDiscard;
+
+  /// No description provided for @packChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an item or choose whole pack disposal.'**
+  String get packChoose;
 }
 
 class _AppLocalizationsDelegate

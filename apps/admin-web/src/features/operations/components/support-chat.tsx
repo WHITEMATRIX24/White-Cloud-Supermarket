@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { CustomerReturnPanel } from './customer-return-panel';
+import { supportSteps } from './support-steps';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,9 +39,14 @@ type Detail = {
   refund_status?: string | null;
   refund_amount_paise?: number | null;
   offline_refund_id?: string | null;
+  payout_reference?: string | null;
+  payout_recorded_at?: string | null;
+  payout_same_operator?: boolean | null;
+  payout_requires_other_operator?: boolean;
   credit_note_number?: string | null;
 };
 export function SupportChat({
+  superAdmin,
   store,
   id,
   identity,
@@ -51,6 +57,7 @@ export function SupportChat({
   id: string;
   identity: string;
   forms: ActionForm[];
+  superAdmin: boolean;
   onAction: (f: ActionForm, r?: RecordRow) => void;
 }) {
   const cache = useQueryClient();
@@ -68,6 +75,7 @@ export function SupportChat({
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [pending, setPending] = useState<{ body: string; key: string } | null>(null);
+  const [transition, setTransition] = useState<{ body: string; key: string; label: string } | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const last = useRef('');
   const data = q.data;
@@ -108,6 +116,36 @@ export function SupportChat({
       setBusy(false);
     }
   }
+  async function changeState(step: { state: string; label: string; reason: string }) {
+    if (!data || busy || pending) return;
+    const request = transition ?? {
+      body: JSON.stringify({ state: step.state, expected_revision: data.revision, reason: step.reason }),
+      key: crypto.randomUUID(),
+      label: step.label
+    };
+    setBusy(true);
+    setTransition(request);
+    setError('');
+    try {
+      await operationsRequest(operationUrl(base + '/state', store, { case_id: id }), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': request.key },
+        body: request.body
+      });
+      await q.refetch();
+      setTransition(null);
+      void cache.invalidateQueries({ queryKey: ['operations', identity, store] });
+      void cache.invalidateQueries({ queryKey: ['overview'] });
+    } catch (e) {
+      setError(e instanceof GatewayError ? e.message : 'Result uncertain. Retry the same action.');
+      if (e instanceof GatewayError && e.status < 500 && e.status !== 429) {
+        setTransition(null);
+        await q.refetch();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!data)
     return (
       <section className='rounded-xl border p-5'>
@@ -121,6 +159,8 @@ export function SupportChat({
         )}
       </section>
     );
+  const steps = supportSteps(data, superAdmin);
+  const canUpdate = forms.some(f => f.path.endsWith('/state'));
   return (
     <section className='overflow-hidden rounded-xl border bg-card'>
       <header className='flex flex-wrap items-center justify-between gap-3 border-b p-4'>
@@ -172,7 +212,7 @@ export function SupportChat({
               className={
                 'max-w-[85%] rounded-2xl px-4 py-3 ' +
                 (m.visibility === 'INTERNAL'
-                  ? 'bg-amber-100 text-amber-950 dark:bg-amber-950/50 dark:text-amber-200'
+                  ? 'border border-dashed bg-muted text-foreground'
                   : m.sender === 'SUPPORT'
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-card border')
@@ -227,10 +267,10 @@ export function SupportChat({
                 {draft.length}/2000 - Refreshes every 3 seconds
               </span>
               <Button
-                disabled={busy || (!pending && draft.trim().length < 3)}
+                disabled={busy || !!transition || (!pending && draft.trim().length < 3)}
                 onClick={() => void send()}
               >
-                {busy
+                {busy && pending
                   ? 'Sending...'
                   : pending
                     ? 'Retry same message'
@@ -249,7 +289,7 @@ export function SupportChat({
           </p>
         )}
         {data.category === 'RETURN' && data.order_status === 'DELIVERED' && (
-          <CustomerReturnPanel store={store} id={id} identity={identity} />
+          <CustomerReturnPanel store={store} id={id} identity={identity} superAdmin={superAdmin} />
         )}
         {data.refund_status && (
           <div className='rounded-lg border p-3 text-sm'>
@@ -258,34 +298,53 @@ export function SupportChat({
             {data.credit_note_number && <p>Credit note: {data.credit_note_number}</p>}
             {data.refund_status === 'PAYOUT_REQUIRED' && (
               <p className='text-muted-foreground'>
-                Make the actual approved payout first. A different authorized reviewer records its
-                unique payment reference.
+                {data.payout_requires_other_operator
+                  ? 'Above the manager limit. A different authorized operator must record the payout.'
+                  : 'After paying the customer, record the transaction ID or cash receipt number here.'}
               </p>
+            )}
+            {data.payout_reference && data.payout_recorded_at && (
+              <div className='mt-2 space-y-1 border-t pt-2'>
+                <p className='break-all'>Payout reference <strong>{data.payout_reference}</strong></p>
+                <p>Recorded {new Date(data.payout_recorded_at).toLocaleString('en-IN')}</p>
+                <p className='text-muted-foreground'>
+                  {data.payout_same_operator
+                    ? 'The same person approved and recorded this payout.'
+                    : 'A second person recorded this payout.'}
+                </p>
+              </div>
             )}
           </div>
         )}
+        {steps.hint && <p className='text-sm text-muted-foreground'>{steps.hint}</p>}
         <div className='flex flex-wrap gap-2 border-t pt-3'>
+          {canUpdate && (transition ? (
+            <Button disabled={busy} onClick={() => void changeState(JSON.parse(transition.body))}>
+              {busy ? 'Updating…' : 'Retry ' + transition.label.toLowerCase()}
+            </Button>
+          ) : steps.actions.map(step => (
+            <Button key={step.state} size='sm'
+              variant={['UNDER_REVIEW', 'RESOLVED', 'CLOSED'].includes(step.state) ? 'default' : 'outline'}
+              disabled={busy || !!pending || (!!draft.trim() && step.state === 'RESOLVED')}
+              onClick={() => void changeState(step)}>
+              {step.label}
+            </Button>
+          )))}
           {forms
-            .filter((f) => !f.path.endsWith('/messages'))
-            .filter(
-              (f) =>
-                !f.path.endsWith('/refund') ||
-                (!data.refund_status &&
-                  (data.category !== 'RETURN' ||
-                    data.order_status !== 'DELIVERED' ||
-                    data.return_status === 'REVIEWED'))
-            )
+            .filter((f) => !f.path.endsWith('/messages') && !f.path.endsWith('/state'))
+            .filter((f) => !f.path.endsWith('/refund') || steps.canRefund)
             .filter(
               (f) =>
                 !f.path.endsWith('/payout-evidence') ||
-                (data.offline_refund_id && data.refund_status === 'PAYOUT_REQUIRED')
+                (data.offline_refund_id && data.refund_status === 'PAYOUT_REQUIRED' &&
+                  !data.payout_requires_other_operator)
             )
             .map((f) => (
               <Button
                 key={f.path}
                 variant='outline'
                 size='sm'
-                disabled={busy || !!pending}
+                disabled={busy || !!pending || !!transition || !!draft.trim()}
                 onClick={() =>
                   onAction(f, {
                     ...data,
@@ -298,11 +357,9 @@ export function SupportChat({
                   })
                 }
               >
-                {f.path.endsWith('/state')
-                  ? 'Update / resolve case'
-                  : f.path.endsWith('/refund')
+                {f.path.endsWith('/refund')
                     ? 'Review refund'
-                    : f.title}
+                    : f.path.endsWith('/payout-evidence') ? 'Record payout' : f.title}
               </Button>
             ))}
         </div>

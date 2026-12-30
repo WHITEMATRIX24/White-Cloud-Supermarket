@@ -2,6 +2,7 @@
 import 'package:white_cloud_customer/l10n/gen/app_localizations.dart';
 
 export 'package:white_cloud_customer/l10n/gen/app_localizations.dart';
+export 'package:white_cloud_customer/l10n/shopping_labels.dart';
 
 /// Convenience accessor for localized strings.
 ///

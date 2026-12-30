@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.audit.service import record_event
+from app.modules.catalogue.cart_display import cart_identity
 from app.modules.catalogue.publication import checkout_offer
 from app.modules.identity.addresses import lock_address_owner, owned_address
 from app.modules.orders.models import Cart, CartItem, CheckoutQuote, Order
@@ -54,6 +55,9 @@ class CartReference(BaseModel):
 
 
 class CartLineView(BaseModel):
+    name: str | None = None
+    category_id: UUID | None = None
+    has_thumbnail: bool = False
     sku_id: UUID
     quantity: int
     advisory_price_paise: int
@@ -132,8 +136,14 @@ async def display_cart(db: AsyncSession, cart: Cart, at: datetime) -> CartView:
             if price != line.advisory_price_paise
             else "AVAILABLE"
         )
+        display = {}
+        if status == "UNAVAILABLE":
+            display = await cart_identity(db, cart.store_id, line.sku_id, line.display_snapshot)
         rows.append(
             CartLineView(
+                name=display.get("name"),
+                category_id=display.get("category_id"),
+                has_thumbnail=bool(display.get("media_id")),
                 sku_id=line.sku_id,
                 quantity=line.quantity,
                 advisory_price_paise=line.advisory_price_paise,
@@ -249,6 +259,8 @@ async def change_line(
             db.add(row)
         row.quantity = quantity
         row.advisory_price_paise = offer.item.price_paise
+        if cart.channel == "APP":
+            row.display_snapshot = await cart_identity(db, cart.store_id, sku_id, None)
     return await _edited(db, cart, now, key, action)
 
 

@@ -284,6 +284,10 @@ class HttpReceiving implements ReceivingRepository {
         correctionReason:
             jsonObject(json['draft'])['correction_reason'] as String?,
         correctionStockReceived: json['correction_stock_received'] == true,
+        newProduct:
+            jsonObject(json['draft']).containsKey('candidate_sku_id') &&
+            jsonObject(json['draft'])['candidate_sku_id'] == null &&
+            jsonObject(json['draft'])['correction_source_id'] == null,
         requiredLabelFields:
             jsonObject(
               json['required_label_fields'] ?? const <String, Object?>{},
@@ -490,11 +494,82 @@ class HttpReceiving implements ReceivingRepository {
   );
 
   @override
-  Future<Result<IntakeDraft>> submit(IntakeDraft draft) => _commands.send(
+  Future<Result<IntakeDraft>> submit(
+    IntakeDraft draft, {
+    bool manufacturerPack = false,
+  }) => _commands.send(
     '$_intake/drafts/${draft.id}/submit',
     (body) => _decodeDraft(jsonObject(body)['draft']),
     query: {'store_id': _store},
-    body: {'expected_revision': draft.revision},
+    body: {
+      'expected_revision': draft.revision,
+      if (manufacturerPack) 'product_type': 'MANUFACTURER_COMBO',
+    },
+  );
+
+  @override
+  Future<Result<ExpiredStockPage>> expiredStock({
+    required int offset,
+    required int limit,
+  }) => _api.request(
+    'GET',
+    '/v1/staff/stores/$_store/inventory/expired-stock',
+    (body) {
+      final page = jsonObject(body);
+      return (
+        total: page['total'] as int,
+        items: jsonList(page['items']).map((item) {
+          final row = jsonObject(item);
+          return (
+            components: jsonList(row['components'] ?? const []).map((entry) {
+              final part = jsonObject(entry);
+              return (
+                lot: part['lot_id'] as String,
+                name: part['name'] as String,
+                batch: part['batch'] as String,
+                bin: part['bin_code'] as String,
+                expiry: part['expiry'] as String?,
+                units: part['per_pack'] as int,
+                eligible: part['eligible'] == true,
+              );
+            }).toList(),
+            lot: row['lot_id'] as String,
+            bin: row['bin_id'] as String,
+            binCode: row['bin_code'] as String,
+            name: row['product_name'] as String,
+            batch: row['batch_no'] as String,
+            expiry: row['expires_on'] as String,
+            quantity: row['quantity'] as int,
+            revision: row['revision'] as int,
+          );
+        }).toList(),
+      );
+    },
+    query: {'offset': offset, 'limit': limit},
+    staffId: _staffId,
+    cancelToken: _reads,
+  );
+
+  @override
+  Future<Result<String>> requestExpiryDisposal(
+    ExpiredStock row,
+    int quantity,
+    String evidence, {
+    List<String> recover = const [],
+  }) => _commands.send(
+    '/v1/staff/stores/$_store/inventory/disposals',
+    (body) => jsonObject(body)['id'] as String,
+    staffId: _staffId,
+    body: {
+      'lot_id': row.lot,
+      'bin_id': row.bin,
+      'expected_revision': row.revision,
+      'quantity': quantity,
+      'cause': 'EXPIRY',
+      'reason': recover.isEmpty ? 'Expired stock' : 'Dismantle expired pack',
+      if (recover.isNotEmpty) 'recover_lot_ids': recover,
+      'evidence_id': evidence,
+    },
   );
 
   @override
@@ -615,6 +690,7 @@ IntakeDraft _decodeDraft(Object? body) {
   final json = jsonObject(body);
   return (
     id: json['id'] as String,
+    scheme: BarcodeScheme.values.where((s) => s.code == json['scheme']).firstOrNull,
     barcode: json['normalized_barcode'] as String,
     revision: json['revision'] as int,
     state: json['state'] as String,
@@ -682,6 +758,7 @@ class LocalDraftStore {
                 'draft': {
                   'id': server.id,
                   'normalized_barcode': server.barcode,
+                  'scheme': server.scheme?.code,
                   'revision': server.revision,
                   'state': server.state,
                   'trust_tier': server.tier,

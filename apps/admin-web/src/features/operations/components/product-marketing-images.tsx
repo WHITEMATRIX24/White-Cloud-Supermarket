@@ -1,5 +1,7 @@
 'use client';
 
+import { SmartConsumer, type ReviewBarcode } from './smart-consumer';
+import { previewFeatures, similarity, sizeConflict } from './packaging-match';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -33,6 +35,8 @@ type Discovery = {
   registered_variant: string | null;
 };
 type Media = {
+  width: number;
+  height: number;
   id: string;
   alt_text: string;
   state: 'UPLOADED' | 'APPROVED' | 'PUBLISHED' | 'ARCHIVED';
@@ -74,6 +78,9 @@ function Suggestion({
   title,
   detail,
   source,
+  onPreview,
+  conflict = false,
+  rank,
   onSaved
 }: {
   store: string;
@@ -82,6 +89,9 @@ function Suggestion({
   title: string;
   detail: string;
   source?: string;
+  onPreview: (features: Float32Array) => void;
+  conflict?: boolean;
+  rank?: number;
   onSaved: () => void;
 }) {
   const [chosen, setChosen] = useState(false);
@@ -193,14 +203,23 @@ function Suggestion({
     }
   }
   return (
-    <article className='grid gap-2 rounded-xl border p-3'>
+    <article className='grid min-w-0 content-start gap-2 rounded-xl border p-3'>
+      {conflict ? (
+        <p className='text-sm font-semibold text-destructive'>Possible size mismatch. Check the pack shown in the photo.</p>
+      ) : rank ? (
+        <p className='text-sm font-medium text-primary'>Visual similarity rank {rank}</p>
+      ) : null}
       {image ? (
         <a href={image} target='_blank' rel='noopener noreferrer' aria-label='Open full image'>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} alt={title} className='h-44 w-full rounded-lg bg-white object-contain' />
+          <img src={image} alt={title} className='h-44 w-full rounded-lg bg-white object-contain'
+            onLoad={event => {
+              const features = previewFeatures(event.currentTarget);
+              if (features) onPreview(features);
+            }} />
         </a>
       ) : (
-        <p className='min-h-20 text-sm text-muted-foreground'>Preparing image preview…</p>
+        <p className='min-h-20 text-sm text-muted-foreground'>{problem ? 'Preview unavailable' : 'Preparing image preview…'}</p>
       )}
       <h4 className='font-semibold text-sm'>{title}</h4>
       <p className='text-sm text-muted-foreground'>{detail}</p>
@@ -307,7 +326,67 @@ function Suggestion({
   );
 }
 
-export function ProductMarketingImages({ store, version }: { store: string; version: string }) {
+function ImageDiscoveryStudio({ data, store, version, onSaved }: {
+  data: Discovery;
+  store: string;
+  version: string;
+  onSaved: () => void;
+}) {
+  const [selected, select] = useState('');
+  const [features, setFeatures] = useState<Record<string, Float32Array>>({});
+  const reference = data.receiver_photos.includes(selected) ? selected : data.receiver_photos[0];
+  const record = (id: string) => (value: Float32Array) =>
+    setFeatures(previous => ({ ...previous, [id]: value }));
+  const ranked = data.candidates.map(candidate => {
+    const id = candidate.provider + candidate.token;
+    const conflict = sizeConflict(data.registered_quantity,
+      [candidate.product_name, candidate.quantity].join(' '));
+    return { candidate, id, conflict, score: similarity(features[reference], features[id]) };
+  }).toSorted((a, b) => Number(a.conflict) - Number(b.conflict) || b.score - a.score);
+  return (
+    <section className='grid gap-3' aria-label='Image discovery studio'>
+      <h4 className='font-semibold'>Image discovery studio</h4>
+      <p className='text-sm text-muted-foreground'>
+        Searches use registered product details. This browser compares colours and layout with
+        the receiver photo. Check the brand, variant, size and usage rights before publishing.
+      </p>
+      <div className={'grid items-start gap-3 ' + (reference ? 'md:grid-cols-2' : '')}>
+        {reference && (
+          <div className='grid min-w-0 gap-2 md:sticky md:top-2'>
+            {data.receiver_photos.length > 1 && (
+              <select aria-label='Reference photograph' className='rounded border bg-background p-2'
+                value={reference} onChange={event => select(event.target.value)}>
+                {data.receiver_photos.map((id, index) =>
+                  <option key={id} value={id}>Receiver photo {index + 1}</option>)}
+              </select>
+            )}
+            <Suggestion key={reference} store={store} version={version}
+              choice={{ provider: 'receiver', evidence_id: reference }}
+              title='Receiver front photo' detail='Reference for comparison. Check background and privacy before reuse.'
+              onPreview={record(reference)} onSaved={onSaved} />
+          </div>
+        )}
+        <div className='grid min-w-0 gap-3'>
+          {!reference && <p className='text-sm'>No front photo available for visual comparison.</p>}
+          {!ranked.length && <p className='text-sm'>No external suggestions found.</p>}
+          {ranked.length > 0 && ranked.every(row => row.conflict) && (
+            <p className='text-sm'>All listings mention a different size. You can still select any photo for review.</p>
+          )}
+          {ranked.map(({ candidate: c, id, conflict, score }, index) => (
+            <Suggestion key={id} store={store} version={version}
+              choice={{ provider: c.provider, barcode: c.barcode, token: c.token }}
+              title={c.product_name ?? c.source}
+              detail={[c.source, c.brand, c.quantity, c.license].filter(Boolean).join(' · ')}
+              source={c.source_url} onSaved={onSaved} onPreview={record(id)}
+              rank={score >= 0 && !conflict ? index + 1 : undefined} conflict={conflict} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function ProductMarketingImages({ store, version, barcodes }: { store: string; version: string; barcodes?: ReviewBarcode[] }) {
   const cache = useQueryClient();
   const key = ['marketing-media', store, version];
   const discovery = useQuery({
@@ -418,6 +497,7 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
           Search again
         </Button>
       </div>
+      <SmartConsumer media={media.data} store={store} version={version} barcodes={barcodes} />
       <details className='rounded-lg border p-3'>
         <summary className='cursor-pointer font-medium'>Upload a product photo</summary>
         <form className='mt-3 grid gap-3 text-sm' onSubmit={(event) => {
@@ -456,7 +536,7 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
             (c) => c.provider !== 'web' && c.provider !== 'commons'
           ) && (
             <p className='text-sm'>
-              No exact barcode-linked internet image found. Review web suggestions, use a suitable
+              No additional barcode matches. Review web suggestions, use a suitable
               front photo or upload an authorized manufacturer image.
             </p>
           )}
@@ -469,31 +549,9 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
           {!!discovery.data.unavailable.length && (
             <p className='text-sm'>Unavailable sources: {discovery.data.unavailable.join(', ')}</p>
           )}
-          <div className='grid gap-3 sm:grid-cols-2'>
-            {discovery.data.candidates.map((c) => (
-              <Suggestion
-                key={c.provider + c.token}
-                store={store}
-                version={version}
-                choice={{ provider: c.provider, barcode: c.barcode, token: c.token }}
-                title={c.product_name ?? c.source}
-                detail={[c.source, c.brand, c.quantity, c.license].filter(Boolean).join(' · ')}
-                source={c.source_url}
-                onSaved={() => void media.refetch()}
-              />
-            ))}
-            {discovery.data.receiver_photos.map((id, index) => (
-              <Suggestion
-                key={id}
-                store={store}
-                version={version}
-                choice={{ provider: 'receiver', evidence_id: id }}
-                title={'Receiver front photo ' + (index + 1)}
-                detail='Square preview from original packaging photo; verify background and privacy.'
-                onSaved={() => void media.refetch()}
-              />
-            ))}
-          </div>
+          <ImageDiscoveryStudio key={store + version + discovery.dataUpdatedAt}
+            data={discovery.data} store={store} version={version}
+            onSaved={() => void media.refetch()} />
         </>
       )}
       <h4 className='font-semibold'>Saved catalogue images</h4>
@@ -507,12 +565,32 @@ export function ProductMarketingImages({ store, version }: { store: string; vers
           ?.filter((m) => m.state !== 'ARCHIVED')
           .map((m) => (
             <article key={m.id} className='grid gap-2 rounded-lg border p-3'>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={operationUrl(prefix + '/media/{media_id}/preview', store, { media_id: m.id })}
-                alt={m.alt_text}
-                className='h-36 w-full bg-white object-contain rounded-md'
-              />
+              <div className='grid grid-cols-2 gap-2'>
+                {(['original', 'studio'] as const).map(preset => (
+                  <figure key={preset} className='min-w-0'>
+                    <figcaption className='mb-1 text-xs font-semibold'>
+                      {preset === 'original' ? 'Original' : 'Customer view'}
+                    </figcaption>
+                    <a
+                      href={operationUrl(prefix + '/media/{media_id}/preview', store, {media_id: m.id, preset})}
+                      target='_blank' rel='noreferrer'
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={operationUrl(prefix + '/media/{media_id}/preview', store, {media_id: m.id, preset})}
+                        loading='lazy' alt={m.alt_text + ' ' + preset}
+                        className='aspect-square w-full rounded-lg border bg-white object-contain'
+                      />
+                    </a>
+                  </figure>
+                ))}
+              </div>
+              {Math.max(m.width, m.height) < 600 && (
+                <p className='text-xs font-medium text-destructive'>Low resolution. Check that the label is readable.</p>
+              )}
+              {m.state !== 'PUBLISHED' && (
+                <p className='text-xs text-muted-foreground'>Check the edges, label and pack count before publishing.</p>
+              )}
               <p className='text-sm'>
                 {m.state === 'UPLOADED'
                   ? 'Saved privately; ready to publish when product eligible'

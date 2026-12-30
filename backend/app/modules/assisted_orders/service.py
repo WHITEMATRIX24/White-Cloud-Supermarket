@@ -11,6 +11,7 @@ from app.core.problems import CommandProblem
 from app.modules.assisted_orders.models import (
     AssistedOrderSession,
     AssistedPaymentMessage,
+    AssistedSessionCancellation,
     DoorCollection,
 )
 from app.modules.audit.service import record_event
@@ -112,6 +113,8 @@ async def scoped_session(
     )
     if row is None:
         raise CommandProblem(404, "ASSISTED_SESSION_NOT_FOUND")
+    if await db.get(AssistedSessionCancellation, row.id) is not None:
+        raise CommandProblem(409, "ASSISTED_SESSION_CANCELLED")
     if row.expires_at <= datetime.now(UTC):
         raise CommandProblem(409, "ASSISTED_SESSION_EXPIRED")
     if require_consent and row.consented_at is None:

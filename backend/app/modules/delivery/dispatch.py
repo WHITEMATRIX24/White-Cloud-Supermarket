@@ -31,6 +31,7 @@ from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import OrderRef, append_history
 from app.modules.orders.lifecycle import lock_order, order_items
 from app.modules.orders.models import Order
+from app.modules.orders.packs import OrderedPack
 
 
 class RiderInput(Body):
@@ -81,6 +82,7 @@ class CollectedPayment(BaseModel):
 
 
 class DispatchWork(DeliveryTaskView):
+    packs: list[OrderedPack] = []
     order_revision: int
     attempt: AttemptView | None
     outstanding_bags: int

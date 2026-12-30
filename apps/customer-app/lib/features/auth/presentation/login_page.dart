@@ -7,21 +7,13 @@ import 'package:go_router/go_router.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart'
     show BrandMark, BrandMarkVariant;
 import 'package:white_cloud_customer/core/error/failure.dart';
-import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/appearance.dart';
 import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/features/auth/domain/customer_auth.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
-
-const _onboardingKey = 'customer.onboarded';
-
-Future<void> _completeOnboarding(WidgetRef ref) async {
-  await ref.read(keyValueStoreProvider).setBool(_onboardingKey, value: true);
-  ref.invalidate(hasOnboardedProvider);
-  await ref.read(hasOnboardedProvider.future);
-}
+import 'package:white_cloud_customer/l10n/language.dart';
 
 class SplashPage extends ConsumerWidget {
   const SplashPage({super.key});
@@ -115,103 +107,6 @@ class SplashPage extends ConsumerWidget {
   }
 }
 
-class OnboardingPage extends ConsumerWidget {
-  const OnboardingPage(this.next, {super.key});
-  final String next;
-
-  Future<void> _continueTo(
-    BuildContext context,
-    WidgetRef ref,
-    String target,
-  ) async {
-    await _completeOnboarding(ref);
-    if (context.mounted) context.go(target);
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.l10n;
-    return _EntryLayout(
-      body: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(34),
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  gradient: CustomerColors.gradient,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const _EntryLogo(width: 175),
-                            const SizedBox(height: 21),
-                            _EntryHeading(
-                              strings.redesignWelcome,
-                              strings.redesignEffortless,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 64),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(26),
-                        child: AspectRatio(
-                          aspectRatio: 668 / 452,
-                          child: Image.asset(
-                            'assets/redesign/welcome-groceries.webp',
-                            fit: BoxFit.cover,
-                            excludeFromSemantics: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-              leading: const CustomerBadge(Icons.inventory_2_outlined),
-              title: Text(strings.redesignDiscover),
-              subtitle: Text(strings.redesignDiscoverBody),
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-              leading: const CustomerBadge(
-                Icons.verified_user_outlined,
-                mint: true,
-              ),
-              title: Text(strings.redesignConfidence),
-              subtitle: Text(strings.redesignConfidenceBody),
-            ),
-          ],
-        ),
-      ),
-      footer: [
-        CustomerPrimaryButton(
-          label: strings.redesignGetStarted,
-          onPressed: () => _continueTo(context, ref, next),
-        ),
-        TextButton(
-          onPressed: () => _continueTo(context, ref, '/'),
-          child: Text(strings.redesignBrowseGuest),
-        ),
-      ],
-    );
-  }
-}
-
 class _Orb extends StatelessWidget {
   const _Orb(this.diameter, this.color);
 
@@ -246,25 +141,31 @@ class _EntryHeading extends StatelessWidget {
   final String second;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: first),
-        const TextSpan(text: '\n'),
-        TextSpan(
-          text: second,
-          style: const TextStyle(color: CustomerColors.teal),
-        ),
-      ],
-    ),
-    style: const TextStyle(
-      fontSize: 36,
-      color: Colors.white,
-      height: 1.06,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -1.5,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final latin = const [
+      'en',
+      'es',
+    ].contains(Localizations.localeOf(context).languageCode);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: first),
+          if (second.isNotEmpty) const TextSpan(text: '\n'),
+          TextSpan(
+            text: second,
+            style: const TextStyle(color: CustomerColors.teal),
+          ),
+        ],
+      ),
+      style: TextStyle(
+        fontSize: 36,
+        color: Colors.white,
+        height: latin ? 1.06 : 1.35,
+        fontWeight: FontWeight.w800,
+        letterSpacing: latin ? -1.5 : 0,
+      ),
+    );
+  }
 }
 
 class _EntryLayout extends StatelessWidget {
@@ -302,11 +203,6 @@ class _EntryLayout extends StatelessWidget {
     ),
   );
 }
-
-final hasOnboardedProvider = FutureProvider<bool>((ref) async {
-  return (await ref.watch(keyValueStoreProvider).getBool(_onboardingKey)) ??
-      false;
-});
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -412,12 +308,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
   }
 
-  Future<void> _continueAsGuest() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    await _completeOnboarding(ref);
-    if (!mounted) return;
-    context.go('/');
+  void _continueAsGuest() {
+    if (!_busy) context.go('/');
   }
 
   void _changeNumber() {
@@ -640,13 +532,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             strings.redesignLoginPrompt,
                             style: const TextStyle(color: Colors.white70),
                           ),
-                          const SizedBox(height: 56),
+                          const SizedBox(height: 24),
                           Card(
                             child: Padding(
                               padding: const EdgeInsets.all(18),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  LanguagePicker(enabled: !_busy),
+                                  const SizedBox(height: 16),
                                   Text(
                                     strings.redesignMobile,
                                     style: Theme.of(

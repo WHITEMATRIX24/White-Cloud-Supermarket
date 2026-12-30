@@ -18,6 +18,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
 import { isMoneyField, parseRupees, rupeeInput, moneyLabel } from '@/features/operations/api/money';
+import { ComboDraft } from './combo-draft';
+import { actionNote, reasonOptions } from './action-guidance';
 import { StructuredField } from './structured-field';
 import { hasLookup, LookupField } from './lookup-field';
 import { ProductDecisionFields, decisionName, isProductDecision } from './product-decision-fields';
@@ -126,7 +128,8 @@ export function commandFor(form: ActionForm, input: FormData, store?: string): C
       payload[field.key] = entry.name;
       continue;
     }
-    const value = String(entry ?? '').trim();
+    const value = String(entry ?? '').trim() ||
+      (field.key === 'reason' && !field.choices ? actionNote(form.path) : '');
     if (field.location === 'path') {
       params[field.key] = value;
       continue;
@@ -196,7 +199,6 @@ export function ActionDialog({
   reloadRecord: () => Promise<RecordRow | null>;
 }) {
   const [command, setCommand] = useState<Command | null>(null);
-  const [priceAttested, setPriceAttested] = useState(false);
   const pricing = form.path.includes('/manager/prices/');
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
@@ -207,13 +209,13 @@ export function ActionDialog({
     expires_at: string;
   } | null>(null);
   const cache = useQueryClient();
+  const combo = form.path.endsWith('/combo-recipes');
   const guided = isProductDecision(form.path) && !!record && !!store;
 
   function review(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setProblem('');
     try {
-      setPriceAttested(false);
       setCommand(commandFor(form, new FormData(event.currentTarget), store));
     } catch (error) {
       setProblem((error as Error).message);
@@ -221,7 +223,7 @@ export function ActionDialog({
   }
 
   async function confirm() {
-    if (!command || pending || revisionConflict || (pricing && !priceAttested)) return;
+    if (!command || pending || revisionConflict) return;
     setPending(true);
     setProblem('');
     try {
@@ -275,7 +277,7 @@ export function ActionDialog({
     >
       <DialogContent
         className={
-          guided
+          guided || combo
             ? 'max-h-[90dvh] overflow-y-auto sm:max-w-3xl'
             : 'max-h-[90dvh] overflow-y-auto sm:max-w-xl'
         }
@@ -286,14 +288,16 @@ export function ActionDialog({
             ? form.path.includes('/approval/')
               ? 'Review product data'
               : 'Check product authenticity'
-            : form.title}
+            : form.path.endsWith('/payout-evidence') ? 'Record payout' : form.title}
         </DialogTitle>
-        <DialogDescription>
-          {command
-            ? 'Step 2 of 2: Check the proposed change before confirming.'
+        <DialogDescription className={form.path.endsWith('/payout-evidence') ? '' : 'sr-only'}>
+          {form.path.endsWith('/payout-evidence')
+            ? 'Record a completed payment only. This does not send money.'
+            : command
+            ? 'Check the change before saving.'
             : guided
               ? 'Review the product, select supporting evidence and confirm your decision.'
-              : 'Step 1 of 2: Complete only the missing information. Known record references are filled automatically.'}
+              : 'Complete the required fields.'}
         </DialogDescription>
         {problem && (
           <p
@@ -346,6 +350,24 @@ export function ActionDialog({
               <Button onClick={onClose}>Back to records</Button>
             )}
           </div>
+        ) : combo ? (
+          store ? (
+            <>
+              <ComboDraft key={store} store={store} locked={!!command} review={review} />
+              {command && (
+                <div className='flex justify-end gap-2'>
+                  <Button variant='outline' disabled={pending || !!problem} onClick={() => setCommand(null)}>
+                    Edit draft
+                  </Button>
+                  <Button onClick={confirm} disabled={pending}>
+                    {pending ? 'Saving…' : problem ? 'Retry same request' : 'Save combo draft'}
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <p>Select a store to create a combo.</p>
+          )
         ) : command ? (
           <div className='grid gap-4'>
             <dl className='bg-muted/30 grid gap-3 rounded-lg border p-4 break-words sm:grid-cols-2'>
@@ -373,22 +395,9 @@ export function ActionDialog({
                   </div>
                 ))}
             </dl>
-            {pricing && (
-              <label className='rounded-lg border p-3 text-sm flex items-start gap-2'>
-                <input
-                  type='checkbox'
-                  checked={priceAttested}
-                  disabled={pending}
-                  onChange={(e) => setPriceAttested(e.target.checked)}
-                />
-                I verified that the selling price is exactly{' '}
-                {formatValue('price_paise', command.values.price_paise)} in rupees, and I intend any
-                resulting discount.
-              </label>
-            )}
             <Button
               onClick={confirm}
-              disabled={pending || (pricing && !priceAttested)}
+              disabled={pending}
               className='w-full sm:w-auto sm:justify-self-end'
             >
               {pending
@@ -397,7 +406,10 @@ export function ActionDialog({
                   ? 'Retry same request'
                   : guided
                     ? 'Confirm ' + decisionName(String(command.values.action)).toLowerCase()
-                    : 'Confirm operation'}
+                    : pricing ? 'Save price ' + formatValue('price_paise', command.values.price_paise)
+                    : form.path.endsWith('/payout-evidence') ? 'Confirm payout recorded'
+                    : form.path.endsWith('/refund') ? 'Approve refund ' + formatValue('amount_paise', command.values.amount_paise)
+                    : 'Confirm'}
             </Button>
           </div>
         ) : guided && record && store ? (
@@ -412,6 +424,13 @@ export function ActionDialog({
             {form.fields.map((field) => {
               const id = 'operation-' + field.location + '-' + field.key;
               if (field.key === 'replace_price_id') return null;
+              if (field.key === 'reason' && !field.choices && actionNote(form.path)) {
+                return <details key={id} className='text-sm'>
+                  <summary className='cursor-pointer font-medium text-primary'>Add a note</summary>
+                  <Textarea name='reason' aria-label='Optional note' rows={2} className='mt-2'
+                    placeholder={actionNote(form.path)} />
+                </details>;
+              }
               const original = initial(field, freshRecord ?? record, form.path);
               let value =
                 isMoneyField(field.key) && original !== ''
@@ -423,6 +442,16 @@ export function ActionDialog({
                   value = new Date(timestamp.getTime() - timestamp.getTimezoneOffset() * 60000)
                     .toISOString()
                     .slice(0, 16);
+              }
+              if (
+                field.key === 'reason' &&
+                form.path.endsWith('/support-cases/{case_id}/refund') &&
+                record?.category
+              ) {
+                return (
+                  <input key={id} type='hidden' name='reason'
+                    value={'Refund approved for ' + String(record.category).toLowerCase().replaceAll('_', ' ')} />
+                );
               }
               if (
                 record &&
@@ -476,7 +505,12 @@ export function ActionDialog({
                       {isMoneyField(field.key) ? moneyLabel(field.key) : label(field.key)}
                     </Label>
                   )}
-                  {field.children || field.item ? (
+                  {field.key === 'payout_reference' ? (
+                    <input id={id} name={field.key} required pattern='[A-Za-z0-9_\-]{8,96}'
+                      className='h-10 rounded-md border bg-background px-3'
+                      placeholder='Transaction ID or cash receipt number'
+                      title='Use 8 to 96 letters, numbers, hyphens or underscores' />
+                  ) : field.children || field.item ? (
                     <StructuredField id={id} field={field} store={store} />
                   ) : options ? (
                     <select
@@ -501,15 +535,23 @@ export function ActionDialog({
                       value={value}
                       required={required}
                     />
+                  ) : field.key === 'reason' && reasonOptions(form.path).length ? (
+                    <>
+                      <Input id={id} list={id + '-options'} name={field.key}
+                        required={required} placeholder='Choose or type a reason' />
+                      <datalist id={id + '-options'}>
+                        {reasonOptions(form.path).map(option => <option key={option} value={option}>{option}</option>)}
+                      </datalist>
+                    </>
                   ) : ['reason', 'message', 'review_reason', 'decision_reason'].includes(
                       field.key
                     ) ? (
                     <Textarea
                       id={id}
                       name={field.key}
-                      defaultValue={value}
+                      defaultValue={field.key.includes('reason') ? '' : value}
                       required={required}
-                      rows={4}
+                      rows={2}
                       placeholder={
                         field.key === 'message' ? 'Write the message' : 'Explain the decision'
                       }
@@ -567,7 +609,7 @@ export function ActionDialog({
               </p>
             )}
             <Button type='submit' className='w-full sm:w-auto sm:justify-self-end'>
-              Review operation
+              Review
             </Button>
           </form>
         )}

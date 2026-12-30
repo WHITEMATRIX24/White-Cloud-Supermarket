@@ -16,6 +16,7 @@ import 'package:white_cloud_customer/features/shopping/presentation/feed_prefere
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
+import 'package:white_cloud_customer/l10n/language.dart';
 
 class AccountPage extends ConsumerWidget {
   const AccountPage({super.key});
@@ -153,6 +154,13 @@ class AccountPage extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
+                _AccountLink(
+                  icon: Icons.favorite_border,
+                  title: strings.myShopping,
+                  subtitle: strings.shoppingLists,
+                  onTap: () => context.push('/saved'),
+                ),
+                const Divider(indent: 14, endIndent: 14),
                 _AccountLink(
                   icon: Icons.settings_outlined,
                   title: strings.appearancePreferences,
@@ -394,6 +402,11 @@ class AccountPreferencesPage extends StatelessWidget {
           Card(
             child: Column(
               children: [
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: LanguagePicker(),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
                 _AccountLink(
                   icon: Icons.settings_brightness_outlined,
                   title: strings.appearanceTitle,
@@ -622,7 +635,7 @@ class _DeviceAlertSettings extends ConsumerStatefulWidget {
 class _DeviceAlertSettingsState extends ConsumerState<_DeviceAlertSettings> {
   bool? _enabled;
   bool _busy = false;
-  String? _message;
+  AlertResult? _message;
 
   @override
   void initState() {
@@ -635,7 +648,7 @@ class _DeviceAlertSettingsState extends ConsumerState<_DeviceAlertSettings> {
       final value = await ref.read(pushClientProvider).optedIn();
       if (mounted) setState(() => _enabled = value);
     } on Exception {
-      if (mounted) setState(() => _message = context.l10n.shopRetry);
+      if (mounted) setState(() => _message = AlertResult.failed);
     }
   }
 
@@ -691,7 +704,14 @@ class _DeviceAlertSettingsState extends ConsumerState<_DeviceAlertSettings> {
           if (_message != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text(_message!),
+              child: Text(switch (_message!) {
+                AlertResult.denied => strings.alertsPermissionDenied,
+                AlertResult.signIn => strings.alertsSignIn,
+                AlertResult.enabled => strings.alertsEnabled,
+                AlertResult.disabled => strings.alertsDisabled,
+                AlertResult.unavailable => strings.cloudUnavailable,
+                AlertResult.failed => strings.alertsUpdateFailed,
+              }),
             ),
         ],
       ),
@@ -720,17 +740,6 @@ class InboxPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.l10n;
-    String title(String event) => switch (event) {
-      'DELIVERY_RESCHEDULED' => strings.noticeDeliveryRescheduled,
-      'ORDER_CONFIRMED' => strings.noticeOrderConfirmed,
-      'ORDER_DISPATCHED' => strings.noticeDispatched,
-      'DELIVERY_FAILED' => strings.noticeDeliveryFailed,
-      'ORDER_CANCELLED' => strings.noticeCancelled,
-      'PAYMENT_PAID' => strings.noticePaid,
-      'REFUND_INITIATED' => strings.noticeRefundStarted,
-      'REFUND_SETTLED' => strings.noticeRefundSettled,
-      _ => strings.notificationInbox,
-    };
     return ShopPage(
       title: strings.notificationInbox,
       child: ShopAsync(
@@ -754,8 +763,10 @@ class InboxPage extends ConsumerWidget {
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.notifications_none),
-                    title: Text(title(item.event)),
-                    subtitle: Text('${item.reference} · ${dateLabel(item.at)}'),
+                    title: Text(strings.noticeLabel(item.event)),
+                    subtitle: Text(
+                      '${item.reference} · ${dateLabel(context, item.at)}',
+                    ),
                     trailing: item.orderId == null
                         ? null
                         : const Icon(Icons.chevron_right),
@@ -784,7 +795,11 @@ final _casesProvider = FutureProvider.autoDispose<List<SupportCase>>((
     cases.addAll(page);
     after = page.length == 25 ? page.last.id : null;
   } while (after != null && ref.mounted);
-  return cases;
+  const finished = {'RESOLVED', 'CLOSED'};
+  return [
+    ...cases.where((item) => !finished.contains(item.state)),
+    ...cases.where((item) => finished.contains(item.state)),
+  ];
 });
 
 final _caseProvider = FutureProvider.autoDispose.family<SupportCase, String>((
@@ -809,38 +824,124 @@ final _caseProvider = FutureProvider.autoDispose.family<SupportCase, String>((
 class SupportCasesPage extends ConsumerWidget {
   const SupportCasesPage({super.key});
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ShopPage(
-    title: context.l10n.supportTitle,
-    child: ShopAsync(
-      ref.watch(_casesProvider),
-      retry: () => ref.invalidate(_casesProvider),
-      builder: (cases) => cases.isEmpty
-          ? EmptyView(
-              message: context.l10n.supportEmpty,
-              icon: Icons.support_agent,
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-              itemCount: cases.length,
-              itemBuilder: (context, index) {
-                final record = cases[index];
-                return Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.support_agent_outlined),
-                    title: Text(statusLabel(record.category)),
-                    subtitle: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: StatusPill(statusLabel(record.state)),
+  Future<void> _chooseOrder(BuildContext context) async {
+    final orderId = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) => ShopAsync(
+          ref.watch(orderHistoryProvider),
+          retry: () => ref.invalidate(orderHistoryProvider),
+          builder: (orders) => orders.isEmpty
+              ? EmptyView(
+                  message: context.l10n.orderHistoryEmpty,
+                  icon: Icons.receipt_long,
+                )
+              : ListView(
+                  children: [
+                    ListTile(
+                      title: Text(
+                        context.l10n.redesignMyOrders,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/account/support/${record.id}'),
-                  ),
-                );
-              },
+                    for (final summary in orders)
+                      ListTile(
+                        leading: const Icon(Icons.receipt_long_outlined),
+                        title: Text(
+                          compactOrderReference(summary.order.reference),
+                        ),
+                        subtitle: Text(
+                          '${dateLabel(context, summary.createdAt)} · ${money(summary.payable)}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.pop(context, summary.order.id),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+    if (orderId != null && context.mounted) {
+      await context.push('/orders/$orderId/support');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cases = ref.watch(_casesProvider);
+    final orders = {
+      if (cases.value?.isNotEmpty ?? false)
+        for (final item
+            in ref.watch(orderHistoryProvider).value ?? const <OrderSummary>[])
+          item.order.id: item,
+    };
+    return ShopPage(
+      title: context.l10n.supportTitle,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _chooseOrder(context),
+                icon: const Icon(Icons.support_agent),
+                label: Text(context.l10n.supportCreate),
+              ),
             ),
-    ),
-  );
+          ),
+          Expanded(
+            child: ShopAsync(
+              cases,
+              retry: () => ref.invalidate(_casesProvider),
+              builder: (cases) => cases.isEmpty
+                  ? EmptyView(
+                      message: context.l10n.supportEmpty,
+                      icon: Icons.support_agent,
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(BrandMetrics.spacingMd),
+                      itemCount: cases.length,
+                      itemBuilder: (context, index) {
+                        final record = cases[index];
+                        final order = orders[record.orderId];
+                        return Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.support_agent_outlined),
+                            title: Text(
+                              context.l10n.statusLabel(record.category),
+                            ),
+                            isThreeLine: order != null,
+                            subtitle: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (order != null)
+                                    Text(
+                                      '${compactOrderReference(order.order.reference)} · ${dateLabel(context, order.createdAt)}',
+                                    ),
+                                  StatusPill(
+                                    context.l10n.statusLabel(record.state),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () =>
+                                context.push('/account/support/${record.id}'),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class SupportFormPage extends ConsumerStatefulWidget {
@@ -985,18 +1086,36 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
               children: [
                 Expanded(
                   child: Text(
-                    statusLabel(record.category),
+                    context.l10n.statusLabel(record.category),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                StatusPill(statusLabel(record.state)),
+                StatusPill(context.l10n.statusLabel(record.state)),
               ],
             ),
           ),
+          if (record.orderReference case final reference?)
+            TextButton.icon(
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(compactOrderReference(reference)),
+              onPressed: () => context.push('/orders/${record.orderId}'),
+            ),
+          if (record.refundStatus case final refund?)
+            Text(
+              [
+                strings.statusLabel('REFUND'),
+                if (record.refundAmount case final amount?) money(amount),
+                strings.statusLabel(
+                  refund == 'PAYOUT_REQUIRED' ? 'REFUND_PENDING' : refund,
+                ),
+              ].join(' · '),
+            ),
           if (record.returnStatus case final status?)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text('Return: ${statusLabel(status)}'),
+              child: Text(
+                '${context.l10n.stateProductReturn} - ${context.l10n.statusLabel(status)}',
+              ),
             ),
           const Divider(height: 1),
           Expanded(
@@ -1049,7 +1168,7 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                           ),
                           const SizedBox(height: 5),
                           Text(
-                            dateLabel(message.at),
+                            dateLabel(context, message.at),
                             style: TextStyle(
                               fontSize: 11,
                               color: message.sender == 'CUSTOMER'
@@ -1112,30 +1231,33 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (record == null) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: _category,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: strings.supportCategory,
-                    ),
-                    items: [
+                  Text(
+                    strings.supportCategory,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
                       for (final category in _categories)
-                        DropdownMenuItem(
-                          value: category,
-                          child: Text(statusLabel(category)),
+                        ChoiceChip(
+                          selected: _category == category,
+                          label: Text(strings.statusLabel(category)),
+                          onSelected: _busy
+                              ? null
+                              : (selected) {
+                                  if (!selected) return;
+                                  setState(() {
+                                    _category = category;
+                                    _returnItems.clear();
+                                    _error = null;
+                                  });
+                                },
                         ),
                     ],
-                    onChanged: _busy
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              setState(() {
-                                _category = value;
-                                _returnItems.clear();
-                              });
-                            }
-                          },
                   ),
+                  const SizedBox(height: 12),
                   if (_category == 'RETURN' && widget.orderId != null)
                     ShopAsync(
                       ref.watch(orderProvider(widget.orderId!)),
@@ -1144,16 +1266,28 @@ class _SupportFormPageState extends ConsumerState<SupportFormPage> {
                       builder: (order) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text('Choose products and return quantities'),
+                          Text(
+                            context
+                                .l10n
+                                .displayChooseProductsAndReturnQuantities,
+                          ),
                           if (order.summary.order.status != 'DELIVERED')
-                            const Text('Returns are available after delivery.'),
+                            Text(
+                              context
+                                  .l10n
+                                  .displayReturnsAreAvailableAfterDelivery,
+                            ),
                           if (order.summary.order.status == 'DELIVERED')
                             for (final line in order.lines.where(
                               (l) => l.skuId != null && (l.fulfilled ?? 0) > 0,
                             ))
                               Row(
                                 children: [
-                                  Expanded(child: Text(line.name)),
+                                  Expanded(
+                                    child: Text(
+                                      context.l10n.productLabel(line.name),
+                                    ),
+                                  ),
                                   IconButton(
                                     onPressed:
                                         _busy ||

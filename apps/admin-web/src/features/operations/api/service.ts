@@ -1,5 +1,11 @@
 export type RecordRow = Record<string, unknown>;
 
+const offerErrors: Record<string, string> = {
+  COMBO_TAX_CONFIGURATION_REQUIRED: 'Check the selected products. Each needs a current, reviewed tax-inclusive price profile.',
+  COMBO_COMPONENT_UNAVAILABLE: 'A product is unavailable in this store. Check its stock and selling price.',
+  COMBO_PRICE_INVALID: 'Choose a price within the regular total that splits evenly across the units.'
+};
+
 export class GatewayError extends Error {
   constructor(
     public status: number,
@@ -7,7 +13,7 @@ export class GatewayError extends Error {
     public reasons: string[] = []
   ) {
     super(
-      code?.replaceAll('_', ' ').toLowerCase() ??
+      offerErrors[code ?? ''] ?? code?.replaceAll('_', ' ').toLowerCase() ??
         (status === 401
           ? 'Your session has expired.'
           : status === 403

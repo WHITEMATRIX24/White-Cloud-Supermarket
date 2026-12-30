@@ -16,6 +16,22 @@ abstract final class CustomerColors {
   static const gradient = LinearGradient(colors: [violet, deep]);
 }
 
+abstract final class CustomerType {
+  static const body = 'DM Sans';
+  static const heading = 'Plus Jakarta Sans';
+  static const price = TextStyle(
+    fontFamily: heading,
+    fontWeight: FontWeight.w800,
+    fontFeatures: [FontFeature.tabularFigures()],
+    letterSpacing: -.4,
+  );
+  static const badge = TextStyle(
+    fontFamily: heading,
+    fontWeight: FontWeight.w700,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+}
+
 abstract final class AppTheme {
   static ThemeData light() => _build(false);
   static ThemeData dark() => _build(true);
@@ -31,7 +47,11 @@ abstract final class AppTheme {
     final lavender = dark ? const Color(0xff3a345f) : CustomerColors.lavender;
     final border = dark ? const Color(0xff45425e) : CustomerColors.border;
     final mint = dark ? const Color(0xff174d48) : CustomerColors.mint;
-    final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
+    final text = base.textTheme.apply(
+      fontFamily: CustomerType.body,
+      bodyColor: ink,
+      displayColor: ink,
+    );
     final field = OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
       borderSide: BorderSide(color: border),
@@ -56,23 +76,48 @@ abstract final class AppTheme {
         surfaceContainerHighest: lavender,
         outlineVariant: border,
       ),
+      primaryTextTheme: base.primaryTextTheme.apply(
+        fontFamily: CustomerType.body,
+      ),
       textTheme: text.copyWith(
+        displayLarge: text.displayLarge?.copyWith(
+          fontFamily: CustomerType.heading,
+          fontWeight: FontWeight.w800,
+        ),
+        displayMedium: text.displayMedium?.copyWith(
+          fontFamily: CustomerType.heading,
+          fontWeight: FontWeight.w800,
+        ),
+        displaySmall: text.displaySmall?.copyWith(
+          fontFamily: CustomerType.heading,
+          fontWeight: FontWeight.w800,
+        ),
+        headlineLarge: text.headlineLarge?.copyWith(
+          fontFamily: CustomerType.heading,
+          fontWeight: FontWeight.w700,
+        ),
         headlineMedium: text.headlineMedium?.copyWith(
+          fontFamily: CustomerType.heading,
           fontWeight: FontWeight.w800,
           letterSpacing: -1,
         ),
         headlineSmall: text.headlineSmall?.copyWith(
+          fontFamily: CustomerType.heading,
           fontSize: 25,
           fontWeight: FontWeight.w800,
           letterSpacing: -.7,
         ),
         titleLarge: text.titleLarge?.copyWith(
+          fontFamily: CustomerType.heading,
           fontSize: 20,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -.4,
         ),
-        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        labelLarge: text.labelLarge?.copyWith(
+          fontFamily: CustomerType.heading,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: canvas,
@@ -82,6 +127,7 @@ abstract final class AppTheme {
         centerTitle: false,
         elevation: 0,
         titleTextStyle: TextStyle(
+          fontFamily: CustomerType.heading,
           color: ink,
           fontSize: 21,
           fontWeight: FontWeight.w800,
@@ -108,7 +154,7 @@ abstract final class AppTheme {
         focusedBorder: field.copyWith(
           borderSide: BorderSide(color: primary, width: 1.5),
         ),
-        hintStyle: TextStyle(color: muted),
+        hintStyle: TextStyle(fontFamily: CustomerType.body, color: muted),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -134,12 +180,20 @@ abstract final class AppTheme {
         color: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected) ? mint : lavender,
         ),
-        secondaryLabelStyle: TextStyle(color: ink, fontWeight: FontWeight.w700),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: CustomerType.body,
+          color: ink,
+          fontWeight: FontWeight.w700,
+        ),
         backgroundColor: surface,
         selectedColor: lavender,
         side: BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+        labelStyle: TextStyle(
+          fontFamily: CustomerType.body,
+          color: ink,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       dividerTheme: DividerThemeData(color: border, space: 1),
     );

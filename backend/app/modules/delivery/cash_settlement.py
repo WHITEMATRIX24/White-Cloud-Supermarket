@@ -155,6 +155,8 @@ async def resolve_variance(
     actor: UUID,
     key: UUID,
     body: CashVarianceReview,
+    *,
+    super_admin: bool = False,
 ) -> SettlementView:
     await lock_operating_store(db, store)
     row = await db.get(CashSettlement, identifier, with_for_update=True)
@@ -162,7 +164,7 @@ async def resolve_variance(
         raise CommandProblem(404, "CASH_SETTLEMENT_NOT_FOUND")
     if row.state != "VARIANCE":
         raise CommandProblem(409, "CASH_SETTLEMENT_VARIANCE_NOT_OPEN")
-    if row.received_by == actor:
+    if row.received_by == actor and not super_admin:
         raise CommandProblem(403, "CASH_VARIANCE_REQUIRES_SEPARATE_REVIEWER")
     row.state = "VARIANCE_RESOLVED"
     row.reviewed_at = datetime.now(UTC)

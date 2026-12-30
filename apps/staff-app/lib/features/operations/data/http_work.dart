@@ -33,6 +33,7 @@ class HttpWork implements WorkRepository {
     final json = jsonObject(body);
     return (
       task: _task(json),
+      packs: decodePacks(json),
       revision: json['order_revision'] as int,
       requiredUnits: jsonList(json['lines'] ?? const []).fold<int>(0, (
         sum,
@@ -298,6 +299,7 @@ class HttpWork implements WorkRepository {
         final payment = json['collected_payment'] as Json?;
         return (
           task: _task(json),
+          packs: decodePacks(json),
           revision: json['order_revision'] as int,
           attempt: attempt?['id'] as String?,
           outstandingBags: json['outstanding_bags'] as int,
@@ -470,6 +472,15 @@ class HttpWork implements WorkRepository {
   @override
   void cancelReads() => _reads.cancel();
 }
+
+List<OrderedPack> decodePacks(Json data) => [
+  for (final entry in jsonList(data['packs'] ?? const []))
+    (
+      name: jsonObject(entry)['name'] as String,
+      quantity: jsonObject(entry)['quantity'] as int,
+      contents: jsonList(jsonObject(entry)['contents']).cast<String>(),
+    ),
+];
 
 String? _comboProductName(Map<String, dynamic> row) {
   final name = row['product_name'] as String?;

@@ -17,7 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
 from app.modules.catalogue.locks import lock_sku as lock_sku
-from app.modules.catalogue.models import Category, Product, ProductLabelVersion, ProductVersion, Sku
+from app.modules.catalogue.models import (
+    COMBO_CATEGORY_ID,
+    Category,
+    Product,
+    ProductLabelVersion,
+    ProductVersion,
+    Sku,
+)
 from app.modules.catalogue.publication_models import (
     CategoryPublicationPolicy,
     ProductVersionContributor,
@@ -230,12 +237,21 @@ def missing_label_fields(
     )
 
 
+def custom_offer(sku: Sku) -> bool:
+    return (
+        sku.product_type == "CUSTOM_COMBO"
+        and sku.sku_code.startswith("COMBO-")
+        and sku.combo_revision > 0
+    )
+
+
 async def assess_version(
     db: AsyncSession, version: ProductVersion, *, lock_policy: bool = False
 ) -> tuple[list[str], CategoryPublicationPolicy | None, LabelContent | None]:
     sku = await db.get(Sku, version.sku_id)
     product = await db.get(Product, sku.product_id)
-    category = await db.get(Category, version.category_id) if version.category_id else None
+    category_id = COMBO_CATEGORY_ID if custom_offer(sku) else version.category_id
+    category = await db.get(Category, category_id) if category_id else None
     policy = (
         await db.get(
             CategoryPublicationPolicy,
@@ -256,7 +272,7 @@ async def assess_version(
                 version.brand,
                 version.net_quantity,
                 version.quantity_unit,
-                version.tax_classification_id,
+                version.tax_classification_id or custom_offer(sku),
             )
         )
         or version.mrp_paise is None
@@ -298,3 +314,30 @@ async def shelf_life_policy(
             with_for_update={"read": True} if lock else None,
         )
     return policy, bool(label and label.is_packaged_food)
+
+
+async def inventory_product_names(
+    db: AsyncSession, version_ids: set[UUID], sku_ids: set[UUID]
+) -> tuple[dict[UUID, str], dict[UUID, str]]:
+    """Resolve exact batch versions and the latest name for SKU-level findings."""
+    versions = {}
+    products = {}
+    if version_ids:
+        rows = await db.scalars(select(ProductVersion).where(ProductVersion.id.in_(version_ids)))
+        versions = {row.id: row.catalogue_name for row in rows}
+    if sku_ids:
+        latest = (
+            select(ProductVersion.sku_id, func.max(ProductVersion.version).label("version"))
+            .where(ProductVersion.sku_id.in_(sku_ids))
+            .group_by(ProductVersion.sku_id)
+            .subquery()
+        )
+        rows = await db.scalars(
+            select(ProductVersion).join(
+                latest,
+                (ProductVersion.sku_id == latest.c.sku_id)
+                & (ProductVersion.version == latest.c.version),
+            )
+        )
+        products = {row.sku_id: row.catalogue_name for row in rows}
+    return versions, products

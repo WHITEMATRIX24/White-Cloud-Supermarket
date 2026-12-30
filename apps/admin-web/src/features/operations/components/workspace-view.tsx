@@ -1,5 +1,6 @@
 'use client';
 
+import { InventoryHealth } from './inventory-health';
 import { BatchGroups } from './batch-groups';
 import { BannerManager } from './banner-manager';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import {
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu';
 import { CashReceiptPanel } from './cash-receipt-panel';
+import { RecoveryPanel } from './recovery-panel';
 import { DamageDisposalPanel } from './damage-disposal-panel';
 import { RecordViewControls, useRecordView } from './record-view-controls';
 import { AdvancedRecordFilters, serverSorts } from './advanced-record-filters';
@@ -86,6 +88,7 @@ function allowsRecordAction(form: ActionForm, record: RecordRow): boolean {
   return true;
 }
 export function WorkspaceView({
+  superAdmin = false,
   views,
   store,
   stores,
@@ -99,6 +102,7 @@ export function WorkspaceView({
   initialFilters
 }: {
   views: OperationalView[];
+  superAdmin?: boolean;
   store?: string;
   stores: Store[];
   identity: string;
@@ -138,6 +142,26 @@ export function WorkspaceView({
   }
   const view = views[index];
   if (!view) return <p>There are no available records for this workspace.</p>;
+  if (inventoryWorkspace && ['Exceptions', 'Reconciliation'].includes(view.title)) {
+    const paths = views.flatMap((entry) => entry.forms.map((form) => form.path));
+    return store ? (
+      <div className='grid min-w-0 gap-4'>
+        <InventoryAreaNavigation
+          store={store}
+          current={view.title}
+          available={availableInventoryViews}
+        />
+        <InventoryHealth
+          key={[identity, store, view.title, initialRecord].join('/')}
+          store={store}
+          identity={identity}
+          actions={paths}
+          history={view.title === 'Reconciliation'}
+          record={initialRecord}
+        />
+      </div>
+    ) : <p>Select a store to check inventory.</p>;
+  }
   if (view.path === '/v1/fulfilment/stores/{store_id}/pick-tasks')
     return store ? (
       <FulfilmentCentre
@@ -193,7 +217,9 @@ export function WorkspaceView({
         </div>
       </section>
       {view.title === 'Mobile push deliveries' && store && <PushStatus store={store} />}
-      {view.title === 'Cash settlements' && store && <CashReceiptPanel store={store} />}
+      {view.title === 'Cash settlements' && store && (
+        <CashReceiptPanel store={store} superAdmin={superAdmin} />
+      )}
       {store && (view.path === categoryPath || view.path === categoryRequestPath) ? (
         <CategoryManager
           key={store + view.path}
@@ -214,7 +240,7 @@ export function WorkspaceView({
       ) : (
         <RecordList
           key={view.title}
-          {...{ view, store, stores, identity }}
+          {...{ view, store, stores, identity, superAdmin }}
           initialSearch={
             view.searchOrders || (view.searchLabel && view.title === initialView)
               ? orderReference
@@ -231,6 +257,7 @@ export function WorkspaceView({
 }
 
 function RecordList({
+  superAdmin,
   view,
   store,
   stores,
@@ -245,6 +272,7 @@ function RecordList({
   store?: string;
   stores: Store[];
   identity: string;
+  superAdmin: boolean;
   initialSearch: string;
   initialRecord?: string;
   initialCursor?: string;
@@ -458,7 +486,7 @@ function RecordList({
     setActionContext(null);
     setRecord(null);
     setDismissed(true);
-    setNotice('Change saved successfully. The list has been refreshed.');
+    setNotice('Saved');
     void result.refetch();
   };
   return (
@@ -538,6 +566,7 @@ function RecordList({
             .filter(
               (form) =>
                 !form.fields.some((field) => field.location === 'path') &&
+                view.title !== 'Combo assemblies' &&
                 !(store && view.title === 'Cash settlements' && form.path === view.path)
             )
             .map((form) => (
@@ -589,7 +618,6 @@ function RecordList({
           </details>
         )}
         <div>
-          {isLots && (
             <button
               type='button'
               className='mt-2 text-xs font-medium text-primary'
@@ -598,8 +626,7 @@ function RecordList({
             >
               {showSaved ? 'Hide saved views' : 'Saved views'}
             </button>
-          )}
-          {(!isLots || showSaved) && (
+          {showSaved && (
             <div className='mt-2 flex flex-wrap items-center gap-2'>
               <Button size='sm' variant='outline' onClick={savePreference}>
                 Save view
@@ -622,8 +649,7 @@ function RecordList({
                 Forget saved view
               </Button>
               <span role='status' className='text-xs text-muted-foreground'>
-                {preferenceNotice ||
-                  'Saved views are scoped to this account, store and browser. Search text is not saved.'}
+                {preferenceNotice || 'Saved on this browser for this store.'}
               </span>
             </div>
           )}
@@ -641,6 +667,10 @@ function RecordList({
         }}
       />
       {!!view.serverFilters?.length && (
+        <details className='border-b px-4 py-3'>
+          <summary className='cursor-pointer text-sm font-medium'>
+            Filter all records {Object.values(serverFilters).some(Boolean) ? '· Active' : ''}
+          </summary>
         <form
           className='flex flex-wrap items-end gap-3 border-b p-4'
           onSubmit={(event) => {
@@ -695,6 +725,7 @@ function RecordList({
             Apply filters
           </Button>
         </form>
+        </details>
       )}
       {notice && (
         <p className='text-muted-foreground p-4 text-sm' role='status'>
@@ -896,6 +927,7 @@ function RecordList({
       )}
       {currentRecord && !action && (
         <RecordWorkspace
+          superAdmin={superAdmin}
           view={view}
           record={currentRecord}
           store={store}
@@ -938,6 +970,7 @@ function RecordList({
 }
 
 function RecordWorkspace({
+  superAdmin,
   view,
   record,
   store,
@@ -950,6 +983,7 @@ function RecordWorkspace({
   record: RecordRow;
   store?: string;
   identity: string;
+  superAdmin: boolean;
   stores: Store[];
   onClose: () => void;
   onAction: (form: ActionForm, context?: RecordRow) => void;
@@ -973,6 +1007,7 @@ function RecordWorkspace({
   const taskFirst = [
     'Counts',
     'Adjustment and disposal requests',
+    'Recovered items',
     'Cash settlements',
     'Support cases',
     'Delivery tasks',
@@ -985,7 +1020,7 @@ function RecordWorkspace({
     (d) => typeof record[d.key] === 'string' && !(guidedProduct && d.path.endsWith('/media'))
   );
   const forms = view.forms.filter((form) => {
-    if (historicalProduct) return false;
+    if (historicalProduct || Array.isArray(record.recovery)) return false;
     if (!allowsRecordAction(form, record)) return false;
     if (
       view.title === 'Order payments' &&
@@ -1236,6 +1271,9 @@ function RecordWorkspace({
                   </Link>
                 </div>
               )}
+              {Array.isArray(record.recovery) && store && (
+                <RecoveryPanel key={String(record.id)} record={record} store={store} identity={identity} />
+              )}
               {view.title === 'Damage observations' && store && typeof record.id === 'string' && (
                 <DamageDisposalPanel
                   key={record.id}
@@ -1246,6 +1284,7 @@ function RecordWorkspace({
               )}
               {view.title === 'Support cases' && store && typeof record.id === 'string' && (
                 <SupportChat
+                  superAdmin={superAdmin}
                   key={record.id}
                   store={store}
                   id={record.id}
@@ -1323,11 +1362,7 @@ function RecordWorkspace({
           )}
           {tab === 'actions' && (
             <section className='rounded-xl border bg-card p-4 space-y-3'>
-              <h3 className='font-semibold'>Choose what you want to change</h3>
-              <p className='text-sm text-muted-foreground'>
-                The server checks authorization, current state and required approvals before saving.
-                Select an action to review the form.
-              </p>
+              <h3 className='font-semibold'>Actions</h3>
               <div className='grid gap-3 sm:grid-cols-2'>
                 {forms.map((form) => (
                   <button

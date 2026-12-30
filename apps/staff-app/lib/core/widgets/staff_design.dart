@@ -60,7 +60,7 @@ class StaffPrimaryButton extends StatelessWidget {
                 width: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.4,
-                  color: Colors.white,
+                  color: StaffColors.indigo,
                 ),
               )
             : Row(
@@ -643,7 +643,7 @@ class StaffNoticeBanner extends StatelessWidget {
                       Text(
                         body!,
                         style: TextStyle(
-                          color: fg.withValues(alpha: 0.9),
+                          color: fg,
                           fontSize: 12.8,
                           height: 1.35,
                         ),
@@ -913,7 +913,7 @@ class StaffScannerCard extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       child: Container(
-        height: 214,
+        constraints: const BoxConstraints(minHeight: 214),
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -927,6 +927,7 @@ class StaffScannerCard extends StatelessWidget {
           children: [
             Text(
               topLabel,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 13.5,
@@ -949,6 +950,7 @@ class StaffScannerCard extends StatelessWidget {
             ),
             Text(
               bottomLabel,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 color: Color(0xffd0cef0),
                 fontSize: 12.5,

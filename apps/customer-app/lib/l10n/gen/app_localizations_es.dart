@@ -9,6 +9,22 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get language => 'Idioma';
+
+  @override
+  String get chooseLanguage => 'Elige tu idioma';
+
+  @override
+  String get languageSaveFailed =>
+      'No se pudo guardar el idioma. Inténtalo de nuevo.';
+
+  @override
+  String get newCloudUpdate => 'Tienes una novedad de White Cloud.';
+
+  @override
+  String get viewUpdate => 'Ver';
+
+  @override
   String get appTitle => 'White Cloud Supermarket';
 
   @override
@@ -470,6 +486,24 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cartEstSubtotal => 'Subtotal estimado de productos';
+
+  @override
+  String get cartCurrentlyUnavailable => 'No disponible actualmente';
+
+  @override
+  String get cartSavedForLater =>
+      'Los productos no disponibles se quedan en el carrito y se excluyen del total.';
+
+  @override
+  String get cartCheckoutAvailable => 'Comprar disponibles';
+
+  @override
+  String get cartSimilar => 'Ver productos similares';
+
+  @override
+  String cartUseStock(int count) {
+    return 'Usar $count disponibles';
+  }
 
   @override
   String get cartAvailability =>
@@ -1286,6 +1320,45 @@ class AppLocalizationsEs extends AppLocalizations {
       'Desliza para ver opciones similares y otras recomendaciones';
 
   @override
+  String get pickTune => 'Personalizar';
+
+  @override
+  String get pickChoose => 'Elige tus categorías favoritas';
+
+  @override
+  String get pickIntro => 'Elige categorías para ver más de lo que te gusta.';
+
+  @override
+  String get pickRestore => 'Restaurar sugerencias ocultas';
+
+  @override
+  String get pickHide => 'Ocultar esta sugerencia';
+
+  @override
+  String get pickFavourite => 'En tus favoritos';
+
+  @override
+  String get pickList => 'En tu lista';
+
+  @override
+  String get pickPurchased => 'Ya lo compraste';
+
+  @override
+  String get pickPreferred => 'Categoría elegida';
+
+  @override
+  String get pickRecent => 'Visto recientemente';
+
+  @override
+  String get pickInterest => 'Según tu actividad';
+
+  @override
+  String get pickCategory => 'Categoría que exploraste';
+
+  @override
+  String get pickPreferences => 'Configurar personalización';
+
+  @override
   String get feedForYou => 'Recomendado para ti';
 
   @override
@@ -1296,14 +1369,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get feedPrivacyBody =>
-      'Usa tus intereses en este dispositivo y compras recientes para ordenar productos. Desactiva para explorar sin personalización.';
+      'Usa tu actividad, compras recientes, favoritos, listas y categorías elegidas para recomendar productos. Al desactivar esta opción se borran tu actividad y tus preferencias de recomendaciones en este dispositivo. Se conservan tus listas y favoritos.';
 
   @override
   String get feedClear => 'Borrar intereses de navegación';
 
   @override
   String get feedClearBody =>
-      'Elimina las señales de navegación locales. Las compras recientes aún pueden influir en las recomendaciones.';
+      'Borra los productos vistos y la actividad de navegación. Se conservan tus categorías elegidas, sugerencias ocultas, compras y productos guardados.';
 
   @override
   String get comboManufacturer => 'Paquete m?ltiple';
@@ -1321,6 +1394,540 @@ class AppLocalizationsEs extends AppLocalizations {
   String get comboContents => 'Incluido en este combo';
 
   @override
+  String get buyAgain => 'Comprar de nuevo';
+
+  @override
+  String get myFavourites => 'Favoritos';
+
+  @override
+  String get shoppingLists => 'Listas de compras';
+
+  @override
+  String get recentViews => 'Vistos recientemente';
+
+  @override
+  String get myShopping => 'Mis compras';
+
+  @override
+  String get newShoppingList => 'Nueva lista';
+
+  @override
+  String get listName => 'Nombre de la lista';
+
+  @override
+  String get listExists => 'Elige otro nombre';
+
+  @override
+  String get deleteListPrompt =>
+      '¿Eliminar esta lista y sus productos guardados?';
+
+  @override
+  String get saveToList => 'Guardar en lista';
+
+  @override
+  String get addFavourite => 'Añadir a favoritos';
+
+  @override
+  String get removeFavourite => 'Quitar de favoritos';
+
+  @override
+  String get emptyFavourites =>
+      'Toca el corazón de un producto para guardarlo aquí.';
+
+  @override
+  String get emptyList =>
+      'Abre un producto y toca el icono de lista para guardarlo aquí.';
+
+  @override
+  String get emptyPurchases =>
+      'Aquí aparecerán los productos de tus ?ltimos cinco pedidos entregados.';
+
+  @override
+  String get emptyRecent => 'Aquí aparecerán los productos que abras.';
+
+  @override
+  String get disabledRecent =>
+      'El historial está desactivado en tus preferencias de personalización.';
+
+  @override
+  String get savedLocal => 'Guardado en este dispositivo';
+
+  @override
+  String get saveItemsFailed =>
+      'No se pudieron guardar los cambios. Inténtalo de nuevo.';
+
+  @override
+  String get zoomPhoto => 'Ampliar foto del producto';
+
+  @override
+  String get giftPacks => 'Cestas de regalo';
+
+  @override
   String get comboOverlap =>
       'La cesta contiene el mismo producto por separado y en un combo. Elimina uno antes de pagar.';
+
+  @override
+  String get categoryDairyBakery => 'Lácteos y panadería';
+
+  @override
+  String get categoryStaplesPantry => 'Despensa y básicos';
+
+  @override
+  String get categorySpreadsBeverages => 'Untables y bebidas';
+
+  @override
+  String get categoryFreshProduce => 'Frutas y verduras';
+
+  @override
+  String get categorySnacksDryFruits => 'Aperitivos y frutos secos';
+
+  @override
+  String get categoryHomeKitchen => 'Hogar y cocina';
+
+  @override
+  String get categoryPersonalCare => 'Cuidado personal';
+
+  @override
+  String get categoryStationeryOffice => 'Papelería y oficina';
+
+  @override
+  String get categoryAdhesives => 'Adhesivos';
+
+  @override
+  String get stateMissingProduct => 'Falta un producto';
+
+  @override
+  String get stateWrongProduct => 'Producto incorrecto';
+
+  @override
+  String get stateDamagedGoods => 'Productos dañados';
+
+  @override
+  String get statePayment => 'Pago';
+
+  @override
+  String get stateDelivery => 'Entrega';
+
+  @override
+  String get stateCancellation => 'Cancelación';
+
+  @override
+  String get stateRefund => 'Reembolso';
+
+  @override
+  String get stateProductReturn => 'Devolución';
+
+  @override
+  String get stateOpen => 'Abierto';
+
+  @override
+  String get stateUnderReview => 'En revisión';
+
+  @override
+  String get stateAwaitingYourReply => 'Esperando tu respuesta';
+
+  @override
+  String get stateProposedSolution => 'Solución propuesta';
+
+  @override
+  String get stateEscalated => 'Derivado a un especialista';
+
+  @override
+  String get stateResolved => 'Resuelto';
+
+  @override
+  String get stateClosed => 'Cerrado';
+
+  @override
+  String get stateApproved => 'Aprobado';
+
+  @override
+  String get stateCollected => 'Recogido';
+
+  @override
+  String get stateReceived => 'Recibido';
+
+  @override
+  String get stateReviewed => 'Revisado';
+
+  @override
+  String get stateCancelled => 'Cancelado';
+
+  @override
+  String get statePending => 'Pendiente';
+
+  @override
+  String get stateFailed => 'Fallido';
+
+  @override
+  String get statePaid => 'Pagado';
+
+  @override
+  String get stateExpired => 'Caducado';
+
+  @override
+  String get stateVoided => 'Anulado';
+
+  @override
+  String get stateRefundPending => 'Reembolso pendiente';
+
+  @override
+  String get statePartiallyRefunded => 'Reembolso parcial';
+
+  @override
+  String get stateRefunded => 'Reembolsado';
+
+  @override
+  String get stateRefundFailed => 'Error de reembolso';
+
+  @override
+  String get statePaymentDue => 'Pago pendiente';
+
+  @override
+  String get statePaymentCollectionFailed => 'Error de cobro';
+
+  @override
+  String get stateRequested => 'Solicitado';
+
+  @override
+  String get stateProcessing => 'En proceso';
+
+  @override
+  String get stateSettled => 'Liquidado';
+
+  @override
+  String get stateCash => 'Efectivo';
+
+  @override
+  String get displayChooseProductsAndReturnQuantities =>
+      'Elige los productos y las cantidades que quieres devolver';
+
+  @override
+  String get displayReturnsAreAvailableAfterDelivery =>
+      'Puedes solicitar una devolución después de la entrega.';
+
+  @override
+  String get displayLocalTest => 'Prueba local';
+
+  @override
+  String get displayTestDataOnlyUnverified => 'Datos de prueba sin verificar';
+
+  @override
+  String get displayIndia => 'India';
+
+  @override
+  String get displayFront => 'Frente';
+
+  @override
+  String get displayBack => 'Reverso';
+
+  @override
+  String get displayPack => 'paquete';
+
+  @override
+  String get displayPieces => 'unidades';
+
+  @override
+  String get displayKilogram => 'kg';
+
+  @override
+  String get displayGram => 'g';
+
+  @override
+  String get displayLitre => 'l';
+
+  @override
+  String get displayMillilitre => 'ml';
+
+  @override
+  String get itemTomatoPickle => 'Encurtido de tomate';
+
+  @override
+  String get itemVathaKulambuRicePaste => 'Pasta para arroz Vatha Kulambu';
+
+  @override
+  String get itemChocolate => 'Chocolate';
+
+  @override
+  String get itemAntisepticLiquid => 'Líquido antiséptico';
+
+  @override
+  String get itemWildForestHoney => 'Miel silvestre';
+
+  @override
+  String get itemCowGhee => 'Ghee de vaca';
+
+  @override
+  String get itemMasalaWafers => 'Patatas fritas masala';
+
+  @override
+  String get itemSaltedWafers => 'Patatas fritas con sal';
+
+  @override
+  String get itemSaltedChips => 'Patatas fritas saladas';
+
+  @override
+  String get itemChilliAndLemon => 'Chile y limón';
+
+  @override
+  String get itemMintChips => 'Patatas fritas con menta';
+
+  @override
+  String get itemMasalaSnack => 'Aperitivo masala';
+
+  @override
+  String get itemKeralaBananaChipsWithSpices =>
+      'Chips de plátano de Kerala con especias';
+
+  @override
+  String get itemClassicBiscuits => 'Galletas clásicas';
+
+  @override
+  String get itemChocolateCoatedBiscuits => 'Galletas bañadas en chocolate';
+
+  @override
+  String get itemSandalwoodSoap => 'Jabón de sándalo';
+
+  @override
+  String get itemToothpaste => 'Pasta dental';
+
+  @override
+  String get itemHerbalToothpaste => 'Pasta dental de hierbas';
+
+  @override
+  String get itemToothpasteForChildren => 'Pasta dental infantil';
+
+  @override
+  String get itemStrawberryToothpasteForChildren =>
+      'Pasta dental infantil de fresa';
+
+  @override
+  String get itemMouthwash => 'Enjuague bucal';
+
+  @override
+  String get itemPeppermintMouthwash => 'Enjuague bucal de menta';
+
+  @override
+  String get itemToothPowder => 'Polvo dental';
+
+  @override
+  String get itemCharcoalToothpaste => 'Pasta dental de carbón';
+
+  @override
+  String get itemSkinCareSoap => 'Jabón para el cuidado de la piel';
+
+  @override
+  String get itemHandWashRefill => 'Recarga de jabón de manos';
+
+  @override
+  String get itemLiquidHandWash => 'Jabón líquido de manos';
+
+  @override
+  String get itemToiletCleaner => 'Limpiador de inodoros';
+
+  @override
+  String get itemCreamSoap => 'Jabón en crema';
+
+  @override
+  String get itemSerumSoap => 'Jabón con sérum';
+
+  @override
+  String get itemDeodorantSpray => 'Desodorante en aerosol';
+
+  @override
+  String get itemChaatMasala => 'Chaat masala';
+
+  @override
+  String get itemCholeMasala => 'Chole masala';
+
+  @override
+  String get itemDryMangoPowder => 'Mango seco en polvo';
+
+  @override
+  String get itemGaramMasala => 'Garam masala';
+
+  @override
+  String get itemSaffron => 'Azafrán';
+
+  @override
+  String get itemSambarPowder => 'Sambar en polvo';
+
+  @override
+  String get itemShahiBiryaniMasala => 'Masala para biryani shahi';
+
+  @override
+  String get itemCheddarCheeseFlavouredFoxNuts =>
+      'Semillas de loto con sabor a queso cheddar';
+
+  @override
+  String get itemBodySpray => 'Espray corporal';
+
+  @override
+  String get itemSpecialBasmatiRiceForBiryani =>
+      'Arroz basmati especial para biryani';
+
+  @override
+  String get itemDetergentPowder => 'Detergente en polvo';
+
+  @override
+  String get itemGheePouch => 'Bolsa de ghee';
+
+  @override
+  String get itemCashewBiscuits => 'Galletas de anacardo';
+
+  @override
+  String get itemBhujiaSev => 'Bhujia sev';
+
+  @override
+  String get itemTwinPack => 'Paquete doble';
+
+  @override
+  String get itemGelToothpaste => 'Gel dental';
+
+  @override
+  String get itemAntiHairFallShampoo => 'Champú anticaída';
+
+  @override
+  String get itemFootCareCream => 'Crema para pies';
+
+  @override
+  String get itemGentleBabyShampoo => 'Champú suave para bebés';
+
+  @override
+  String get itemNeemFaceWash => 'Limpiador facial de neem';
+
+  @override
+  String get itemAmlaJuice => 'Zumo de amla';
+
+  @override
+  String get itemStrawberryCornFlakes => 'Copos de maíz con fresa';
+
+  @override
+  String get itemSoap => 'Jabón';
+
+  @override
+  String get itemSpecialMasalaNoodles => 'Fideos masala especiales';
+
+  @override
+  String get itemCheesePasta => 'Pasta con queso';
+
+  @override
+  String get itemCheeseAndTomatoPasta => 'Pasta con queso y tomate';
+
+  @override
+  String get itemVegetableWheatNoodles => 'Fideos de trigo con verduras';
+
+  @override
+  String get itemDarkSoySauce => 'Salsa de soja oscura';
+
+  @override
+  String get itemCheeseWafer => 'Barquillo de queso';
+
+  @override
+  String get itemAlmondAndAmlaHairOil => 'Aceite capilar de almendra y amla';
+
+  @override
+  String get itemCoffeePouch => 'Bolsa de café';
+
+  @override
+  String get itemMosquitoRepellentGel => 'Gel repelente de mosquitos';
+
+  @override
+  String get itemJaggeryPowder => 'Azúcar de caña sin refinar en polvo';
+
+  @override
+  String get itemSeaMineralHandWash => 'Jabón de manos con minerales marinos';
+
+  @override
+  String get itemBasmatiRice => 'Arroz basmati';
+
+  @override
+  String get itemChocolateBiscuits => 'Galletas de chocolate';
+
+  @override
+  String get itemGlucoseBiscuits => 'Galletas de glucosa';
+
+  @override
+  String get itemMarieBiscuits => 'Galletas María';
+
+  @override
+  String get itemSoapValuePack => 'Paquete de ahorro de jabón';
+
+  @override
+  String get itemAppleDrink => 'Bebida de manzana';
+
+  @override
+  String get itemPureCTCTea => 'Té CTC puro';
+
+  @override
+  String get itemMouthFreshener => 'Refrescante bucal';
+
+  @override
+  String get itemLiquidDetergentForFrontLoadingMachines =>
+      'Detergente líquido para lavadoras de carga frontal';
+
+  @override
+  String get itemLiquidDetergentForTopLoadingMachines =>
+      'Detergente líquido para lavadoras de carga superior';
+
+  @override
+  String get itemWater => 'Agua';
+
+  @override
+  String get itemMixOfSevenSeedsAndNuts =>
+      'Mezcla de siete semillas y frutos secos';
+
+  @override
+  String get itemCardamomTea => 'Té de cardamomo';
+
+  @override
+  String get itemSesameOil => 'Aceite de sésamo';
+
+  @override
+  String get itemMasalaNoodles => 'Fideos masala';
+
+  @override
+  String get itemPeppermintToothpaste => 'Pasta dental de menta';
+
+  @override
+  String get itemSachet => 'Sobre';
+
+  @override
+  String get itemStainRemovalPowder => 'Quitamanchas en polvo';
+
+  @override
+  String get itemDishwashingLiquidRefill => 'Recarga de lavavajillas líquido';
+
+  @override
+  String get itemLemonDishwashingLiquid => 'Lavavajillas líquido de limón';
+
+  @override
+  String get itemLavenderFloorCleaner => 'Limpiador de suelos de lavanda';
+
+  @override
+  String get itemLemonFloorCleaner => 'Limpiador de suelos de limón';
+
+  @override
+  String get itemEnglishRoseBodyLotion => 'Loción corporal de rosa inglesa';
+
+  @override
+  String get alertsPermissionDenied =>
+      'Las notificaciones están desactivadas en los ajustes del dispositivo.';
+
+  @override
+  String get alertsSignIn => 'Inicia sesión para cambiar las alertas.';
+
+  @override
+  String get alertsEnabled => 'Alertas activadas.';
+
+  @override
+  String get alertsDisabled => 'Alertas desactivadas.';
+
+  @override
+  String get alertsUpdateFailed =>
+      'No se pudieron actualizar las alertas. Inténtalo de nuevo.';
+
+  @override
+  String get inboxReadFailed =>
+      'No se pudo marcar como leído. Inténtalo de nuevo.';
 }

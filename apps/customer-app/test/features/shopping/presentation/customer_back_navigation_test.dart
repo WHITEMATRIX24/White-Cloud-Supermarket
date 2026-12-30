@@ -10,7 +10,6 @@ import 'package:white_cloud_customer/core/storage/key_value_store.dart';
 import 'package:white_cloud_customer/core/utils/read_scope.dart';
 import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:white_cloud_customer/features/auth/presentation/auth_controller.dart';
-import 'package:white_cloud_customer/features/auth/presentation/login_page.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_repository.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
@@ -113,7 +112,6 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           authControllerProvider.overrideWith(_GuestAuth.new),
-          hasOnboardedProvider.overrideWith((ref) async => true),
           keyValueStoreProvider.overrideWithValue(
             SharedPreferencesStore(prefs),
           ),
@@ -137,6 +135,12 @@ void main() {
       String path() => router.routeInformationProvider.value.uri.path;
       expect(path(), '/');
       expect(find.text('Start shopping'), findsOneWidget);
+      for (final oldPath in ['/launch', '/welcome']) {
+        router.go(oldPath);
+        await frames();
+        expect(path(), '/');
+        expect(find.text('Start shopping'), findsOneWidget);
+      }
 
       final carousel = find.byKey(const ValueKey('home-category-carousel'));
       expect(carousel, findsOneWidget);
@@ -155,7 +159,7 @@ void main() {
         find.byKey(
           const ValueKey('category-image-00000000-0000-4000-8000-000000000007'),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       await tester.drag(carousel, const Offset(700, 0));
       await frames();

@@ -19,7 +19,7 @@ TITLES = {
     "ORDER_CONFIRMED": "Order confirmed",
     "ORDER_DISPATCHED": "Out for delivery",
     "ORDER_DELIVERED": "Order delivered",
-    "DELIVERY_FAILED": "Delivery update",
+    "DELIVERY_FAILED": "Delivery unsuccessful",
     "ORDER_CANCELLED": "Order cancelled",
     "DELIVERY_RESCHEDULED": "Delivery rescheduled",
     "PAYMENT_PAID": "Payment received",
@@ -27,9 +27,58 @@ TITLES = {
     "REFUND_SETTLED": "Refund completed",
     "INVOICE_AVAILABLE": "Invoice available",
     "SUPPORT_CASE_UPDATED": "Support case updated",
+    "SUPPORT_OPENED": "Support request received",
+    "SUPPORT_REPLY": "New reply from support",
+    "SUPPORT_REVIEW": "Support is reviewing your request",
+    "SUPPORT_REPLY_NEEDED": "Support needs your reply",
+    "SUPPORT_ESCALATED": "Support request escalated",
+    "SUPPORT_REFUND_APPROVED": "Refund approved",
+    "SUPPORT_PAYOUT_RECORDED": "Refund payment recorded",
+    "SUPPORT_RESOLVED": "Support request resolved",
+    "SUPPORT_CLOSED": "Support case closed",
+    "SUPPORT_RETURN_APPROVED": "Return approved",
+    "SUPPORT_RETURN_COLLECTED": "Return collected",
+    "SUPPORT_RETURN_RECEIVED": "Return received at the store",
+    "SUPPORT_RETURN_REVIEWED": "Return review complete",
+    "SUPPORT_RETURN_CANCELLED": "Return cancelled",
     "PICK_ASSIGNED": "Picking assignment",
     "DELIVERY_ASSIGNED": "Delivery assignment",
 }
+
+# Only fixed, public text may appear outside the authenticated app.
+PHONE_HINTS = {
+    "SUPPORT_OPENED": "Track your request in the support chat.",
+    "SUPPORT_REPLY": "Open the conversation to read the message.",
+    "SUPPORT_REVIEW": "We’ll let you know when there’s an update.",
+    "SUPPORT_REPLY_NEEDED": "Open the chat and send the requested details.",
+    "SUPPORT_ESCALATED": "Your request has been sent for further review.",
+    "SUPPORT_REFUND_APPROVED": "Check the conversation for refund details.",
+    "SUPPORT_PAYOUT_RECORDED": "Check the payment details in your support case.",
+    "SUPPORT_RESOLVED": "Open the conversation to review the resolution.",
+    "SUPPORT_CLOSED": "You can still view the conversation in the app.",
+    "SUPPORT_RETURN_APPROVED": "Check your support case for return instructions.",
+    "SUPPORT_RETURN_COLLECTED": "Your items are on their way back to the store.",
+    "SUPPORT_RETURN_RECEIVED": "The store will review the returned items.",
+    "SUPPORT_RETURN_REVIEWED": "Check your support case for the outcome.",
+    "SUPPORT_RETURN_CANCELLED": "Open your support case for details.",
+    "SUPPORT_CASE_UPDATED": "Open support to see what changed.",
+    "ORDER_CONFIRMED": "Track your order in the app.",
+    "ORDER_DISPATCHED": "Your order is on the way.",
+    "ORDER_DELIVERED": "Open your order to review the delivery.",
+    "ORDER_CANCELLED": "View your order for cancellation details.",
+    "DELIVERY_FAILED": "Check your order for the next steps.",
+    "DELIVERY_RESCHEDULED": "Open your order to check the new delivery time.",
+    "INVOICE_AVAILABLE": "Your invoice is ready to view.",
+    "PAYMENT_PAID": "Check your order for payment details.",
+    "REFUND_INITIATED": "You can follow the refund status in the app.",
+    "REFUND_SETTLED": "View the completed refund in the app.",
+}
+
+
+def phone_copy(event):
+    if event in PHONE_HINTS:
+        return {"title": TITLES[event], "body": PHONE_HINTS[event]}
+    return {"title": "White Cloud", "body": "You have a new update. Open the app to view it."}
 
 
 async def notice_allowed(db, notice):
@@ -224,11 +273,11 @@ async def claim(db, at):
     job.state = "LEASED"
     job.lease_id = uuid4()
     job.leased_until = at + timedelta(minutes=2)
-    return (job.id, job.lease_id, device.token, notice.id), True
+    return (job.id, job.lease_id, device.token, notice.id, notice.event_type), True
 
 
 class LocalPush:
-    async def send(self, token, notice_id):
+    async def send(self, token, notice_id, event):
         return "local:" + str(notice_id)
 
 
@@ -246,7 +295,7 @@ class FcmPush:
         )
         self.request = Request()
 
-    async def send(self, token, notice_id):
+    async def send(self, token, notice_id, event):
         try:
             if not self.credentials.valid:
                 await asyncio.wait_for(
@@ -254,7 +303,7 @@ class FcmPush:
                 )
         except Exception:
             raise NotificationFailure("FCM_AUTH_FAILED", retryable=True) from None
-        # Generic lock-screen copy protects customers and staff on shared devices.
+        # Only allowlisted event copy is visible outside the app.
         try:
             async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
                 response = await client.post(
@@ -263,10 +312,7 @@ class FcmPush:
                     json={
                         "message": {
                             "fid": token,
-                            "notification": {
-                                "title": "White Cloud",
-                                "body": "You have a new update. Open the app to view it.",
-                            },
+                            "notification": phone_copy(event),
                             "data": {"notice_id": str(notice_id)},
                             "android": {
                                 "ttl": "3600s",
@@ -320,11 +366,11 @@ async def deliver_push(sessions, provider, limit=25):
             break
         if work is None:
             continue
-        job_id, lease, token, notice_id = work
+        job_id, lease, token, notice_id, event = work
         failure = None
         reference = None
         try:
-            reference = await provider.send(token, notice_id)
+            reference = await provider.send(token, notice_id, event)
         except NotificationFailure as error:
             failure = error
         async with sessions.begin() as db:

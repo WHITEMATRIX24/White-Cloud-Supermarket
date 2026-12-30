@@ -200,6 +200,11 @@ export function RecordViewControls({
           </Button>
         </div>
       </div>
+      <details className='min-w-0 rounded-lg border px-3 py-2 text-sm'>
+        <summary className='cursor-pointer font-medium'>
+          Sort &amp; filter {c.sortKey || c.facet ? '· Active' : ''}
+        </summary>
+        <div className='mt-3 flex flex-wrap gap-2'>
       <label className='grid gap-1 text-xs font-medium text-muted-foreground'>
         <span className='flex items-center gap-1'>
           <IconArrowsSort className='size-3.5' /> Sort by
@@ -272,6 +277,8 @@ export function RecordViewControls({
           </select>
         </label>
       )}
+        </div>
+      </details>
       <label className='grid min-w-0 gap-1 text-xs font-medium text-muted-foreground'>
         Search {paginated ? 'this page' : 'records'}
         <input
@@ -289,9 +296,7 @@ export function RecordViewControls({
       {!groupByProduct && (
         <p className='basis-full text-xs text-muted-foreground' role='status'>
           {c.records.length} of {c.total} records
-          {paginated
-            ? ' on this page. View filters and sorting apply to the loaded page; server filters remain available.'
-            : '.'}
+          {paginated ? ' on this page' : ''}
         </p>
       )}
     </div>

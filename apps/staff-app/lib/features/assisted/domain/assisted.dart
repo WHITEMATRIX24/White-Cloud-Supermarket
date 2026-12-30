@@ -1,6 +1,21 @@
 import 'package:white_cloud_staff/core/utils/result.dart';
 
 typedef CallSession = ({String id, DateTime expires, bool consented});
+
+const defaultCallCode = '+91';
+
+String? callDeskPhone(String input) {
+  var phone = input.replaceAll(RegExp(r'[\s()-]'), '');
+  // A pasted international number can follow the editable default prefix.
+  if (phone.startsWith('+91+')) phone = phone.substring(3);
+  if (RegExp(r'^[0-9]{10}$').hasMatch(phone)) phone = '+91$phone';
+  if (RegExp(r'^91[0-9]{10}$').hasMatch(phone)) phone = '+$phone';
+  if (phone.startsWith('+91')) {
+    return RegExp(r'^\+91[0-9]{10}$').hasMatch(phone) ? phone : null;
+  }
+  return RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone) ? phone : null;
+}
+
 typedef CallAddress = ({String id, String label, String summary});
 typedef CallProduct = ({String id, String name, int price, int available});
 typedef CallCatalogue = ({List<CallProduct> products, String? next});
@@ -76,6 +91,7 @@ abstract interface class CallRepository {
   Future<Result<CallPolicy>> policy();
   Future<Result<List<CallMonitor>>> monitor();
   Future<Result<CallRecovery>> recover(String session);
+  Future<Result<CallSession>> cancelSession(String session);
   Future<Result<CallSession>> lookup(String phone);
   Future<Result<CallSession>> consent(String session, String call);
   Future<Result<List<CallAddress>>> addresses(String session);

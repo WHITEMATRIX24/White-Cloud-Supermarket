@@ -76,6 +76,10 @@ async def record_safety_hold(
             request_id=request_id,
             facts={"cause": cause},
         )
+    scope = f"safety-{cause}"
+    # A later expiry must never overwrite a recall or damage hold on the same pack.
+    if cause == "ASSEMBLY_SOURCE" and detail:
+        scope = f"safety-input-{detail.get('source_cause')}-{detail.get('source_lot_id')}"
     await report_issue(
         db,
         lot.store_id,
@@ -85,7 +89,7 @@ async def record_safety_hold(
         | (detail or {}),
         lot_id=lot.id,
         sku_id=lot.sku_id,
-        scope=f"safety-{cause}",
+        scope=scope,
     )
 
 

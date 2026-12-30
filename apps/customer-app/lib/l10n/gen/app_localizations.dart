@@ -5,8 +5,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
+import 'app_localizations_as.dart';
+import 'app_localizations_bn.dart';
 import 'app_localizations_en.dart';
 import 'app_localizations_es.dart';
+import 'app_localizations_gu.dart';
+import 'app_localizations_hi.dart';
+import 'app_localizations_kn.dart';
+import 'app_localizations_ml.dart';
+import 'app_localizations_mr.dart';
+import 'app_localizations_or.dart';
+import 'app_localizations_pa.dart';
+import 'app_localizations_ta.dart';
+import 'app_localizations_te.dart';
 
 // ignore_for_file: type=lint
 
@@ -95,8 +106,49 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
+    Locale('as'),
+    Locale('bn'),
     Locale('es'),
+    Locale('gu'),
+    Locale('hi'),
+    Locale('kn'),
+    Locale('ml'),
+    Locale('mr'),
+    Locale('or'),
+    Locale('pa'),
+    Locale('ta'),
+    Locale('te'),
   ];
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @chooseLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your language'**
+  String get chooseLanguage;
+
+  /// No description provided for @languageSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your language choice. Please try again.'**
+  String get languageSaveFailed;
+
+  /// No description provided for @newCloudUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'You have a new update from White Cloud.'**
+  String get newCloudUpdate;
+
+  /// No description provided for @viewUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get viewUpdate;
 
   /// The application title
   ///
@@ -973,6 +1025,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Estimated product subtotal'**
   String get cartEstSubtotal;
+
+  /// No description provided for @cartCurrentlyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Currently unavailable'**
+  String get cartCurrentlyUnavailable;
+
+  /// No description provided for @cartSavedForLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable items stay in your cart and are excluded from your total.'**
+  String get cartSavedForLater;
+
+  /// No description provided for @cartCheckoutAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Checkout available items'**
+  String get cartCheckoutAvailable;
+
+  /// No description provided for @cartSimilar.
+  ///
+  /// In en, this message translates to:
+  /// **'View similar products'**
+  String get cartSimilar;
+
+  /// No description provided for @cartUseStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {count} available'**
+  String cartUseStock(int count);
 
   /// No description provided for @cartAvailability.
   ///
@@ -2480,6 +2562,84 @@ abstract class AppLocalizations {
   /// **'Swipe for close matches and more recommendations'**
   String get similarProductsBody;
 
+  /// No description provided for @pickTune.
+  ///
+  /// In en, this message translates to:
+  /// **'Tune picks'**
+  String get pickTune;
+
+  /// No description provided for @pickChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose categories you like'**
+  String get pickChoose;
+
+  /// No description provided for @pickIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose categories to see more of what you like.'**
+  String get pickIntro;
+
+  /// No description provided for @pickRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore hidden suggestions'**
+  String get pickRestore;
+
+  /// No description provided for @pickHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide this suggestion'**
+  String get pickHide;
+
+  /// No description provided for @pickFavourite.
+  ///
+  /// In en, this message translates to:
+  /// **'In your favourites'**
+  String get pickFavourite;
+
+  /// No description provided for @pickList.
+  ///
+  /// In en, this message translates to:
+  /// **'On your shopping list'**
+  String get pickList;
+
+  /// No description provided for @pickPurchased.
+  ///
+  /// In en, this message translates to:
+  /// **'Bought before'**
+  String get pickPurchased;
+
+  /// No description provided for @pickPreferred.
+  ///
+  /// In en, this message translates to:
+  /// **'A category you chose'**
+  String get pickPreferred;
+
+  /// No description provided for @pickRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently viewed'**
+  String get pickRecent;
+
+  /// No description provided for @pickInterest.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on your activity'**
+  String get pickInterest;
+
+  /// No description provided for @pickCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'A category you explored'**
+  String get pickCategory;
+
+  /// No description provided for @pickPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage personalisation'**
+  String get pickPreferences;
+
   /// No description provided for @feedForYou.
   ///
   /// In en, this message translates to:
@@ -2501,7 +2661,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedPrivacyBody.
   ///
   /// In en, this message translates to:
-  /// **'Use your browsing interests on this device and recent purchases to rank products. Turn off to browse without personalization.'**
+  /// **'Use browsing activity, recent purchases, favourites, lists and chosen categories to suggest products. Turning this off clears browsing activity and recommendation preferences on this device. Your lists and favourites stay saved.'**
   String get feedPrivacyBody;
 
   /// No description provided for @feedClear.
@@ -2513,7 +2673,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedClearBody.
   ///
   /// In en, this message translates to:
-  /// **'Removes local browsing signals. Recent purchases may still inform recommendations.'**
+  /// **'Clear recently viewed products and browsing signals. Your chosen categories, hidden suggestions, purchases and saved items are unaffected.'**
   String get feedClearBody;
 
   /// No description provided for @comboManufacturer.
@@ -2546,11 +2706,1043 @@ abstract class AppLocalizations {
   /// **'Included in this combo'**
   String get comboContents;
 
+  /// No description provided for @buyAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy again'**
+  String get buyAgain;
+
+  /// No description provided for @myFavourites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favourites'**
+  String get myFavourites;
+
+  /// No description provided for @shoppingLists.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping lists'**
+  String get shoppingLists;
+
+  /// No description provided for @recentViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently viewed'**
+  String get recentViews;
+
+  /// No description provided for @myShopping.
+  ///
+  /// In en, this message translates to:
+  /// **'My shopping'**
+  String get myShopping;
+
+  /// No description provided for @newShoppingList.
+  ///
+  /// In en, this message translates to:
+  /// **'New list'**
+  String get newShoppingList;
+
+  /// No description provided for @listName.
+  ///
+  /// In en, this message translates to:
+  /// **'List name'**
+  String get listName;
+
+  /// No description provided for @listExists.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different name'**
+  String get listExists;
+
+  /// No description provided for @deleteListPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this list and its saved items?'**
+  String get deleteListPrompt;
+
+  /// No description provided for @saveToList.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to list'**
+  String get saveToList;
+
+  /// No description provided for @addFavourite.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favourites'**
+  String get addFavourite;
+
+  /// No description provided for @removeFavourite.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favourites'**
+  String get removeFavourite;
+
+  /// No description provided for @emptyFavourites.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the heart on a product to save it here.'**
+  String get emptyFavourites;
+
+  /// No description provided for @emptyList.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a product and tap the list icon to save it here.'**
+  String get emptyList;
+
+  /// No description provided for @emptyPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Products from your last five delivered orders will appear here.'**
+  String get emptyPurchases;
+
+  /// No description provided for @emptyRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Products you open will appear here.'**
+  String get emptyRecent;
+
+  /// No description provided for @disabledRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently viewed is off in your personalization settings.'**
+  String get disabledRecent;
+
+  /// No description provided for @savedLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this device'**
+  String get savedLocal;
+
+  /// No description provided for @saveItemsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your changes. Try again.'**
+  String get saveItemsFailed;
+
+  /// No description provided for @zoomPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarge product photo'**
+  String get zoomPhoto;
+
+  /// No description provided for @giftPacks.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift hampers'**
+  String get giftPacks;
+
   /// No description provided for @comboOverlap.
   ///
   /// In en, this message translates to:
   /// **'This basket contains the same item separately and in a combo. Remove one before checkout.'**
   String get comboOverlap;
+
+  /// No description provided for @categoryDairyBakery.
+  ///
+  /// In en, this message translates to:
+  /// **'Dairy & Bakery'**
+  String get categoryDairyBakery;
+
+  /// No description provided for @categoryStaplesPantry.
+  ///
+  /// In en, this message translates to:
+  /// **'Staples & Pantry'**
+  String get categoryStaplesPantry;
+
+  /// No description provided for @categorySpreadsBeverages.
+  ///
+  /// In en, this message translates to:
+  /// **'Spreads & Beverages'**
+  String get categorySpreadsBeverages;
+
+  /// No description provided for @categoryFreshProduce.
+  ///
+  /// In en, this message translates to:
+  /// **'Fresh Produce'**
+  String get categoryFreshProduce;
+
+  /// No description provided for @categorySnacksDryFruits.
+  ///
+  /// In en, this message translates to:
+  /// **'Snacks & Dry Fruits'**
+  String get categorySnacksDryFruits;
+
+  /// No description provided for @categoryHomeKitchen.
+  ///
+  /// In en, this message translates to:
+  /// **'Home & Kitchen'**
+  String get categoryHomeKitchen;
+
+  /// No description provided for @categoryPersonalCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal Care'**
+  String get categoryPersonalCare;
+
+  /// No description provided for @categoryStationeryOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'Stationery & Office'**
+  String get categoryStationeryOffice;
+
+  /// No description provided for @categoryAdhesives.
+  ///
+  /// In en, this message translates to:
+  /// **'Adhesives'**
+  String get categoryAdhesives;
+
+  /// No description provided for @stateMissingProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing product'**
+  String get stateMissingProduct;
+
+  /// No description provided for @stateWrongProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong product'**
+  String get stateWrongProduct;
+
+  /// No description provided for @stateDamagedGoods.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged goods'**
+  String get stateDamagedGoods;
+
+  /// No description provided for @statePayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment'**
+  String get statePayment;
+
+  /// No description provided for @stateDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get stateDelivery;
+
+  /// No description provided for @stateCancellation.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancellation'**
+  String get stateCancellation;
+
+  /// No description provided for @stateRefund.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund'**
+  String get stateRefund;
+
+  /// No description provided for @stateProductReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Product return'**
+  String get stateProductReturn;
+
+  /// No description provided for @stateOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get stateOpen;
+
+  /// No description provided for @stateUnderReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Under review'**
+  String get stateUnderReview;
+
+  /// No description provided for @stateAwaitingYourReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting your reply'**
+  String get stateAwaitingYourReply;
+
+  /// No description provided for @stateProposedSolution.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposed solution'**
+  String get stateProposedSolution;
+
+  /// No description provided for @stateEscalated.
+  ///
+  /// In en, this message translates to:
+  /// **'Escalated'**
+  String get stateEscalated;
+
+  /// No description provided for @stateResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolved'**
+  String get stateResolved;
+
+  /// No description provided for @stateClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get stateClosed;
+
+  /// No description provided for @stateApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get stateApproved;
+
+  /// No description provided for @stateCollected.
+  ///
+  /// In en, this message translates to:
+  /// **'Collected'**
+  String get stateCollected;
+
+  /// No description provided for @stateReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get stateReceived;
+
+  /// No description provided for @stateReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get stateReviewed;
+
+  /// No description provided for @stateCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get stateCancelled;
+
+  /// No description provided for @statePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get statePending;
+
+  /// No description provided for @stateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get stateFailed;
+
+  /// No description provided for @statePaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get statePaid;
+
+  /// No description provided for @stateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get stateExpired;
+
+  /// No description provided for @stateVoided.
+  ///
+  /// In en, this message translates to:
+  /// **'Voided'**
+  String get stateVoided;
+
+  /// No description provided for @stateRefundPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund pending'**
+  String get stateRefundPending;
+
+  /// No description provided for @statePartiallyRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Partially refunded'**
+  String get statePartiallyRefunded;
+
+  /// No description provided for @stateRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded'**
+  String get stateRefunded;
+
+  /// No description provided for @stateRefundFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund failed'**
+  String get stateRefundFailed;
+
+  /// No description provided for @statePaymentDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment due'**
+  String get statePaymentDue;
+
+  /// No description provided for @statePaymentCollectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment collection failed'**
+  String get statePaymentCollectionFailed;
+
+  /// No description provided for @stateRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested'**
+  String get stateRequested;
+
+  /// No description provided for @stateProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing'**
+  String get stateProcessing;
+
+  /// No description provided for @stateSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled'**
+  String get stateSettled;
+
+  /// No description provided for @stateCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get stateCash;
+
+  /// No description provided for @displayChooseProductsAndReturnQuantities.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose products and return quantities'**
+  String get displayChooseProductsAndReturnQuantities;
+
+  /// No description provided for @displayReturnsAreAvailableAfterDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Returns are available after delivery.'**
+  String get displayReturnsAreAvailableAfterDelivery;
+
+  /// No description provided for @displayLocalTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Local test'**
+  String get displayLocalTest;
+
+  /// No description provided for @displayTestDataOnlyUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Test data only, unverified'**
+  String get displayTestDataOnlyUnverified;
+
+  /// No description provided for @displayIndia.
+  ///
+  /// In en, this message translates to:
+  /// **'India'**
+  String get displayIndia;
+
+  /// No description provided for @displayFront.
+  ///
+  /// In en, this message translates to:
+  /// **'Front'**
+  String get displayFront;
+
+  /// No description provided for @displayBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get displayBack;
+
+  /// No description provided for @displayPack.
+  ///
+  /// In en, this message translates to:
+  /// **'pack'**
+  String get displayPack;
+
+  /// No description provided for @displayPieces.
+  ///
+  /// In en, this message translates to:
+  /// **'pieces'**
+  String get displayPieces;
+
+  /// No description provided for @displayKilogram.
+  ///
+  /// In en, this message translates to:
+  /// **'kilogram'**
+  String get displayKilogram;
+
+  /// No description provided for @displayGram.
+  ///
+  /// In en, this message translates to:
+  /// **'gram'**
+  String get displayGram;
+
+  /// No description provided for @displayLitre.
+  ///
+  /// In en, this message translates to:
+  /// **'litre'**
+  String get displayLitre;
+
+  /// No description provided for @displayMillilitre.
+  ///
+  /// In en, this message translates to:
+  /// **'millilitre'**
+  String get displayMillilitre;
+
+  /// No description provided for @itemTomatoPickle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomato pickle'**
+  String get itemTomatoPickle;
+
+  /// No description provided for @itemVathaKulambuRicePaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Vatha Kulambu rice paste'**
+  String get itemVathaKulambuRicePaste;
+
+  /// No description provided for @itemChocolate.
+  ///
+  /// In en, this message translates to:
+  /// **'Chocolate'**
+  String get itemChocolate;
+
+  /// No description provided for @itemAntisepticLiquid.
+  ///
+  /// In en, this message translates to:
+  /// **'Antiseptic liquid'**
+  String get itemAntisepticLiquid;
+
+  /// No description provided for @itemWildForestHoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Wild forest honey'**
+  String get itemWildForestHoney;
+
+  /// No description provided for @itemCowGhee.
+  ///
+  /// In en, this message translates to:
+  /// **'Cow ghee'**
+  String get itemCowGhee;
+
+  /// No description provided for @itemMasalaWafers.
+  ///
+  /// In en, this message translates to:
+  /// **'Masala wafers'**
+  String get itemMasalaWafers;
+
+  /// No description provided for @itemSaltedWafers.
+  ///
+  /// In en, this message translates to:
+  /// **'Salted wafers'**
+  String get itemSaltedWafers;
+
+  /// No description provided for @itemSaltedChips.
+  ///
+  /// In en, this message translates to:
+  /// **'Salted chips'**
+  String get itemSaltedChips;
+
+  /// No description provided for @itemChilliAndLemon.
+  ///
+  /// In en, this message translates to:
+  /// **'Chilli and lemon'**
+  String get itemChilliAndLemon;
+
+  /// No description provided for @itemMintChips.
+  ///
+  /// In en, this message translates to:
+  /// **'Mint chips'**
+  String get itemMintChips;
+
+  /// No description provided for @itemMasalaSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'Masala snack'**
+  String get itemMasalaSnack;
+
+  /// No description provided for @itemKeralaBananaChipsWithSpices.
+  ///
+  /// In en, this message translates to:
+  /// **'Kerala banana chips with spices'**
+  String get itemKeralaBananaChipsWithSpices;
+
+  /// No description provided for @itemClassicBiscuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic biscuits'**
+  String get itemClassicBiscuits;
+
+  /// No description provided for @itemChocolateCoatedBiscuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Chocolate coated biscuits'**
+  String get itemChocolateCoatedBiscuits;
+
+  /// No description provided for @itemSandalwoodSoap.
+  ///
+  /// In en, this message translates to:
+  /// **'Sandalwood soap'**
+  String get itemSandalwoodSoap;
+
+  /// No description provided for @itemToothpaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Toothpaste'**
+  String get itemToothpaste;
+
+  /// No description provided for @itemHerbalToothpaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Herbal toothpaste'**
+  String get itemHerbalToothpaste;
+
+  /// No description provided for @itemToothpasteForChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'Toothpaste for children'**
+  String get itemToothpasteForChildren;
+
+  /// No description provided for @itemStrawberryToothpasteForChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'Strawberry toothpaste for children'**
+  String get itemStrawberryToothpasteForChildren;
+
+  /// No description provided for @itemMouthwash.
+  ///
+  /// In en, this message translates to:
+  /// **'Mouthwash'**
+  String get itemMouthwash;
+
+  /// No description provided for @itemPeppermintMouthwash.
+  ///
+  /// In en, this message translates to:
+  /// **'Peppermint mouthwash'**
+  String get itemPeppermintMouthwash;
+
+  /// No description provided for @itemToothPowder.
+  ///
+  /// In en, this message translates to:
+  /// **'Tooth powder'**
+  String get itemToothPowder;
+
+  /// No description provided for @itemCharcoalToothpaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Charcoal toothpaste'**
+  String get itemCharcoalToothpaste;
+
+  /// No description provided for @itemSkinCareSoap.
+  ///
+  /// In en, this message translates to:
+  /// **'Skin care soap'**
+  String get itemSkinCareSoap;
+
+  /// No description provided for @itemHandWashRefill.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand wash refill'**
+  String get itemHandWashRefill;
+
+  /// No description provided for @itemLiquidHandWash.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid hand wash'**
+  String get itemLiquidHandWash;
+
+  /// No description provided for @itemToiletCleaner.
+  ///
+  /// In en, this message translates to:
+  /// **'Toilet cleaner'**
+  String get itemToiletCleaner;
+
+  /// No description provided for @itemCreamSoap.
+  ///
+  /// In en, this message translates to:
+  /// **'Cream soap'**
+  String get itemCreamSoap;
+
+  /// No description provided for @itemSerumSoap.
+  ///
+  /// In en, this message translates to:
+  /// **'Serum soap'**
+  String get itemSerumSoap;
+
+  /// No description provided for @itemDeodorantSpray.
+  ///
+  /// In en, this message translates to:
+  /// **'Deodorant spray'**
+  String get itemDeodorantSpray;
+
+  /// No description provided for @itemChaatMasala.
+  ///
+  /// In en, this message translates to:
+  /// **'Chaat masala'**
+  String get itemChaatMasala;
+
+  /// No description provided for @itemCholeMasala.
+  ///
+  /// In en, this message translates to:
+  /// **'Chole masala'**
+  String get itemCholeMasala;
+
+  /// No description provided for @itemDryMangoPowder.
+  ///
+  /// In en, this message translates to:
+  /// **'Dry mango powder'**
+  String get itemDryMangoPowder;
+
+  /// No description provided for @itemGaramMasala.
+  ///
+  /// In en, this message translates to:
+  /// **'Garam masala'**
+  String get itemGaramMasala;
+
+  /// No description provided for @itemSaffron.
+  ///
+  /// In en, this message translates to:
+  /// **'Saffron'**
+  String get itemSaffron;
+
+  /// No description provided for @itemSambarPowder.
+  ///
+  /// In en, this message translates to:
+  /// **'Sambar powder'**
+  String get itemSambarPowder;
+
+  /// No description provided for @itemShahiBiryaniMasala.
+  ///
+  /// In en, this message translates to:
+  /// **'Shahi biryani masala'**
+  String get itemShahiBiryaniMasala;
+
+  /// No description provided for @itemCheddarCheeseFlavouredFoxNuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheddar cheese flavoured fox nuts'**
+  String get itemCheddarCheeseFlavouredFoxNuts;
+
+  /// No description provided for @itemBodySpray.
+  ///
+  /// In en, this message translates to:
+  /// **'Body spray'**
+  String get itemBodySpray;
+
+  /// No description provided for @itemSpecialBasmatiRiceForBiryani.
+  ///
+  /// In en, this message translates to:
+  /// **'Special basmati rice for biryani'**
+  String get itemSpecialBasmatiRiceForBiryani;
+
+  /// No description provided for @itemDetergentPowder.
+  ///
+  /// In en, this message translates to:
+  /// **'Detergent powder'**
+  String get itemDetergentPowder;
+
+  /// No description provided for @itemGheePouch.
+  ///
+  /// In en, this message translates to:
+  /// **'Ghee pouch'**
+  String get itemGheePouch;
+
+  /// No description provided for @itemCashewBiscuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Cashew biscuits'**
+  String get itemCashewBiscuits;
+
+  /// No description provided for @itemBhujiaSev.
+  ///
+  /// In en, this message translates to:
+  /// **'Bhujia sev'**
+  String get itemBhujiaSev;
+
+  /// No description provided for @itemTwinPack.
+  ///
+  /// In en, this message translates to:
+  /// **'Twin pack'**
+  String get itemTwinPack;
+
+  /// No description provided for @itemGelToothpaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Gel toothpaste'**
+  String get itemGelToothpaste;
+
+  /// No description provided for @itemAntiHairFallShampoo.
+  ///
+  /// In en, this message translates to:
+  /// **'Anti hair fall shampoo'**
+  String get itemAntiHairFallShampoo;
+
+  /// No description provided for @itemFootCareCream.
+  ///
+  /// In en, this message translates to:
+  /// **'Foot care cream'**
+  String get itemFootCareCream;
+
+  /// No description provided for @itemGentleBabyShampoo.
+  ///
+  /// In en, this message translates to:
+  /// **'Gentle baby shampoo'**
+  String get itemGentleBabyShampoo;
+
+  /// No description provided for @itemNeemFaceWash.
+  ///
+  /// In en, this message translates to:
+  /// **'Neem face wash'**
+  String get itemNeemFaceWash;
+
+  /// No description provided for @itemAmlaJuice.
+  ///
+  /// In en, this message translates to:
+  /// **'Amla juice'**
+  String get itemAmlaJuice;
+
+  /// No description provided for @itemStrawberryCornFlakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Strawberry corn flakes'**
+  String get itemStrawberryCornFlakes;
+
+  /// No description provided for @itemSoap.
+  ///
+  /// In en, this message translates to:
+  /// **'Soap'**
+  String get itemSoap;
+
+  /// No description provided for @itemSpecialMasalaNoodles.
+  ///
+  /// In en, this message translates to:
+  /// **'Special masala noodles'**
+  String get itemSpecialMasalaNoodles;
+
+  /// No description provided for @itemCheesePasta.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheese pasta'**
+  String get itemCheesePasta;
+
+  /// No description provided for @itemCheeseAndTomatoPasta.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheese and tomato pasta'**
+  String get itemCheeseAndTomatoPasta;
+
+  /// No description provided for @itemVegetableWheatNoodles.
+  ///
+  /// In en, this message translates to:
+  /// **'Vegetable wheat noodles'**
+  String get itemVegetableWheatNoodles;
+
+  /// No description provided for @itemDarkSoySauce.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark soy sauce'**
+  String get itemDarkSoySauce;
+
+  /// No description provided for @itemCheeseWafer.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheese wafer'**
+  String get itemCheeseWafer;
+
+  /// No description provided for @itemAlmondAndAmlaHairOil.
+  ///
+  /// In en, this message translates to:
+  /// **'Almond and amla hair oil'**
+  String get itemAlmondAndAmlaHairOil;
+
+  /// No description provided for @itemCoffeePouch.
+  ///
+  /// In en, this message translates to:
+  /// **'Coffee pouch'**
+  String get itemCoffeePouch;
+
+  /// No description provided for @itemMosquitoRepellentGel.
+  ///
+  /// In en, this message translates to:
+  /// **'Mosquito repellent gel'**
+  String get itemMosquitoRepellentGel;
+
+  /// No description provided for @itemJaggeryPowder.
+  ///
+  /// In en, this message translates to:
+  /// **'Jaggery powder'**
+  String get itemJaggeryPowder;
+
+  /// No description provided for @itemSeaMineralHandWash.
+  ///
+  /// In en, this message translates to:
+  /// **'Sea mineral hand wash'**
+  String get itemSeaMineralHandWash;
+
+  /// No description provided for @itemBasmatiRice.
+  ///
+  /// In en, this message translates to:
+  /// **'Basmati rice'**
+  String get itemBasmatiRice;
+
+  /// No description provided for @itemChocolateBiscuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Chocolate biscuits'**
+  String get itemChocolateBiscuits;
+
+  /// No description provided for @itemGlucoseBiscuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Glucose biscuits'**
+  String get itemGlucoseBiscuits;
+
+  /// No description provided for @itemMarieBiscuits.
+  ///
+  /// In en, this message translates to:
+  /// **'Marie biscuits'**
+  String get itemMarieBiscuits;
+
+  /// No description provided for @itemSoapValuePack.
+  ///
+  /// In en, this message translates to:
+  /// **'Soap value pack'**
+  String get itemSoapValuePack;
+
+  /// No description provided for @itemAppleDrink.
+  ///
+  /// In en, this message translates to:
+  /// **'Apple drink'**
+  String get itemAppleDrink;
+
+  /// No description provided for @itemPureCTCTea.
+  ///
+  /// In en, this message translates to:
+  /// **'Pure CTC tea'**
+  String get itemPureCTCTea;
+
+  /// No description provided for @itemMouthFreshener.
+  ///
+  /// In en, this message translates to:
+  /// **'Mouth freshener'**
+  String get itemMouthFreshener;
+
+  /// No description provided for @itemLiquidDetergentForFrontLoadingMachines.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid detergent for front loading machines'**
+  String get itemLiquidDetergentForFrontLoadingMachines;
+
+  /// No description provided for @itemLiquidDetergentForTopLoadingMachines.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid detergent for top loading machines'**
+  String get itemLiquidDetergentForTopLoadingMachines;
+
+  /// No description provided for @itemWater.
+  ///
+  /// In en, this message translates to:
+  /// **'Water'**
+  String get itemWater;
+
+  /// No description provided for @itemMixOfSevenSeedsAndNuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Mix of seven seeds and nuts'**
+  String get itemMixOfSevenSeedsAndNuts;
+
+  /// No description provided for @itemCardamomTea.
+  ///
+  /// In en, this message translates to:
+  /// **'Cardamom tea'**
+  String get itemCardamomTea;
+
+  /// No description provided for @itemSesameOil.
+  ///
+  /// In en, this message translates to:
+  /// **'Sesame oil'**
+  String get itemSesameOil;
+
+  /// No description provided for @itemMasalaNoodles.
+  ///
+  /// In en, this message translates to:
+  /// **'Masala noodles'**
+  String get itemMasalaNoodles;
+
+  /// No description provided for @itemPeppermintToothpaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Peppermint toothpaste'**
+  String get itemPeppermintToothpaste;
+
+  /// No description provided for @itemSachet.
+  ///
+  /// In en, this message translates to:
+  /// **'Sachet'**
+  String get itemSachet;
+
+  /// No description provided for @itemStainRemovalPowder.
+  ///
+  /// In en, this message translates to:
+  /// **'Stain removal powder'**
+  String get itemStainRemovalPowder;
+
+  /// No description provided for @itemDishwashingLiquidRefill.
+  ///
+  /// In en, this message translates to:
+  /// **'Dishwashing liquid refill'**
+  String get itemDishwashingLiquidRefill;
+
+  /// No description provided for @itemLemonDishwashingLiquid.
+  ///
+  /// In en, this message translates to:
+  /// **'Lemon dishwashing liquid'**
+  String get itemLemonDishwashingLiquid;
+
+  /// No description provided for @itemLavenderFloorCleaner.
+  ///
+  /// In en, this message translates to:
+  /// **'Lavender floor cleaner'**
+  String get itemLavenderFloorCleaner;
+
+  /// No description provided for @itemLemonFloorCleaner.
+  ///
+  /// In en, this message translates to:
+  /// **'Lemon floor cleaner'**
+  String get itemLemonFloorCleaner;
+
+  /// No description provided for @itemEnglishRoseBodyLotion.
+  ///
+  /// In en, this message translates to:
+  /// **'English rose body lotion'**
+  String get itemEnglishRoseBodyLotion;
+
+  /// No description provided for @alertsPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are disabled in device settings.'**
+  String get alertsPermissionDenied;
+
+  /// No description provided for @alertsSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to change alerts.'**
+  String get alertsSignIn;
+
+  /// No description provided for @alertsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone alerts enabled.'**
+  String get alertsEnabled;
+
+  /// No description provided for @alertsDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone alerts disabled.'**
+  String get alertsDisabled;
+
+  /// No description provided for @alertsUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update phone alerts. Try again.'**
+  String get alertsUpdateFailed;
+
+  /// No description provided for @inboxReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not mark as read. Try again.'**
+  String get inboxReadFailed;
 }
 
 class _AppLocalizationsDelegate
@@ -2563,8 +3755,21 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['en', 'es'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+    'as',
+    'bn',
+    'en',
+    'es',
+    'gu',
+    'hi',
+    'kn',
+    'ml',
+    'mr',
+    'or',
+    'pa',
+    'ta',
+    'te',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -2573,10 +3778,32 @@ class _AppLocalizationsDelegate
 AppLocalizations lookupAppLocalizations(Locale locale) {
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'as':
+      return AppLocalizationsAs();
+    case 'bn':
+      return AppLocalizationsBn();
     case 'en':
       return AppLocalizationsEn();
     case 'es':
       return AppLocalizationsEs();
+    case 'gu':
+      return AppLocalizationsGu();
+    case 'hi':
+      return AppLocalizationsHi();
+    case 'kn':
+      return AppLocalizationsKn();
+    case 'ml':
+      return AppLocalizationsMl();
+    case 'mr':
+      return AppLocalizationsMr();
+    case 'or':
+      return AppLocalizationsOr();
+    case 'pa':
+      return AppLocalizationsPa();
+    case 'ta':
+      return AppLocalizationsTa();
+    case 'te':
+      return AppLocalizationsTe();
   }
 
   throw FlutterError(

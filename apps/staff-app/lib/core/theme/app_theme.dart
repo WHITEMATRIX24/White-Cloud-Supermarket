@@ -12,7 +12,7 @@ abstract final class StaffColors {
   static const border = Color(0xffdfe3ee);
   static const teal = Color(0xff58ded0);
   static const mint = Color(0xffdcf3ef);
-  static const mintInk = Color(0xff087a71);
+  static const mintInk = Color(0xff06695f);
   static const amber = Color(0xfffef3d1);
   static const amberInk = Color(0xff7f5600);
   static const danger = Color(0xfffde6e4);
@@ -29,6 +29,10 @@ abstract final class StaffColors {
 abstract final class AppTheme {
   static ThemeData light() {
     final base = WhiteCloudTheme.light();
+    const chipLabel = TextStyle(
+      color: StaffColors.ink,
+      fontWeight: FontWeight.w600,
+    );
     final text = base.textTheme.apply(
       bodyColor: StaffColors.ink,
       displayColor: StaffColors.ink,
@@ -42,6 +46,7 @@ abstract final class AppTheme {
       colorScheme: base.colorScheme.copyWith(
         primary: StaffColors.indigo,
         secondary: StaffColors.mintInk,
+        onSecondary: Colors.white,
         surface: Colors.white,
         onSurface: StaffColors.ink,
         onSurfaceVariant: StaffColors.muted,
@@ -138,7 +143,9 @@ abstract final class AppTheme {
         selectedColor: StaffColors.lavender,
         side: const BorderSide(color: StaffColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+        labelStyle: chipLabel,
+        secondaryLabelStyle: chipLabel,
+        checkmarkColor: StaffColors.indigo,
       ),
       dividerTheme: const DividerThemeData(
         color: StaffColors.border,

@@ -3106,6 +3106,23 @@
             "title": "Combo Tax Mode",
             "type": "string"
           },
+          "component_labels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LabelContent"
+            },
+            "title": "Component Labels",
+            "type": "array"
+          },
+          "component_version_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Component Version Ids",
+            "type": "array"
+          },
           "currency": {
             "const": "INR",
             "title": "Currency",
@@ -3911,6 +3928,64 @@
           "state"
         ],
         "title": "ComboSource",
+        "type": "object"
+      },
+      "Component": {
+        "properties": {
+          "batch": {
+            "title": "Batch",
+            "type": "string"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "per_pack": {
+            "title": "Per Pack",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lot_id",
+          "bin_id",
+          "bin_code",
+          "name",
+          "batch",
+          "expiry",
+          "per_pack",
+          "eligible"
+        ],
+        "title": "Component",
         "type": "object"
       },
       "ConfigBody": {
@@ -6007,6 +6082,14 @@
             "title": "Outstanding Bags",
             "type": "integer"
           },
+          "packs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OrderedPack"
+            },
+            "title": "Packs",
+            "type": "array"
+          },
           "reattempt_available": {
             "title": "Reattempt Available",
             "type": "boolean"
@@ -6100,6 +6183,23 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "recover_lot_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recover Lot Ids"
           }
         },
         "required": [
@@ -7075,6 +7175,98 @@
         "title": "ExistingBag",
         "type": "object"
       },
+      "ExpiredStockPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiredStockRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "ExpiredStockPage",
+        "type": "object"
+      },
+      "ExpiredStockRow": {
+        "properties": {
+          "assembly_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Id"
+          },
+          "batch_no": {
+            "title": "Batch No",
+            "type": "string"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "components": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "expires_on": {
+            "format": "date",
+            "title": "Expires On",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lot_id",
+          "bin_id",
+          "bin_code",
+          "product_name",
+          "batch_no",
+          "expires_on",
+          "quantity",
+          "revision"
+        ],
+        "title": "ExpiredStockRow",
+        "type": "object"
+      },
       "ExpiryView": {
         "properties": {
           "assembly_id": {
@@ -7679,6 +7871,17 @@
       },
       "Finding": {
         "properties": {
+          "batch_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch No"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -7699,6 +7902,17 @@
               }
             ],
             "title": "Lot Id"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
           },
           "sku_id": {
             "anyOf": [
@@ -7786,6 +8000,220 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthIssue": {
+        "properties": {
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "acknowledged_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged By"
+          },
+          "acknowledgement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledgement"
+          },
+          "batch_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch No"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "critical": {
+            "readOnly": true,
+            "title": "Critical",
+            "type": "boolean"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "lot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Id"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "sku_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku Id"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "store_id",
+          "lot_id",
+          "sku_id",
+          "code",
+          "details",
+          "request_id",
+          "opened_at",
+          "last_seen_at",
+          "acknowledged_at",
+          "acknowledged_by",
+          "acknowledgement",
+          "resolved_at",
+          "critical"
+        ],
+        "title": "HealthIssue",
+        "type": "object"
+      },
+      "HealthPage": {
+        "properties": {
+          "attention": {
+            "title": "Attention",
+            "type": "integer"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RunView"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "critical": {
+            "title": "Critical",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HealthIssue"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "integer"
+          },
+          "unaffected_skus": {
+            "title": "Unaffected Skus",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unaffected_skus",
+          "critical",
+          "attention",
+          "reviewed",
+          "latest",
+          "items",
+          "checks",
+          "has_more"
+        ],
+        "title": "HealthPage",
         "type": "object"
       },
       "HistoryEntry": {
@@ -8023,20 +8451,28 @@
       "HoldView": {
         "properties": {
           "cause": {
-            "enum": [
-              "RECEIVING",
-              "AUTHENTICITY_HOLD",
-              "EXPIRY",
-              "SHORT_SHELF_LIFE",
-              "MISSING_EXPIRY",
-              "DAMAGE",
-              "RECALL",
-              "RETURNED",
-              "OTHER",
-              "UNCLASSIFIED"
+            "anyOf": [
+              {
+                "enum": [
+                  "RECEIVING",
+                  "AUTHENTICITY_HOLD",
+                  "EXPIRY",
+                  "SHORT_SHELF_LIFE",
+                  "MISSING_EXPIRY",
+                  "DAMAGE",
+                  "RECALL",
+                  "RETURNED",
+                  "OTHER",
+                  "UNCLASSIFIED"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "RECOVERY",
+                "type": "string"
+              }
             ],
-            "title": "Cause",
-            "type": "string"
+            "title": "Cause"
           },
           "quantity": {
             "title": "Quantity",
@@ -8726,6 +9162,116 @@
           "active"
         ],
         "title": "LifecycleEvent",
+        "type": "object"
+      },
+      "Line": {
+        "properties": {
+          "batch": {
+            "title": "Batch",
+            "type": "string"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "per_pack": {
+            "title": "Per Pack",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "DISCARD",
+              "RECOVER",
+              "BLOCKED",
+              "WASTED",
+              "RELEASED"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verified_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified By"
+          }
+        },
+        "required": [
+          "lot_id",
+          "bin_id",
+          "bin_code",
+          "name",
+          "batch",
+          "expiry",
+          "per_pack",
+          "eligible",
+          "quantity",
+          "state"
+        ],
+        "title": "Line",
         "type": "object"
       },
       "LineEdit": {
@@ -10145,6 +10691,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "event_type": {
             "title": "Event Type",
             "type": "string"
@@ -10719,6 +11276,14 @@
             "title": "Merchandise Paise",
             "type": "integer"
           },
+          "packs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OrderedPack"
+            },
+            "title": "Packs",
+            "type": "array"
+          },
           "payable_paise": {
             "title": "Payable Paise",
             "type": "integer"
@@ -10983,6 +11548,38 @@
           "payable_paise"
         ],
         "title": "OrderSummary",
+        "type": "object"
+      },
+      "OrderedPack": {
+        "properties": {
+          "contents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "sku_id": {
+            "format": "uuid",
+            "title": "Sku Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku_id",
+          "name",
+          "quantity",
+          "contents"
+        ],
+        "title": "OrderedPack",
         "type": "object"
       },
       "OtpChallengeResponse": {
@@ -11978,6 +12575,14 @@
             "title": "Order Status",
             "type": "string"
           },
+          "packs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OrderedPack"
+            },
+            "title": "Packs",
+            "type": "array"
+          },
           "picker_id": {
             "anyOf": [
               {
@@ -12525,6 +13130,101 @@
         "title": "PreferenceView",
         "type": "object"
       },
+      "Preview": {
+        "properties": {
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "digests": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "title": "Digests",
+            "type": "object"
+          },
+          "gtin": {
+            "title": "Gtin",
+            "type": "string"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photos": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Photos",
+            "type": "object"
+          }
+        },
+        "required": [
+          "gtin",
+          "name",
+          "brand",
+          "manufacturer",
+          "country",
+          "description",
+          "category",
+          "photos",
+          "digests"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
       "PriceBody": {
         "additionalProperties": false,
         "properties": {
@@ -12751,6 +13451,11 @@
             "title": "Lot Ids",
             "type": "array"
           },
+          "manager_offer": {
+            "default": false,
+            "title": "Manager Offer",
+            "type": "boolean"
+          },
           "missing_label_fields": {
             "default": [],
             "items": {
@@ -12777,6 +13482,29 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "offer_available": {
+            "default": 0,
+            "title": "Offer Available",
+            "type": "integer"
+          },
+          "offer_price_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price Paise"
+          },
+          "offer_products": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Offer Products",
+            "type": "array"
           },
           "product_type": {
             "default": "STANDARD",
@@ -13323,6 +14051,14 @@
           "merchandise_paise": {
             "title": "Merchandise Paise",
             "type": "integer"
+          },
+          "packs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OrderedPack"
+            },
+            "title": "Packs",
+            "type": "array"
           },
           "payable_paise": {
             "title": "Payable Paise",
@@ -14155,15 +14891,29 @@
         "additionalProperties": false,
         "properties": {
           "brand": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Brand",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
           },
           "category_id": {
-            "format": "uuid",
-            "title": "Category Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "combo_tax_mode": {
             "default": "ZERO_ONLY",
@@ -14196,14 +14946,28 @@
             "type": "array"
           },
           "is_packaged_food": {
-            "title": "Is Packaged Food",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Packaged Food"
           },
           "mrp_paise": {
-            "maximum": 2147483647.0,
-            "minimum": 1.0,
-            "title": "Mrp Paise",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mrp Paise"
           },
           "name": {
             "maxLength": 200,
@@ -14214,7 +14978,6 @@
           "product_type": {
             "enum": [
               "STANDARD",
-              "MANUFACTURER_COMBO",
               "CUSTOM_COMBO",
               "PROMOTIONAL_COMBO",
               "PREASSEMBLED_COMBO"
@@ -14229,20 +14992,22 @@
             "type": "string"
           },
           "tax_classification_id": {
-            "format": "uuid",
-            "title": "Tax Classification Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Id"
           }
         },
         "required": [
           "product_type",
           "reason",
-          "name",
-          "brand",
-          "category_id",
-          "tax_classification_id",
-          "mrp_paise",
-          "is_packaged_food"
+          "name"
         ],
         "title": "RecipeCreate",
         "type": "object"
@@ -14288,7 +15053,6 @@
           "product_type": {
             "enum": [
               "STANDARD",
-              "MANUFACTURER_COMBO",
               "CUSTOM_COMBO",
               "PROMOTIONAL_COMBO",
               "PREASSEMBLED_COMBO"
@@ -14909,6 +15673,20 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Line"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery"
           },
           "reviewer_id": {
             "anyOf": [
@@ -16619,6 +17397,91 @@
         "title": "Slot",
         "type": "object"
       },
+      "SmartPhotoRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "exact_match_confirmed": {
+            "const": true,
+            "title": "Exact Match Confirmed",
+            "type": "boolean"
+          },
+          "gtin": {
+            "pattern": "^[0-9]{14}$",
+            "title": "Gtin",
+            "type": "string"
+          },
+          "permission_confirmed": {
+            "const": true,
+            "title": "Permission Confirmed",
+            "type": "boolean"
+          },
+          "photos": {
+            "additionalProperties": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "maxProperties": 2,
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "front",
+                "back"
+              ]
+            },
+            "title": "Photos",
+            "type": "object"
+          },
+          "publish": {
+            "title": "Publish",
+            "type": "boolean"
+          },
+          "replace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Id"
+          },
+          "rights_reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Rights Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gtin",
+          "photos",
+          "exact_match_confirmed",
+          "permission_confirmed",
+          "rights_reason",
+          "publish"
+        ],
+        "title": "SmartPhotoRequest",
+        "type": "object"
+      },
+      "SmartPhotoResult": {
+        "additionalProperties": false,
+        "properties": {
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/MediaStatus"
+            },
+            "title": "Images",
+            "type": "array"
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "title": "SmartPhotoResult",
+        "type": "object"
+      },
       "Source": {
         "additionalProperties": false,
         "properties": {
@@ -16638,6 +17501,201 @@
           "bin_id"
         ],
         "title": "Source",
+        "type": "object"
+      },
+      "StaffCaseDetail": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "credit_note_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit Note Number"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageView"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "offline_refund_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline Refund Id"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "order_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Item Id"
+          },
+          "order_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Reference"
+          },
+          "order_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Status"
+          },
+          "order_total_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Total Paise"
+          },
+          "payout_recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Recorded At"
+          },
+          "payout_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Reference"
+          },
+          "payout_requires_other_operator": {
+            "default": false,
+            "title": "Payout Requires Other Operator",
+            "type": "boolean"
+          },
+          "payout_same_operator": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Same Operator"
+          },
+          "refund_amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Amount Paise"
+          },
+          "refund_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Status"
+          },
+          "return_refund_cap_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Refund Cap Paise"
+          },
+          "return_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Status"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_id",
+          "order_item_id",
+          "category",
+          "state",
+          "revision",
+          "messages"
+        ],
+        "title": "StaffCaseDetail",
         "type": "object"
       },
       "StaffDecision": {
@@ -17227,6 +18285,30 @@
           "created_version"
         ],
         "title": "SubmissionResult",
+        "type": "object"
+      },
+      "SubmitDraftAction": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "product_type": {
+            "default": "STANDARD",
+            "enum": [
+              "STANDARD",
+              "MANUFACTURER_COMBO"
+            ],
+            "title": "Product Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "SubmitDraftAction",
         "type": "object"
       },
       "SuggestedField": {
@@ -18413,6 +19495,37 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "Verification": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "release",
+              "discard"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "confirmed",
+          "reason"
+        ],
+        "title": "Verification",
+        "type": "object"
+      },
       "VerificationBody": {
         "additionalProperties": false,
         "properties": {
@@ -18641,21 +19754,6 @@
           "created_at"
         ],
         "title": "VersionReference",
-        "type": "object"
-      },
-      "VersionedAction": {
-        "additionalProperties": false,
-        "properties": {
-          "expected_revision": {
-            "minimum": 1.0,
-            "title": "Expected Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "expected_revision"
-        ],
-        "title": "VersionedAction",
         "type": "object"
       },
       "WebhookReceipt": {
@@ -23386,6 +24484,114 @@
         ]
       }
     },
+    "/v1/call-desk/stores/{store_id}/assisted/sessions/{session_id}/cancel": {
+      "post": {
+        "operationId": "cancel_session_v1_call_desk_stores__store_id__assisted_sessions__session_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Session",
+        "tags": [
+          "assisted orders"
+        ]
+      }
+    },
     "/v1/call-desk/stores/{store_id}/assisted/sessions/{session_id}/order": {
       "get": {
         "operationId": "manage_order_v1_call_desk_stores__store_id__assisted_sessions__session_id__order_get",
@@ -25626,6 +26832,28 @@
               "format": "uuid",
               "title": "Store Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "200",
+                    "400",
+                    "600",
+                    "1200"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
             }
           }
         ],
@@ -38115,6 +39343,152 @@
         ]
       }
     },
+    "/v1/manager/stores/{store_id}/inventory/health": {
+      "get": {
+        "operationId": "inventory_health_v1_manager_stores__store_id__inventory_health_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "critical",
+                "attention",
+                "reviewed",
+                "resolved",
+                "checks"
+              ],
+              "title": "Section",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exception_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exception Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inventory Health",
+        "tags": [
+          "inventory integrity"
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/inventory/reconciliation": {
       "get": {
         "operationId": "reconciliation_runs_v1_manager_stores__store_id__inventory_reconciliation_get",
@@ -38594,6 +39968,16 @@
               ],
               "title": "Request State"
             }
+          },
+          {
+            "in": "query",
+            "name": "recovery_pending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Recovery Pending",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -38782,6 +40166,134 @@
           }
         ],
         "summary": "Decide Request",
+        "tags": [
+          "inventory integrity"
+        ]
+      }
+    },
+    "/v1/manager/stores/{store_id}/inventory/requests/{request_id}/recovery/{lot_id}": {
+      "post": {
+        "operationId": "verify_recovery_v1_manager_stores__store_id__inventory_requests__request_id__recovery__lot_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lot Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify Recovery",
         "tags": [
           "inventory integrity"
         ]
@@ -39030,6 +40542,20 @@
             "schema": {
               "format": "uuid",
               "title": "Media Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "original",
+              "enum": [
+                "original",
+                "studio"
+              ],
+              "title": "Preset",
               "type": "string"
             }
           }
@@ -42357,6 +43883,224 @@
         ]
       }
     },
+    "/v1/manager/stores/{store_id}/products/{version_id}/smart-consumer": {
+      "get": {
+        "operationId": "product_reference_v1_manager_stores__store_id__products__version_id__smart_consumer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Preview"
+                  },
+                  "title": "Response Product Reference V1 Manager Stores  Store Id  Products  Version Id  Smart Consumer Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Product Reference",
+        "tags": [
+          "product media"
+        ]
+      },
+      "post": {
+        "operationId": "save_smart_photos_v1_manager_stores__store_id__products__version_id__smart_consumer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartPhotoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartPhotoResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Smart Photos",
+        "tags": [
+          "product media"
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/push-deliveries": {
       "get": {
         "operationId": "push_monitor_v1_manager_stores__store_id__push_deliveries_get",
@@ -43085,7 +44829,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CaseDetail"
+                  "$ref": "#/components/schemas/StaffCaseDetail"
                 }
               }
             },
@@ -47022,7 +48766,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VersionedAction"
+                "$ref": "#/components/schemas/SubmitDraftAction"
               }
             }
           },
@@ -48712,6 +50456,117 @@
         ]
       }
     },
+    "/v1/staff/stores/{store_id}/inventory/expired-stock": {
+      "get": {
+        "operationId": "expired_stock_v1_staff_stores__store_id__inventory_expired_stock_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiredStockPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Expired Stock",
+        "tags": [
+          "inventory integrity"
+        ]
+      }
+    },
     "/v1/staff/stores/{store_id}/inventory/expiry": {
       "get": {
         "operationId": "expiry_v1_staff_stores__store_id__inventory_expiry_get",
@@ -50015,6 +51870,111 @@
         "summary": "Request Supplier",
         "tags": [
           "supplier onboarding"
+        ]
+      }
+    },
+    "/v1/staff/stores/{store_id}/smart-consumer/{gtin}": {
+      "get": {
+        "operationId": "receiver_reference_v1_staff_stores__store_id__smart_consumer__gtin__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gtin",
+            "required": true,
+            "schema": {
+              "title": "Gtin",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Preview"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Receiver Reference V1 Staff Stores  Store Id  Smart Consumer  Gtin  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Staff authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Role or store scope denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Resource unavailable in this scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            },
+            "description": "Stale revision, conflicting request, or ineligible state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Receiver Reference",
+        "tags": [
+          "product media"
         ]
       }
     },

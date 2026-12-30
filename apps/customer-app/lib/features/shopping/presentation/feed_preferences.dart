@@ -7,7 +7,10 @@ import 'package:white_cloud_customer/core/utils/read_scope.dart';
 import 'package:white_cloud_customer/core/utils/result.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_repository.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/saved_items.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
+
+part 'recommendations.dart';
 
 class FeedInterests {
   const FeedInterests({
@@ -15,8 +18,14 @@ class FeedInterests {
     this.skus = const {},
     this.categories = const {},
     this.updated,
+    this.recent = const {},
+    this.preferred = const {},
+    this.hidden = const {},
   });
   final bool enabled;
+  final Set<String> preferred;
+  final Set<String> hidden;
+  final Map<String, String> recent;
   final Map<String, int> skus;
   final Map<String, int> categories;
   final DateTime? updated;
@@ -35,16 +44,23 @@ class FeedInterests {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final enabled = data['enabled'] != false;
       final updated = DateTime.tryParse(data['updated'] as String? ?? '');
-      if (!enabled ||
-          updated == null ||
+      if (!enabled) return const FeedInterests(enabled: false);
+      Set<String> ids(String key) =>
+          (data[key] as List? ?? const []).whereType<String>().take(64).toSet();
+      final preferred = ids('preferred');
+      final hidden = ids('hidden');
+      if (updated == null ||
           DateTime.now().difference(updated) > const Duration(days: 30)) {
-        return FeedInterests(enabled: enabled);
+        return FeedInterests(preferred: preferred, hidden: hidden);
       }
       Map<String, int> scores(String key) =>
           bounded(Map<String, int>.from(data[key] as Map));
       return FeedInterests(
         enabled: enabled,
+        preferred: preferred,
+        hidden: hidden,
         skus: scores('skus'),
+        recent: Map<String, String>.from(data['recent'] as Map? ?? const {}),
         categories: scores('categories'),
         updated: updated,
       );
@@ -57,11 +73,19 @@ class FeedInterests {
 
   String encode() => jsonEncode({
     'enabled': enabled,
+    'preferred': preferred.toList(),
+    'hidden': hidden.toList(),
     'skus': skus,
+    'recent': recent,
     'categories': categories,
     'updated': updated?.toIso8601String(),
   });
-  FeedInterests add({String? sku, String? category, required int weight}) {
+  FeedInterests add({
+    String? sku,
+    String? category,
+    String? viewedName,
+    required int weight,
+  }) {
     if (!enabled) return this;
     final expired =
         updated != null &&
@@ -74,7 +98,16 @@ class FeedInterests {
           (groups[category] ?? 0) +
           (sku == null ? weight : (weight / 3).ceil());
     }
+    final history = <String, String>{
+      if (sku != null && viewedName != null) sku: viewedName,
+      if (!expired)
+        for (final entry in recent.entries)
+          if (viewedName == null || entry.key != sku) entry.key: entry.value,
+    };
     return FeedInterests(
+      preferred: preferred,
+      hidden: hidden,
+      recent: Map.fromEntries(history.entries.take(20)),
       skus: bounded(products),
       categories: bounded(groups),
       updated: DateTime.now(),
@@ -123,29 +156,50 @@ class FeedInterestsController extends AsyncNotifier<FeedInterests> {
     }
   }
 
-  void record({String? sku, String? category, required int weight}) {
+  void record({
+    String? sku,
+    String? category,
+    String? viewedName,
+    required int weight,
+  }) {
     final current = state.asData?.value;
     if (current == null || !current.enabled) return;
     final customer = ref.read(customerIdProvider);
-    final next = current.add(sku: sku, category: category, weight: weight);
+    final next = current.add(
+      sku: sku,
+      category: category,
+      viewedName: viewedName,
+      weight: weight,
+    );
     state = AsyncData(next);
     unawaited(_persist(next, customer));
   }
 
-  Future<bool> configure({required bool enabled, bool clear = false}) async {
-    final current = state.asData?.value ?? const FeedInterests();
+  Future<bool> configure({
+    required bool enabled,
+    bool clear = false,
+    Set<String>? preferred,
+    Set<String>? hidden,
+  }) async {
+    final current = state.asData?.value;
+    if (current == null) return false;
     final customer = ref.read(customerIdProvider);
-    final next = !enabled || clear
-        ? FeedInterests(enabled: enabled)
+    final next = !enabled
+        ? const FeedInterests(enabled: false)
         : FeedInterests(
-            enabled: enabled,
-            skus: current.skus,
-            categories: current.categories,
-            updated: current.updated,
+            skus: clear ? const {} : current.skus,
+            recent: clear ? const {} : current.recent,
+            categories: clear ? const {} : current.categories,
+            updated: clear ? null : current.updated,
+            preferred: Set.unmodifiable(preferred ?? current.preferred),
+            hidden: Set.unmodifiable((hidden ?? current.hidden).take(64)),
           );
     state = AsyncData(next);
     final saved = await _persist(next, customer);
-    if (ref.mounted && ref.read(customerIdProvider) == customer) {
+    // Hiding a pick updates the shelf immediately without resetting pagination.
+    final updateFeed =
+        !enabled || clear || preferred != null || current.enabled != enabled;
+    if (updateFeed && ref.mounted && ref.read(customerIdProvider) == customer) {
       ref.read(feedSettingsEpochProvider.notifier).changed();
     }
     return saved;
@@ -153,7 +207,8 @@ class FeedInterestsController extends AsyncNotifier<FeedInterests> {
 }
 
 class FeedRanking {
-  const FeedRanking(this.skus, this.categories);
+  const FeedRanking(this.skus, this.categories, {this.purchased = const {}});
+  final Set<String> purchased;
   final Map<String, int> skus;
   final Map<String, int> categories;
 
@@ -185,13 +240,22 @@ final feedRankingProvider = FutureProvider.autoDispose
       final shop = ref.watch(shopProvider);
       final profile = await ref.read(feedInterestsProvider.future);
       if (!profile.enabled) return const FeedRanking({}, {});
-      final sku = <String, int>{...profile.skus};
-      final category = <String, int>{...profile.categories};
+      final purchased = <String, int>{};
+      Collections saved = const {};
+
       if (customer != null) {
+        if (!ref.mounted) return const FeedRanking({}, {});
+        try {
+          saved = await ref.read(collectionsProvider(customer).future);
+        } on Object {
+          // A damaged local list must not block shopping.
+        }
+        if (!ref.mounted) return const FeedRanking({}, {});
         try {
           final history = await shop.orders().timeout(
             const Duration(seconds: 3),
           );
+          if (!ref.mounted) return const FeedRanking({}, {});
           final delivered =
               (history.valueOrNull?.items ?? const <OrderSummary>[])
                   .where(
@@ -205,24 +269,17 @@ final feedRankingProvider = FutureProvider.autoDispose
             delivered.map((o) => shop.order(o.order.id)),
           ).timeout(const Duration(seconds: 4));
           for (final result in details) {
-            for (final line
-                in result.valueOrNull?.lines ?? const <OrderLine>[]) {
-              final id = line.skuId;
-              if (id != null &&
-                  (line.fulfilled ?? line.quantity - (line.cancelled ?? 0)) >
-                      0) {
-                sku[id] = (sku[id] ?? 0) + 35;
-              }
+            final detail = result.valueOrNull;
+            if (detail == null) continue;
+            for (final id in purchasedItems([detail]).keys) {
+              purchased[id] = (purchased[id] ?? 0) + 1;
             }
           }
         } on Exception {
           // A slow history request must not prevent browsing.
         }
       }
-      return FeedRanking(
-        FeedInterests.bounded(sku),
-        FeedInterests.bounded(category),
-      );
+      return personalisedRanking(profile, saved, purchased);
     }, retry: (_, _) => null);
 
 // Contextual similarity outranks personal interests: any item from the current

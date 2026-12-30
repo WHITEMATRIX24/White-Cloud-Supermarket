@@ -129,7 +129,10 @@ type Dashboard = {
   picking_tasks: number;
   delivery_tasks: number;
 };
-function Queue({ store, source }: { store: string; source: Source }) {
+export function Queue({ store, source, compact = false, timezone, onCase }: {
+  store: string; source: Source; compact?: boolean; timezone?: string;
+  onCase?: (id: string) => void;
+}) {
   const [cursors, setCursors] = useState<string[]>([]);
   const [pageSize, setPageSize] = useState(24);
   const after = cursors.at(-1);
@@ -184,18 +187,16 @@ function Queue({ store, source }: { store: string; source: Source }) {
       <div className='flex flex-wrap gap-2 justify-between items-center'>
         <div>
           <h3 className='font-semibold text-lg'>{source.title}</h3>
-          <p className='text-xs text-muted-foreground'>
-            Matching tasks on this page, not a store-wide total
-          </p>
+          {!compact && <p className='text-xs text-muted-foreground'>Matches on this page</p>}
         </div>
         <Link
           href={destination(store, source.route, { view: source.view })}
           className='text-sm text-primary font-medium'
         >
-          Open full workspace
+          {compact ? 'View all' : 'Open full workspace'}
         </Link>
       </div>
-      <RecordViewControls controls={presentation} />
+      {!compact && <RecordViewControls controls={presentation} />}
       {q.isError ? (
         <p role='alert' className='text-sm text-destructive'>
           {q.error.message}{' '}
@@ -213,24 +214,43 @@ function Queue({ store, source }: { store: string; source: Source }) {
       ) : (
         <div
           className={
-            presentation.cardMode
+            compact ? 'grid max-h-80 gap-2 overflow-y-auto' : presentation.cardMode
               ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
               : 'grid gap-2'
           }
         >
-          {filtered.map((r, i) => (
+          {filtered.map((r, i) => source.id === 'support' && onCase && typeof r.id === 'string' ? (
+            <button type='button' key={r.id} onClick={() => onCase(String(r.id))}
+              className='flex items-center gap-3 rounded-xl border p-3 text-left hover:border-primary'>
+              <Icons.chat className='size-5 shrink-0 text-primary'/>
+              <span className='min-w-0 flex-1'>
+                <strong className='block'>{formatValue('category', r.category)}</strong>
+                <span className='text-xs text-muted-foreground'>
+                  {formatValue('state', r.state)} · {timezone && typeof r.created_at === 'string' && Number.isFinite(Date.parse(r.created_at))
+                    ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric',
+                        minute: '2-digit', timeZone: timezone }).format(new Date(r.created_at))
+                    : formatValue('created_at', r.created_at)}
+                </span>
+              </span>
+              <Icons.chevronRight className='size-4'/>
+            </button>
+          ) : (
             <Link
               key={String(r.id ?? r.product_version_id ?? i)}
               href={target(r)}
               className={
-                presentation.cardMode
+                !compact && presentation.cardMode
                   ? 'grid gap-2 border rounded-xl p-3 hover:border-primary'
                   : 'flex items-center gap-3 border rounded-xl p-3 hover:border-primary'
               }
             >
               <Icons.forms className='size-5 text-primary shrink-0' />
               <div className='flex-1 min-w-0'>
-                <p className='font-medium break-words'>{recordTitle(r, source.title)}</p>
+                <p className='font-medium break-words'>
+                  {source.id === 'support' && r.category
+                    ? formatValue('category', r.category)
+                    : recordTitle(r, source.title)}
+                </p>
                 <p className='text-xs text-muted-foreground'>
                   {formatValue(
                     'status',
@@ -251,15 +271,15 @@ function Queue({ store, source }: { store: string; source: Source }) {
         </div>
       )}
       <div className='flex flex-wrap items-center gap-2 justify-end'>
-        <RecordPageSize
+        {!compact && <RecordPageSize
           size={pageSize}
           paginated={paginated}
           onChange={(n) => {
             setPageSize(n);
             setCursors([]);
           }}
-        />
-        {paginated && (
+        />}
+        {paginated && (!compact || next || cursors.length > 0) && (
           <>
             <Button
               variant='outline'
@@ -324,7 +344,7 @@ export function TaskCentre({ store }: { store: string }) {
           <div>
             <h2 className='font-semibold text-xl'>Requires attention</h2>
             <p className='text-sm text-muted-foreground'>
-              Live operational queues. Counts can overlap; they are not a combined total.
+              One order may appear in several queues.
             </p>
           </div>
           <Button

@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problems import CommandProblem
@@ -22,6 +22,7 @@ from app.modules.inventory.reservations import (
     live_reservation,
     lock_reservation_skus,
 )
+from app.modules.orders.carts import cart_lines
 from app.modules.orders.checkout import append_history
 from app.modules.orders.lifecycle import _end_hold, _review_safety, _transition, order_items
 from app.modules.orders.models import Cart, CheckoutQuote, Order
@@ -78,17 +79,29 @@ async def confirm_capture(
     await enqueue_pick_task(db, order, expected)
     if order.channel == "APP":
         quote = await db.get(CheckoutQuote, order.quote_id)
-        # Do not clear another cart or a subsequently edited basket.
-        await db.execute(
-            update(Cart)
+        # A late capture must never clear a subsequently edited basket.
+        cart = await db.scalar(
+            select(Cart)
             .where(
                 Cart.id == quote.cart_id,
                 Cart.customer_id == order.customer_id,
                 Cart.status == "ACTIVE",
                 Cart.revision == quote.cart_revision + 1,
             )
-            .values(status="CHECKED_OUT", revision=Cart.revision + 1, updated_at=at)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
+        if cart is not None:
+            selected = QuoteSnapshot.model_validate(quote.snapshot).cart_skus()
+            rows = await cart_lines(db, cart.id)
+            if any(row.sku_id not in selected for row in rows):
+                for row in rows:
+                    if row.sku_id in selected:
+                        await db.delete(row)
+            else:
+                cart.status = "CHECKED_OUT"
+            cart.revision += 1
+            cart.updated_at = at
     await db.flush()
     return "CONFIRMED"
 

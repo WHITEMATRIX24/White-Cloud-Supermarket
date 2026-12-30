@@ -37,6 +37,7 @@ from app.modules.catalogue.commands import authorize, claim
 from app.modules.catalogue.decisions import approval, decide_data, decide_lot, decide_product
 from app.modules.catalogue.media_models import ProductMedia
 from app.modules.catalogue.models import (
+    COMBO_CATEGORY_ID,
     Category,
     ProductVersion,
     Sku,
@@ -46,10 +47,12 @@ from app.modules.catalogue.models import (
 from app.modules.catalogue.publication import (
     CatalogueItem,
     change_listing,
+    component_offers,
     current_price,
     publication_status,
     schedule_price,
     store_listing,
+    store_offer,
 )
 from app.modules.catalogue.publication_models import (
     CategoryPublicationPolicy,
@@ -69,6 +72,7 @@ from app.modules.catalogue.versions import (
     VersionContent,
     assess_version,
     create_revision,
+    custom_offer,
     lock_sku,
     missing_label_fields,
     required_label_fields,
@@ -316,6 +320,10 @@ class ComboComponentView(BaseModel):
 
 
 class ProductReview(ReviewItem):
+    manager_offer: bool = False
+    offer_available: int = 0
+    offer_price_paise: int | None = None
+    offer_products: list[str] = Field(default_factory=list)
     combo_components: list[ComboComponentView] = Field(default_factory=list)
     combo_revision: int = 0
     combo_tax_mode: str = "ZERO_ONLY"
@@ -905,10 +913,13 @@ async def review_queue(
         issues, _ = await publication_status(db, store_id, version, listing, at=now)
         decision = await approval(db, store_id, version_id)
         correcting = await correction_in_progress(db, store_id, version_id)
+        sku = await db.get(Sku, version.sku_id)
         entries.append(
             ReviewItem(
                 correction_in_progress=correcting,
-                review_status="AWAITING_RECEIVER"
+                review_status=("OFFER_DRAFT" if issues else "PUBLISHED")
+                if store_offer(sku)
+                else "AWAITING_RECEIVER"
                 if correcting
                 else (
                     decision.outcome
@@ -919,7 +930,7 @@ async def review_queue(
                 superseded=version.id in historical,
                 product_version_id=version.id,
                 sku_id=version.sku_id,
-                product_type=(await db.get(Sku, version.sku_id)).product_type,
+                product_type=sku.product_type,
                 name=version.catalogue_name,
                 approval=await _decision_view(db, decision),
                 authenticity=await _decision_view(
@@ -1012,12 +1023,35 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
             .order_by(Sku.sku_code)
         )
     ).all()
+    managed = store_offer(sku)
+    offers = await component_offers(db, store_id, sku, datetime.now(UTC)) if managed else []
+    if managed and len(offers) == 1:
+        label = offers[0][1].item.label
     return ProductReview(
+        manager_offer=managed,
+        offer_available=min(
+            (offer.item.available // row.quantity for row, offer in offers), default=0
+        ),
+        offer_products=[
+            f"{row.quantity} × {offer.item.name}"
+            + (f" ({row.free_quantity} free)" if row.free_quantity else "")
+            for row, offer in offers
+        ],
+        offer_price_paise=(
+            sum(
+                (row.quantity - row.free_quantity) * offer.item.price_paise for row, offer in offers
+            )
+            if offers
+            else None
+        ),
         product_type=sku.product_type,
         combo_revision=sku.combo_revision,
         combo_tax_mode=sku.combo_tax_mode,
         combo_tax_review_ref=sku.combo_tax_review_ref,
-        combo_recipe_editable=await recipe_editable(db, store_id, version),
+        combo_recipe_editable=(
+            sku.product_type != "MANUFACTURER_COMBO"
+            and await recipe_editable(db, store_id, version)
+        ),
         combo_components=[
             ComboComponentView(
                 sku_id=row.component_sku_id,
@@ -1028,7 +1062,9 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
             for row, code in components
         ],
         correction_in_progress=correcting,
-        review_status="AWAITING_RECEIVER"
+        review_status=("OFFER_DRAFT" if reasons else "PUBLISHED")
+        if managed
+        else "AWAITING_RECEIVER"
         if correcting
         else (
             decision.outcome
@@ -1042,9 +1078,9 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
                 )
             )
         ),
-        missing_label_fields=missing_label_fields(label, policy) if label else [],
+        missing_label_fields=missing_label_fields(label, policy) if label and not managed else [],
         required_label_fields=required_label_fields(label.is_packaged_food, policy)
-        if label
+        if label and not managed
         else {},
         current_price=CurrentPriceView(
             id=price.id,
@@ -1061,11 +1097,13 @@ async def review_product(version_id: UUID, store_id: UUID, actor: Actor, db: Db)
         sku_code=sku.sku_code,
         label_version_id=version.label_version_id,
         version=version.version,
-        mrp_paise=version.mrp_paise,
+        mrp_paise=sum(row.quantity * offer.item.mrp_paise for row, offer in offers)
+        if offers
+        else version.mrp_paise,
         brand=version.catalogue_brand,
         variant=version.catalogue_variant,
-        category_id=version.category_id,
-        tax_classification_id=version.tax_classification_id,
+        category_id=COMBO_CATEGORY_ID if custom_offer(sku) else version.category_id,
+        tax_classification_id=None if custom_offer(sku) else version.tax_classification_id,
         versions=[VersionReference.model_validate(item) for item in versions],
         barcodes=[ReviewBarcode.model_validate(item) for item in barcodes],
         contributor_ids=sorted(await version_contributors(db, version)),
@@ -1177,6 +1215,22 @@ class PublicCategory(BaseModel):
     display_order: int | None = None
 
 
+def _catalogue_category():
+    # Pre-existing versions are immutable and may still reference a grocery category.
+    custom = (
+        select(Sku.id)
+        .where(
+            Sku.product_type == "CUSTOM_COMBO",
+            Sku.combo_revision > 0,
+            Sku.sku_code.startswith("COMBO-"),
+        )
+        .correlate(None)
+    )
+    return case(
+        (ProductVersion.sku_id.in_(custom), COMBO_CATEGORY_ID), else_=ProductVersion.category_id
+    )
+
+
 def _category_branch(category_id: UUID):
     branch = (
         select(Category.id)
@@ -1206,7 +1260,7 @@ async def public_categories(db: Db, store_id: UUID | None = None) -> list[Public
     after_store: UUID | None = None
     while True:
         query = (
-            select(StoreListing, ProductVersion)
+            select(StoreListing, ProductVersion, _catalogue_category())
             .join(ProductVersion, ProductVersion.id == StoreListing.product_version_id)
             .join(Store, Store.id == StoreListing.store_id)
             .where(Store.is_active, StoreListing.enabled)
@@ -1223,8 +1277,8 @@ async def public_categories(db: Db, store_id: UUID | None = None) -> list[Public
                 )
             )
         batch = (await db.execute(query)).all()
-        for listing, version in batch:
-            if version.category_id in visible or version.category_id not in categories:
+        for listing, version, category in batch:
+            if category in visible or category not in categories:
                 continue
             _, item = await publication_status(db, listing.store_id, version, listing, at=now)
             if item:
@@ -1298,7 +1352,7 @@ async def ranked_feed(body: RankedFeedRequest, db: Db) -> RankedFeedPage:
         case(body.sku_scores, value=StoreListing.sku_id, else_=0) if body.sku_scores else literal(0)
     )
     category_score = (
-        case(body.category_scores, value=ProductVersion.category_id, else_=0)
+        case(body.category_scores, value=_catalogue_category(), else_=0)
         if body.category_scores
         else literal(0)
     )
@@ -1410,7 +1464,7 @@ async def catalogue(
                 )
             if category_id:
                 query = query.where(
-                    ProductVersion.category_id.in_(select(_category_branch(category_id).c.id))
+                    _catalogue_category().in_(select(_category_branch(category_id).c.id))
                 )
             if after is not None:
                 query = query.where(StoreListing.sku_id > after)
@@ -1453,7 +1507,7 @@ async def catalogue(
             )
         if category_id:
             sku_query = sku_query.where(
-                ProductVersion.category_id.in_(select(_category_branch(category_id).c.id))
+                _catalogue_category().in_(select(_category_branch(category_id).c.id))
             )
         if after is not None:
             sku_query = sku_query.where(StoreListing.sku_id > after)

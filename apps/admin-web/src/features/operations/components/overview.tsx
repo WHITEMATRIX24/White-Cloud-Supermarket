@@ -4,6 +4,11 @@ import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { operationUrl, operationsRequest, formatValue } from '@/features/operations/api/service';
+import { Queue, queueSources } from './task-centre';
+import { SupportChat } from './support-chat';
+import { ActionDialog } from './action-dialog';
+import type { ActionForm } from '../api/contract';
+import type { RecordRow } from '../api/service';
 import { supplierPath } from './supplier-queue';
 import { StatusBadge } from './status-badge';
 import {
@@ -18,7 +23,7 @@ import {
   Tooltip
 } from 'recharts';
 import type { Store } from '@/features/operations/api/session';
-import { useQuery, useQueries } from '@tanstack/react-query';
+import { useQuery, useQueries, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -79,6 +84,11 @@ const load = (store: string, days: string, signal: AbortSignal) =>
     signal
   }) as Promise<OverviewData>;
 
+const queueFor: Partial<Record<Metric, string>> = {
+  inventory_exceptions: 'stockissues', payment_exceptions: 'payments',
+  cash_variances: 'cash', pending_approvals: 'products', refunds: 'refunds',
+  support_cases: 'support'
+};
 const alerts: {
   key: Metric;
   title: string;
@@ -376,21 +386,26 @@ function StoreHealth({
 }
 
 export function Overview({
+  identity,
+  supportForms,
   store,
   stores,
-  superAdmin,
-  name
+  superAdmin
 }: {
   store: string;
   stores: Store[];
   superAdmin: boolean;
-  name: string;
+  identity: string;
+  supportForms: ActionForm[];
 }) {
-  const [days, setDays] = useState('7');
+  const cache = useQueryClient();
+  const [caseId, setCaseId] = useState('');
+  const [action, setAction] = useState<{ form: ActionForm; record: RecordRow } | null>(null);
+  const [days, setDays] = useState('1');
   const [chart, setChart] = useState<'sales' | 'orders'>('sales');
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [selectedTask, setSelectedTask] = useState('');
   const result = useQuery({
     queryKey: ['overview', store, days],
     queryFn: ({ signal }) => load(store, days, signal),
@@ -407,7 +422,28 @@ export function Overview({
     refetchInterval: 30000
   });
   const data = result.data;
-  const attention = alerts.filter((a) => data && data[a.key] > 0);
+  const tasks = alerts.map(a => ({ ...a, count: data?.[a.key], queue: queueFor[a.key] }));
+  const workload = [
+    ...tasks,
+    { key: 'suppliers', title: 'Supplier requests', count: supplierAlerts.data?.pending,
+      icon: 'workspace', queue: 'suppliers', action: 'Review suppliers',
+      detail: 'Check the supplier invoice.', target: {route:'catalogue', view:'Supplier requests'} },
+    { key: 'picking', title: 'Picking & packing', count: data?.picking_tasks,
+      icon: 'product', queue: '', action: 'Open packing',
+      detail: 'Check pending orders and packing issues.', target: {route:'fulfilment'} },
+    { key: 'delivery', title: 'Deliveries', count: data?.delivery_tasks,
+      icon: 'calendar', queue: 'delivery', action: 'Open deliveries',
+      detail: 'Check rider assignments.', target: {route:'delivery'} }
+  ] as const;
+  const priorities = superAdmin
+    ? ['cash_variances', 'payment_exceptions', 'refunds', 'support_cases']
+    : ['support_cases', 'pending_approvals', 'inventory_exceptions', 'near_expiry_lots'];
+  const priority = (key: string) => priorities.includes(key) ? priorities.indexOf(key) : priorities.length;
+  const active = workload.filter(item => (item.count ?? 0) > 0)
+    .toSorted((a,b) => priority(a.key) - priority(b.key));
+  const current = caseId ? active.find(item => item.key === 'support_cases')
+    : active.find(item => item.key === selectedTask) ?? active[0];
+  const queue = queueSources.find(s => s.id === current?.queue);
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = guides.filter((g) => {
     const searchable = [g.title, g.detail, g.keywords, g.steps].join(' ').toLowerCase();
@@ -457,14 +493,23 @@ export function Overview({
   }));
   return (
     <div className='wc-overview grid gap-5'>
-      <section className='flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5'>
+      <nav aria-label='Shortcuts' className='flex gap-1 overflow-x-auto text-sm font-medium'>
+        {[['overview','Overview'], ...(superAdmin
+          ? [['reconciliation','Payments'],['platform','Stores'],['delivery','Cash'],['reports','Reports']]
+          : [['support','Support'],['catalogue','Products'],['inventory','Inventory'],['orders','Orders']]
+        )].map(([route,title]) => (
+          <Link key={route} href={url(store,{ route, view: title === 'Cash' ? 'Cash settlements' :
+            title === 'Stores' ? 'Stores' : undefined })}
+            className={cn('rounded-lg px-4 py-2 hover:bg-muted', route === 'overview' && 'bg-primary/10 text-primary')}>
+            {title}
+          </Link>
+        ))}
+      </nav>
+      <header className='flex flex-wrap items-center justify-between gap-3'>
         <div className='min-w-0'>
-          <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
-            {superAdmin ? 'Network workspace' : 'Store workspace'}
-          </p>
-          <h2 className='mt-1 text-2xl font-semibold tracking-tight'>
-            Welcome, {name.split(' ')[0]}
-          </h2>
+          <h1 className='text-2xl font-semibold tracking-tight'>
+            {superAdmin ? 'Business overview' : 'Store overview'}
+          </h1>
           <p className='mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground'>
             <Icons.workspace className='size-4' /> {selected?.name ?? 'Selected store'}
             {data && <StatusBadge value={data.availability} field='availability' />}
@@ -472,7 +517,7 @@ export function Overview({
         </div>
         <div className='flex flex-wrap items-end gap-3'>
           <label className='grid gap-1 text-xs font-medium text-muted-foreground'>
-            Reporting period
+            <span className='sr-only'>Reporting period</span>
             <select
               value={days}
               onChange={(event) => setDays(event.target.value)}
@@ -489,26 +534,24 @@ export function Overview({
             onClick={() => {
               void result.refetch();
               void supplierAlerts.refetch();
+              void cache.invalidateQueries({ queryKey: ['operations', store, 'task-centre'] });
             }}
           >
             {result.isFetching ? 'Refreshing...' : 'Refresh'}
           </Button>
-          <p className='basis-full text-right text-xs text-muted-foreground'>
-            {data
-              ? 'Updated ' +
-                new Intl.DateTimeFormat('en-IN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                  timeZone: data.timezone
-                }).format(new Date(data.as_of))
-              : 'Live store data'}{' '}
-            / every 30 seconds
-          </p>
+          {data && <span className='self-center text-xs text-muted-foreground'>
+            Updated {new Intl.DateTimeFormat('en-IN', {hour:'2-digit',minute:'2-digit',timeZone:data.timezone}).format(new Date(data.as_of))}
+          </span>}
         </div>
-      </section>
-      <section className='grid gap-3 sm:grid-cols-2 xl:grid-cols-4' aria-label='Store performance'>
-        {metrics.map((metric) => (
+      </header>
+      <section className='grid grid-cols-2 gap-3 lg:grid-cols-3' aria-label='Store performance'>
+        <Link href={url(store,{route:'tasks'})} className='col-span-2 rounded-2xl bg-primary p-5 text-primary-foreground lg:col-span-1'>
+          <p className='text-sm font-medium'>{superAdmin ? 'Active queues' : 'Areas needing attention'}</p>
+          <p className='mt-2 flex items-center justify-between text-3xl font-semibold'>
+            {data && supplierAlerts.data ? active.length : '—'} <Icons.arrowRight className='size-5'/>
+          </p>
+        </Link>
+        {metrics.slice(0,2).map((metric) => (
           <Link
             key={metric.title}
             href={url(store, { route: metric.route })}
@@ -527,11 +570,78 @@ export function Overview({
                 {metric.value ?? 'Unavailable'}
               </p>
             )}
-            <p className='mt-2 text-xs text-muted-foreground'>{metric.note}</p>
             <p className='mt-1 text-xs text-muted-foreground'>{period}</p>
           </Link>
         ))}
       </section>
+      {(result.isError || supplierAlerts.isError) && (
+        <div role='alert' className='rounded-xl border p-3 text-sm text-destructive'>
+          {result.isError ? 'Store totals unavailable.' : 'Supplier count unavailable.'} Use Refresh to retry.
+        </div>
+      )}
+      <div className='grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]'>
+        <section className={panel}>
+          <div className='mb-3 flex items-center justify-between gap-2'>
+            <h2 className='text-lg font-semibold'>{superAdmin ? 'Store alerts' : 'Today’s tasks'}</h2>
+            <Link className='text-sm font-medium text-primary' href={url(store,{route:'tasks'})}>All tasks</Link>
+          </div>
+          <div className='grid max-h-96 gap-1 overflow-y-auto'>
+            {active.map(item => {
+              const Icon = Icons[item.icon];
+              return (
+                <button key={item.key} type='button' aria-pressed={current?.key === item.key}
+                  onClick={() => { setCaseId(''); setSelectedTask(item.key); }}
+                  className={cn('flex items-center gap-3 rounded-xl border border-transparent p-3 text-left hover:bg-muted',
+                    current?.key === item.key && 'border-primary/40 bg-primary/5')}>
+                  <span className={cn('rounded-lg bg-secondary p-2 text-secondary-foreground',
+                    current?.key === item.key && 'bg-primary text-primary-foreground')}><Icon className='size-5'/></span>
+                  <span className='flex-1 text-sm font-medium'>{item.title}</span>
+                  <strong>{item.count}</strong><Icons.chevronRight className='size-4'/>
+                </button>
+              );
+            })}
+            {!active.length && <p className='text-sm text-muted-foreground'>
+              {result.isPending || supplierAlerts.isPending ? 'Checking tasks…' :
+                result.isError || supplierAlerts.isError ? 'Some queues could not be checked.' : 'No alerts in these queues.'}
+            </p>}
+          </div>
+        </section>
+        {caseId ? (
+          <div className='grid min-w-0 gap-2'>
+            <Button variant='outline' className='justify-self-start' onClick={() => setCaseId('')}>Back to tasks</Button>
+            <SupportChat key={caseId} store={store} identity={identity} superAdmin={superAdmin}
+              id={caseId} forms={supportForms}
+              onAction={(form, record) => { if (record) setAction({form,record}); }}/>
+            {action && <ActionDialog form={action.form} record={action.record} store={store}
+              stores={stores} onClose={() => setAction(null)} onComplete={() => setAction(null)}
+              reloadRecord={async () => {
+                const latest = await operationsRequest(operationUrl(
+                  '/v1/manager/stores/{store_id}/support-cases/{case_id}', store, {case_id: caseId}
+                )) as RecordRow;
+                if (action.form.path.endsWith('/payout-evidence')) return null;
+                return {...latest, amount_paise: latest.return_refund_cap_paise};
+              }}/>}
+          </div>
+        ) : current && queue ? <Queue compact key={store + current.key} store={store} source={queue} onCase={setCaseId} timezone={data?.timezone}/> : (
+          <section className={panel}>
+            <h2 className='text-lg font-semibold'>{current?.title ?? 'Order exceptions'}</h2>
+            <p className='my-3 text-sm text-muted-foreground'>{current?.detail ?? 'Check delays, cancellations and shortages.'}</p>
+            <Link className='block rounded-xl bg-primary px-4 py-3 text-center text-sm font-medium text-primary-foreground'
+              href={url(store,current?.target ?? {route:'fulfilment', tab:'Exceptions'})}>
+              {current?.action ?? 'Check orders'}
+            </Link>
+          </section>
+        )}
+      </div>
+      {superAdmin && <StoreHealth stores={stores} selected={store} days={days} />}
+      <details className={panel}>
+        <summary className='cursor-pointer font-semibold'>Performance &amp; deliveries · {period}</summary>
+        <div className='my-4 grid gap-2 sm:grid-cols-2'>
+          {metrics.map(metric => <Link key={metric.title} href={url(store,{route:metric.route})} className='rounded-xl bg-muted p-3'>
+            <span className='text-sm'>{metric.title} · <strong>{metric.value ?? '—'}</strong></span>
+            <p className='text-xs text-muted-foreground'>{metric.note}</p>
+          </Link>)}
+        </div>
       <section className='grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'>
         <div className={panel}>
           <div className='mb-4 flex flex-wrap items-start justify-between gap-3'>
@@ -788,105 +898,7 @@ export function Overview({
           </Link>
         </div>
       </section>
-      {superAdmin && <StoreHealth stores={stores} selected={store} days={days} />}
-      <section className={panel}>
-        <div className='flex items-center justify-between gap-3 mb-4'>
-          <div>
-            <p className='text-muted-foreground text-xs font-semibold uppercase tracking-wider'>
-              Decision queue
-            </p>
-            <h2 className='text-xl font-semibold'>Needs your attention</h2>
-            <p className='text-sm text-muted-foreground'>
-              Open the relevant workspace directly. Counts are not unique orders.
-            </p>
-          </div>
-          <span className='rounded-lg bg-muted px-3 py-2 text-sm font-medium'>
-            {data ? attention.length + ' categories' : 'Checking…'}
-          </span>
-        </div>
-        <Link
-          className='mb-3 flex items-center justify-between rounded-xl border border-primary/40 bg-primary/5 p-3 font-medium text-primary'
-          href={url(store, { route: 'tasks' })}
-        >
-          Open Task Centre <Icons.arrowRight className='size-4' />
-        </Link>
-        {supplierAlerts.data && supplierAlerts.data.pending > 0 && (
-          <Link
-            href={url(store, { route: 'catalogue', view: 'Supplier requests' })}
-            className='mb-3 flex items-center gap-3 rounded-xl border p-3 hover:border-primary'
-          >
-            <Icons.workspace className='size-5 text-primary' />
-            <span className='flex-1'>
-              <strong>Supplier requests</strong>
-              <span className='block text-sm text-muted-foreground'>
-                Review new suppliers and supporting invoices.
-              </span>
-            </span>
-            <strong>{supplierAlerts.data.pending}</strong>
-            <Icons.chevronRight className='size-4' />
-          </Link>
-        )}
-        {supplierAlerts.isError && (
-          <p className='text-sm text-muted-foreground mb-2'>
-            Supplier request count unavailable. Open Products / Supplier requests to retry.
-          </p>
-        )}
-        {result.isError ? (
-          <p role='alert' className='rounded-lg border p-4 text-destructive'>
-            Unable to load store status. {result.error.message}{' '}
-            <Button variant='outline' onClick={() => result.refetch()}>
-              Retry
-            </Button>
-          </p>
-        ) : !data ? (
-          <Skeleton className='h-24' />
-        ) : attention.length === 0 ? (
-          <div className='flex gap-3 rounded-xl bg-muted/50 p-4 items-center'>
-            <Icons.circleCheck className='size-7 text-primary' />
-            <div>
-              <p className='font-semibold'>No alerts in the monitored categories</p>
-              <p className='text-sm text-muted-foreground'>
-                Check picking and delivery queues for active work and order-level exceptions.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className='grid gap-2'>
-            {(expanded ? attention : attention.slice(0, 4)).map((a) => {
-              const I = Icons[a.icon];
-              return (
-                <Link
-                  href={url(store, a.target)}
-                  key={a.key}
-                  className='flex flex-wrap items-center gap-3 rounded-xl border p-3 hover:bg-muted/40 hover:border-primary'
-                >
-                  <span className='grid size-10 place-items-center rounded-xl bg-muted'>
-                    <I className='size-5' />
-                  </span>
-                  <div className='flex-1 min-w-40'>
-                    <p className='font-semibold'>
-                      {a.title}{' '}
-                      <span className='ml-2 rounded-full bg-muted px-2 py-0.5 text-sm tabular-nums'>
-                        {data[a.key]}
-                      </span>
-                    </p>
-                    <p className='text-sm text-muted-foreground'>{a.detail}</p>
-                  </div>
-                  <span className='text-primary font-medium text-sm flex items-center gap-1'>
-                    {a.action}
-                    <Icons.chevronRight className='size-4' />
-                  </span>
-                </Link>
-              );
-            })}
-            {attention.length > 4 && (
-              <Button variant='ghost' onClick={() => setExpanded((x) => !x)}>
-                {expanded ? 'Show fewer alerts' : 'Show all ' + attention.length + ' categories'}
-              </Button>
-            )}
-          </div>
-        )}
-      </section>
+      </details>
       <section className={panel}>
         <div className='flex items-center justify-between gap-3 mb-3'>
           <h2 className='text-lg font-semibold'>Recent orders</h2>
@@ -935,18 +947,8 @@ export function Overview({
           </div>
         )}
       </section>
-      <section className={panel}>
-        <div className='flex items-center gap-3'>
-          <span className='bg-primary/10 text-primary rounded-xl p-3'>
-            <Icons.sparkles className='size-6' />
-          </span>
-          <div>
-            <h2 className='text-xl font-semibold'>Quick actions</h2>
-            <p className='text-sm text-muted-foreground'>
-              Guided shortcuts for everyday store operations.
-            </p>
-          </div>
-        </div>
+      <details className={panel}>
+        <summary className='cursor-pointer font-semibold'>Quick actions &amp; guides</summary>
         <div className='relative mt-4'>
           <Icons.search className='absolute top-3 left-3 size-5 text-muted-foreground' />
           <input
@@ -989,7 +991,7 @@ export function Overview({
             {showAll ? 'Show common tasks' : 'View all task guides'}
           </Button>
         )}
-      </section>
+      </details>
     </div>
   );
 }

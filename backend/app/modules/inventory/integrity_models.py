@@ -30,6 +30,7 @@ CUSTODY_CAUSES = (
     "RETURNED",
     "OTHER",
     "UNCLASSIFIED",
+    "RECOVERY",
 )
 
 
@@ -196,6 +197,11 @@ class InventoryRequest(Base):
                 "state IN ('PENDING','APPROVED') AND damage_observation_id IS NOT NULL"
             ),
         ),
+        CheckConstraint(
+            "recovery IS NULL OR (kind='DISPOSAL' AND cause='EXPIRY' "
+            "AND jsonb_typeof(recovery)='array')",
+            name="ck_inventory_recovery",
+        ),
         Index("ix_inventory_requests_store_id", "store_id", "id"),
     )
 
@@ -217,6 +223,7 @@ class InventoryRequest(Base):
     revision: Mapped[int] = mapped_column(BigInteger)
     reason: Mapped[str] = mapped_column(String(500))
     decision_reason: Mapped[str | None] = mapped_column(String(500))
+    recovery: Mapped[list[dict] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

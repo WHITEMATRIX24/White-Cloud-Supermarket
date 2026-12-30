@@ -160,6 +160,20 @@ async def resolve_supply(
     )
 
 
+async def inclusive_review_reference(
+    db: AsyncSession, classification: UUID, at: datetime
+) -> str | None:
+    """Use only the active reviewed profile for a matching classification."""
+    return await db.scalar(
+        select(ProductTaxProfile.review_reference).where(
+            ProductTaxProfile.classification_id == classification,
+            ProductTaxProfile.starts_at <= at,
+            ProductTaxProfile.ends_at > at,
+            ProductTaxProfile.tax_inclusive.is_(True),
+        )
+    )
+
+
 async def product_tax(
     db: AsyncSession,
     classification: UUID,

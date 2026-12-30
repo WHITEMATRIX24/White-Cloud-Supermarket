@@ -4431,6 +4431,81 @@
         }
       }
     },
+    "/v1/manager/stores/{store_id}/inventory/health": {
+      "get": {
+        "summary": "Inventory Health",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "critical",
+                "attention",
+                "reviewed",
+                "resolved",
+                "checks"
+              ],
+              "title": "Section",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exception_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exception Id"
+            }
+          }
+        ]
+      }
+    },
     "/v1/manager/stores/{store_id}/inventory/reconciliation": {
       "get": {
         "summary": "Reconciliation Runs",
@@ -4697,6 +4772,16 @@
               ],
               "title": "Request State"
             }
+          },
+          {
+            "in": "query",
+            "name": "recovery_pending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Recovery Pending",
+              "type": "boolean"
+            }
           }
         ]
       }
@@ -4741,6 +4826,63 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Disposition"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/inventory/requests/{request_id}/recovery/{lot_id}": {
+      "post": {
+        "summary": "Verify Recovery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lot Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verification"
               }
             }
           },
@@ -4845,6 +4987,20 @@
             "schema": {
               "format": "uuid",
               "title": "Media Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "original",
+              "enum": [
+                "original",
+                "studio"
+              ],
+              "title": "Preset",
               "type": "string"
             }
           }
@@ -6167,6 +6323,78 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_upload_v1_manager_stores__store_id__products__version_id__media_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v1/manager/stores/{store_id}/products/{version_id}/smart-consumer": {
+      "get": {
+        "summary": "Product Reference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Save Smart Photos",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartPhotoRequest"
               }
             }
           },
@@ -9067,7 +9295,6 @@
           "product_type": {
             "enum": [
               "STANDARD",
-              "MANUFACTURER_COMBO",
               "CUSTOM_COMBO",
               "PROMOTIONAL_COMBO",
               "PREASSEMBLED_COMBO"
@@ -9428,15 +9655,29 @@
         "additionalProperties": false,
         "properties": {
           "brand": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Brand",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
           },
           "category_id": {
-            "format": "uuid",
-            "title": "Category Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "combo_tax_mode": {
             "default": "ZERO_ONLY",
@@ -9469,14 +9710,28 @@
             "type": "array"
           },
           "is_packaged_food": {
-            "title": "Is Packaged Food",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Packaged Food"
           },
           "mrp_paise": {
-            "maximum": 2147483647,
-            "minimum": 1,
-            "title": "Mrp Paise",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mrp Paise"
           },
           "name": {
             "maxLength": 200,
@@ -9487,7 +9742,6 @@
           "product_type": {
             "enum": [
               "STANDARD",
-              "MANUFACTURER_COMBO",
               "CUSTOM_COMBO",
               "PROMOTIONAL_COMBO",
               "PREASSEMBLED_COMBO"
@@ -9502,20 +9756,22 @@
             "type": "string"
           },
           "tax_classification_id": {
-            "format": "uuid",
-            "title": "Tax Classification Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Classification Id"
           }
         },
         "required": [
           "product_type",
           "reason",
-          "name",
-          "brand",
-          "category_id",
-          "tax_classification_id",
-          "mrp_paise",
-          "is_packaged_food"
+          "name"
         ],
         "title": "RecipeCreate",
         "type": "object"
@@ -9687,6 +9943,37 @@
           "reason"
         ],
         "title": "Disposition",
+        "type": "object"
+      },
+      "Verification": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "release",
+              "discard"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "const": true,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "confirmed",
+          "reason"
+        ],
+        "title": "Verification",
         "type": "object"
       },
       "CreditInput": {
@@ -10161,6 +10448,74 @@
           "alt_text"
         ],
         "title": "Body_upload_v1_manager_stores__store_id__products__version_id__media_post",
+        "type": "object"
+      },
+      "SmartPhotoRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "exact_match_confirmed": {
+            "const": true,
+            "title": "Exact Match Confirmed",
+            "type": "boolean"
+          },
+          "gtin": {
+            "pattern": "^[0-9]{14}$",
+            "title": "Gtin",
+            "type": "string"
+          },
+          "permission_confirmed": {
+            "const": true,
+            "title": "Permission Confirmed",
+            "type": "boolean"
+          },
+          "photos": {
+            "additionalProperties": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "maxProperties": 2,
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "front",
+                "back"
+              ]
+            },
+            "title": "Photos",
+            "type": "object"
+          },
+          "publish": {
+            "title": "Publish",
+            "type": "boolean"
+          },
+          "replace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Id"
+          },
+          "rights_reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Rights Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gtin",
+          "photos",
+          "exact_match_confirmed",
+          "permission_confirmed",
+          "rights_reason",
+          "publish"
+        ],
+        "title": "SmartPhotoRequest",
         "type": "object"
       },
       "SupplierDecision": {

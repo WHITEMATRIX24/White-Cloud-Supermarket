@@ -71,6 +71,9 @@ typedef CustomerNotice = ({
   DateTime at,
 });
 typedef CartLine = ({
+  String? savedName,
+  String? savedCategory,
+  bool hasThumbnail,
   String sku,
   int quantity,
   int advisoryPrice,
@@ -86,8 +89,20 @@ typedef Cart = ({
   List<CartLine> lines,
   String? pendingOrderId,
 });
+
+extension CartSelection on Cart {
+  Iterable<CartLine> get purchasable =>
+      lines.where((item) => item.status != 'UNAVAILABLE');
+  List<String> get excludedSkus => [
+    for (final item in lines)
+      if (item.status == 'UNAVAILABLE') item.sku,
+  ];
+}
+
 typedef Tax = ({int cgst, int sgst, int igst, int cess, int gross});
+typedef OrderedPack = ({String id, String name, int quantity});
 typedef OrderLine = ({
+  OrderedPack? pack,
   String? skuId,
   String name,
   int quantity,
@@ -96,6 +111,35 @@ typedef OrderLine = ({
   int? fulfilled,
   int? cancelled,
 });
+typedef ShoppingLine = ({String name, int quantity, int gross});
+
+extension PackDisplay on List<OrderLine> {
+  // Taxes, invoices and item-specific returns still use the original lines.
+  List<ShoppingLine> get shoppingLines {
+    final totals = <String, int>{};
+    for (final line in this) {
+      final pack = line.pack;
+      if (pack != null) {
+        totals[pack.id] = (totals[pack.id] ?? 0) + line.tax.gross;
+      }
+    }
+    final result = <ShoppingLine>[];
+    for (final line in this) {
+      final pack = line.pack;
+      if (pack == null) {
+        result.add((
+          name: line.name,
+          quantity: line.quantity,
+          gross: line.tax.gross,
+        ));
+      } else if (totals.remove(pack.id) case final gross?) {
+        result.add((name: pack.name, quantity: pack.quantity, gross: gross));
+      }
+    }
+    return result;
+  }
+}
+
 typedef Quote = ({
   String id,
   String addressId,
@@ -161,6 +205,9 @@ typedef SupportCase = ({
   String state,
   List<SupportMessage> messages,
   String? returnStatus,
+  String? orderReference,
+  String? refundStatus,
+  int? refundAmount,
 });
 typedef SupportMessage = ({String text, DateTime at, String? sender});
 typedef InvoiceLine = ({String name, int quantity, int gross, Tax tax});

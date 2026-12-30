@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:white_cloud_customer/app/router/app_router.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/appearance.dart';
+import 'package:white_cloud_customer/core/widgets/app_snack_bar.dart';
 import 'package:white_cloud_customer/features/notifications/push_client.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
+import 'package:white_cloud_customer/l10n/language.dart';
 
 /// The root application widget.
 ///
@@ -20,18 +22,19 @@ class App extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     ref.watch(pushClientProvider);
     ref.listen(pushForegroundProvider, (_, next) {
-      if (next.asData == null) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      final message = next.asData?.value;
+      if (message == null) return;
+      WidgetsBinding.instance.endOfFrame.then((_) {
         if (!context.mounted) return;
         final messenger = _notificationMessenger.currentState;
-        messenger?.hideCurrentSnackBar();
-        messenger?.showSnackBar(
-          SnackBar(
-            content: const Text('You have a new White Cloud update.'),
-            action: SnackBarAction(
-              label: 'View',
-              onPressed: () => router.push('/account/inbox'),
-            ),
+        messenger?.showTransientMessage(
+          Text(
+            message.notification?.title ??
+                messenger.context.l10n.newCloudUpdate,
+          ),
+          action: SnackBarAction(
+            label: messenger.context.l10n.viewUpdate,
+            onPressed: () => router.push('/account/inbox'),
           ),
         );
       });
@@ -46,6 +49,7 @@ class App extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(appearanceProvider),
+      locale: ref.watch(languageProvider),
       routerConfig: router,
       restorationScopeId: 'white-cloud-customer',
       localizationsDelegates: AppLocalizations.localizationsDelegates,

@@ -93,6 +93,10 @@ class VersionedAction(BaseModel):
     expected_revision: int = Field(ge=1, strict=True)
 
 
+class SubmitDraftAction(VersionedAction):
+    product_type: Literal["STANDARD", "MANUFACTURER_COMBO"] = "STANDARD"
+
+
 class LookupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     store_id: UUID
@@ -704,7 +708,7 @@ async def workflow(
 async def submit_draft(
     draft_id: UUID,
     store_id: UUID,
-    body: VersionedAction,
+    body: SubmitDraftAction,
     key: RequestId,
     actor: Actor,
     db: Db,
@@ -717,7 +721,13 @@ async def submit_draft(
         return SubmissionResult.model_validate(command.result)
     draft = await draft_for_store(db, store_id, draft_id, body.expected_revision)
     try:
-        created = await submit(db, draft, actor.user_id, key)
+        created = await submit(
+            db,
+            draft,
+            actor.user_id,
+            key,
+            manufacturer_pack=body.product_type == "MANUFACTURER_COMBO",
+        )
         if draft.scheme == "GTIN":
             from app.modules.catalogue.image_discovery import warm_discovery
             from app.modules.catalogue.marketing_commons import query_for as commons_query_for

@@ -79,6 +79,7 @@ async def materialize(
     sku_id: UUID | None,
     base: ProductVersion | None,
     data: VersionContent,
+    manufacturer_pack: bool = False,
 ) -> tuple[ProductVersion, bool]:
     if base is not None:
         previous = await intake_snapshot(db, base)
@@ -96,6 +97,7 @@ async def materialize(
             await db.flush()
             sku = Sku(
                 product_id=product.id,
+                product_type="MANUFACTURER_COMBO" if manufacturer_pack else "STANDARD",
                 sku_code=code if scheme == BarcodeScheme.INTERNAL else f"GTIN-{code}",
             )
             db.add(sku)

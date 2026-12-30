@@ -102,11 +102,13 @@ class _ReceivingSelectorState extends State<ReceivingSelector> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     title: Text(widget.title),
     content: SizedBox(
       width: 420,
-      height: 350,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _search,
@@ -115,6 +117,7 @@ class _ReceivingSelectorState extends State<ReceivingSelector> {
             onSubmitted: (_) => _submit(),
             onChanged: _changed,
             decoration: InputDecoration(
+              counterText: '',
               labelText: context.l10n.staffSearchOptions,
               suffixIcon: IconButton(
                 tooltip: context.l10n.staffSearchOptions,
@@ -133,9 +136,7 @@ class _ReceivingSelectorState extends State<ReceivingSelector> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Suggested categories ? verify before selecting',
-                    ),
+                    const Text('Suggested categories'),
                     Wrap(
                       spacing: 6,
                       children: [
@@ -151,111 +152,107 @@ class _ReceivingSelectorState extends State<ReceivingSelector> {
               },
             ),
           const Gap(AppSpacing.sm),
-          Expanded(
-            child: FutureBuilder(
-              future: _results,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final items =
-                    snapshot.data?.valueOrNull ?? const <ReceivingChoice>[];
-                final failure = snapshot.data?.failureOrNull;
-                if (failure != null) {
-                  return ErrorView(
-                    message: failure.localizedMessage(context),
-                    onRetry: _submit,
-                  );
-                }
-                if (items.isEmpty) {
-                  return EmptyView(
-                    message: widget.emptyMessage ?? context.l10n.staffNoWork,
-                  );
-                }
-                if (widget.binCards) {
-                  return GridView.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 180,
-                          mainAxisExtent: 108,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                        ),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return OutlinedButton(
-                        onPressed: () => Navigator.pop(context, item),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.inventory_2_outlined),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.label,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (item.detail.isNotEmpty)
-                              Text(
-                                item.detail,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                }
-                return ListView(
+          FutureBuilder(
+            future: _results,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final items =
+                  snapshot.data?.valueOrNull ?? const <ReceivingChoice>[];
+              final failure = snapshot.data?.failureOrNull;
+              if (failure != null) {
+                return ErrorView(
+                  message: failure.localizedMessage(context),
+                  onRetry: _submit,
+                );
+              }
+              if (items.isEmpty) {
+                return EmptyView(
+                  message: widget.emptyMessage ?? context.l10n.staffNoWork,
+                );
+              }
+              if (widget.binCards &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 16) {
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final item in items)
-                      ListTile(
-                        title: Text(item.label),
-                        subtitle: item.detail.isEmpty
-                            ? null
-                            : Text(item.detail),
-                        onTap: () => Navigator.pop(context, item),
+                      SizedBox(
+                        width: 136,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.all(12),
+                            minimumSize: const Size(0, 100),
+                          ),
+                          onPressed: () => Navigator.pop(context, item),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.inventory_2_outlined),
+                              const SizedBox(height: 4),
+                              Text(item.label, textAlign: TextAlign.center),
+                              if (item.detail.isNotEmpty)
+                                Text(
+                                  item.detail,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                   ],
                 );
-              },
-            ),
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in items)
+                    ListTile(
+                      title: Text(item.label),
+                      subtitle: item.detail.isEmpty ? null : Text(item.detail),
+                      onTap: () => Navigator.pop(context, item),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),
     ),
     actions: [
-      if (widget.categoryRepository != null)
-        TextButton.icon(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => CategoryRequestHistory(widget.categoryRepository!),
+      if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+        if (widget.categoryRepository != null)
+          TextButton.icon(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) =>
+                  CategoryRequestHistory(widget.categoryRepository!),
+            ),
+            icon: const Icon(Icons.history),
+            label: const Text('My requests'),
           ),
-          icon: const Icon(Icons.history),
-          label: const Text('My requests'),
-        ),
-      if (widget.categoryRepository != null)
-        TextButton.icon(
-          onPressed: _newCategory,
-          icon: const Icon(Icons.create_new_folder_outlined),
-          label: const Text('Request category'),
-        ),
-      if (widget.supplierRepository != null)
-        TextButton.icon(
-          onPressed: _history,
-          icon: const Icon(Icons.history),
-          label: Text(context.l10n.supplierHistory),
-        ),
-      if (widget.supplierRepository != null)
-        TextButton.icon(
-          onPressed: _newSupplier,
-          icon: const Icon(Icons.person_add_alt_1_outlined),
-          label: Text(context.l10n.receiver3SupplierNeeded),
-        ),
+        if (widget.categoryRepository != null)
+          TextButton.icon(
+            onPressed: _newCategory,
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: const Text('Request category'),
+          ),
+        if (widget.supplierRepository != null)
+          TextButton.icon(
+            onPressed: _history,
+            icon: const Icon(Icons.history),
+            label: Text(context.l10n.supplierHistory),
+          ),
+        if (widget.supplierRepository != null)
+          TextButton.icon(
+            onPressed: _newSupplier,
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: Text(context.l10n.receiver3SupplierNeeded),
+          ),
+      ],
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: Text(context.l10n.cancel),

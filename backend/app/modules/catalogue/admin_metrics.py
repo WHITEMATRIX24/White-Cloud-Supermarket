@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import func, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.catalogue.models import ProductVersion, Sku
+from app.modules.catalogue.models import VIRTUAL_TYPES, ProductVersion, Sku
 from app.modules.catalogue.publication_models import ProductVersionOrigin
 from app.modules.catalogue.receiving import product_review_outcome
 from app.modules.ingestion.review import (
@@ -31,7 +31,13 @@ async def pending_review_count(db: AsyncSession, store_id: UUID) -> int:
             .join(ProductVersion, ProductVersion.id == versions.c.product_version_id)
             .join(Sku, Sku.id == ProductVersion.sku_id)
             .where(
-                Sku.is_active, ProductVersion.id.not_in(superseded_correction_versions(store_id))
+                Sku.is_active,
+                ~(
+                    Sku.product_type.in_(VIRTUAL_TYPES)
+                    & Sku.sku_code.startswith("COMBO-")
+                    & (Sku.combo_revision > 0)
+                ),
+                ProductVersion.id.not_in(superseded_correction_versions(store_id)),
             )
             .where(decision.is_(None) | (decision == "CORRECTION_REQUESTED"))
         )

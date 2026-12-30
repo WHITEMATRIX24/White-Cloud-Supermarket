@@ -1,5 +1,29 @@
 import 'package:white_cloud_staff/core/utils/result.dart';
 
+typedef PackComponent = ({
+  String lot,
+  String name,
+  String batch,
+  String bin,
+  String? expiry,
+  int units,
+  bool eligible,
+});
+
+typedef ExpiredStock = ({
+  List<PackComponent> components,
+  String lot,
+  String bin,
+  String binCode,
+  String name,
+  String batch,
+  String expiry,
+  int quantity,
+  int revision,
+});
+
+typedef ExpiredStockPage = ({int total, List<ExpiredStock> items});
+
 enum BarcodeScheme {
   gtin('GTIN'),
   internal('INTERNAL');
@@ -50,6 +74,7 @@ typedef Lookup = ({
   List<LookupCandidate> candidates,
 });
 typedef IntakeDraft = ({
+  BarcodeScheme? scheme,
   String id,
   String barcode,
   int revision,
@@ -113,6 +138,7 @@ typedef DraftComparison = ({
   Map<String, List<String>> requiredLabelFields,
   String? correctionReason,
   bool correctionStockReceived,
+  bool newProduct,
   List<String> trustReasons,
 });
 
@@ -196,9 +222,22 @@ abstract interface class ReceivingRepository {
     String evidence,
     String reason,
   );
-  Future<Result<IntakeDraft>> submit(IntakeDraft draft);
+  Future<Result<IntakeDraft>> submit(
+    IntakeDraft draft, {
+    bool manufacturerPack = false,
+  });
   Future<Result<IntakeDraft>> requestReview(IntakeDraft draft, String reason);
   Future<Result<IntakeDraft>> abandon(IntakeDraft draft);
+  Future<Result<ExpiredStockPage>> expiredStock({
+    required int offset,
+    required int limit,
+  });
+  Future<Result<String>> requestExpiryDisposal(
+    ExpiredStock row,
+    int quantity,
+    String evidence, {
+    List<String> recover = const [],
+  });
   Future<Result<List<StockLot>>> lots({String search = ''});
   Future<Result<List<ReceivingChoice>>> lotBins(String lot);
   Future<Result<String>> receive({

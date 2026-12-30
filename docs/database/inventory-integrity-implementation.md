@@ -35,6 +35,12 @@ The single Compose `beat` service schedules `inventory.expire` every 900 seconds
 
 ## API contract
 
+Receiver home shows **Expired Stock**. Its badge counts batch and bin pairs ready for a request. The store-scoped `GET /v1/staff/stores/{store_id}/inventory/expired-stock` uses the disposal permission and returns the total and a page ordered by expiry. Only quantities already blocked for expiry appear. Reserved and picked lots, unrelated safety holds and bins with a pending expiry request are excluded. See [expired pack recovery](../architecture/combo-types.md#expired-pack-recovery) for store assemblies.
+
+Select **Request disposal**, confirm the physical count, attach a label photo and select **Submit for approval** while online. Keep the stock separate. A different authorized reviewer decides the request in Admin under **Inventory > Adjustment and disposal requests**. Approval records wastage. Remaining quantities become eligible again after a partial approval. Reject stale requests before submitting a fresh count.
+
+**Inventory health** counts store SKUs without an open issue separately from the number of open findings. Critical findings include safety holds, negative stock, missing store stock records, ineligible sellable stock and reservation or picking mismatches. Other findings need attention. Reviewed issues remain open until resolved. The latest stock check compares records and does not certify a physical count. The previous checks list includes automatic and manual checks, newest first.
+
 All paths are relative to `/v1`. Writes require a UUID `Idempotency-Key`. Pagination uses `after` from `next_after`. An expiry page may be short after applying current policy, so clients follow the cursor until it is absent.
 
 | Prefix | Method and resource | Access |
@@ -43,7 +49,7 @@ All paths are relative to `/v1`. Writes require a UUID `Idempotency-Key`. Pagina
 | Staff inventory | POST `/counts`, `/counts/{session_id}/submit`; GET `/counts/{session_id}` | Assigned Receiver captures; scoped receipt review can read |
 | Staff inventory | POST `/adjustments`, `/disposals`, `/damage-reports`, `/bin-transfers` | Assigned Receiver; recalls require Manager decision permission |
 | `/manager/stores/{store_id}/inventory` | GET `/counts`, `/requests`, `/damage-reports`; POST `/counts/{session_id}/review`, `/requests/{request_id}/decision` | Scoped Manager or Super Admin with MFA |
-| Manager inventory | GET `/exceptions`, `/reconciliation`, `/reconciliation/{run_id}`; POST `/exceptions/{exception_id}/acknowledge`, `/reconciliation` | Scoped Manager or Super Admin with MFA |
+| Manager inventory | GET `/health`, `/exceptions`, `/reconciliation`, `/reconciliation/{run_id}`; POST `/exceptions/{exception_id}/acknowledge`, `/reconciliation` | Scoped Manager or Super Admin with MFA |
 
 ## Reservation handoff
 

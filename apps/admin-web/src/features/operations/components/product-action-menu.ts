@@ -15,6 +15,8 @@ export function productActionGroups(forms: ActionForm[]) {
   const issues: ActionForm[] = [];
   const advanced: ActionForm[] = [];
   for (const form of forms) {
+    // New combo drafts start in the product list toolbar, outside a product review.
+    if (form.path.endsWith('/combo-recipes')) continue;
     if (form.path.endsWith('/approval/{action}')) {
       for (const [action, title] of [
         ['request-correction', 'Request product corrections'],

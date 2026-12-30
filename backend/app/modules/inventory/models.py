@@ -105,7 +105,7 @@ class Lot(StockBuckets, Base):
         CheckConstraint(
             "blocked_cause IN ('NONE', 'RECEIVING', 'AUTHENTICITY_HOLD', 'DAMAGE',"
             " 'EXPIRY', 'OTHER', 'UNCLASSIFIED', 'SHORT_SHELF_LIFE',"
-            " 'MISSING_EXPIRY', 'RECALL', 'RETURNED', 'MIXED')",
+            " 'MISSING_EXPIRY', 'RECALL', 'RETURNED', 'MIXED', 'RECOVERY')",
             name="ck_lots_blocked_cause",
         ),
         CheckConstraint(

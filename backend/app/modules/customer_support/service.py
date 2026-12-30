@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -101,6 +101,13 @@ class CaseDetail(CaseView):
     credit_note_number: str | None = None
 
 
+class StaffCaseDetail(CaseDetail):
+    payout_reference: str | None = None
+    payout_recorded_at: datetime | None = None
+    payout_same_operator: bool | None = None
+    payout_requires_other_operator: bool = False
+
+
 class DecisionView(BaseModel):
     case_id: UUID
     reference: UUID
@@ -180,9 +187,15 @@ async def scoped_case(
     return row
 
 
-async def detail(db: AsyncSession, row: SupportCase, *, staff: bool = False) -> CaseDetail:
+async def detail(
+    db: AsyncSession,
+    row: SupportCase,
+    *,
+    staff_actor: UUID | None = None,
+    super_admin: bool = False,
+) -> CaseDetail:
     query = select(CaseMessage).where(CaseMessage.case_id == row.id)
-    if not staff:
+    if staff_actor is None:
         query = query.where(CaseMessage.visibility == "CUSTOMER")
     messages = list(
         await db.scalars(
@@ -217,7 +230,7 @@ async def detail(db: AsyncSession, row: SupportCase, *, staff: bool = False) -> 
         if refund or offline
         else None
     )
-    return CaseDetail(
+    detail = CaseDetail(
         **CaseView.model_validate(row).model_dump(),
         messages=[
             MessageView.model_validate(message).model_copy(
@@ -240,8 +253,23 @@ async def detail(db: AsyncSession, row: SupportCase, *, staff: bool = False) -> 
         else offline.amount_paise
         if offline
         else None,
-        offline_refund_id=offline.id if staff and offline else None,
+        offline_refund_id=offline.id if staff_actor and offline else None,
         credit_note_number=credit,
+    )
+    if staff_actor is None:
+        return detail
+    return StaffCaseDetail(
+        **detail.model_dump(),
+        payout_reference=offline.payout_ref if offline else None,
+        payout_recorded_at=offline.confirmed_at if offline else None,
+        payout_same_operator=(
+            offline.requested_by == offline.confirmed_by
+            if offline and offline.confirmed_at else None
+        ),
+        payout_requires_other_operator=bool(
+            offline and not offline.confirmed_at
+            and _needs_other_operator(offline, staff_actor, super_admin)
+        ),
     )
 
 
@@ -442,6 +470,13 @@ async def approve_remedy(
     return DecisionView(case_id=row.id, reference=reference, mode=mode)
 
 
+def _needs_other_operator(payout: OfflineRefund, actor: UUID, super_admin: bool) -> bool:
+    return (
+        not super_admin and payout.requested_by == actor
+        and payout.amount_paise > settings.payment_manager_refund_limit_paise
+    )
+
+
 async def confirm_payout(
     db: AsyncSession,
     store: UUID,
@@ -450,6 +485,8 @@ async def confirm_payout(
     actor: UUID,
     key: UUID,
     body: PayoutEvidence,
+    *,
+    super_admin: bool = False,
 ) -> DecisionView:
     scoped = await scoped_case(db, case_id, store=store)
     order = await lock_order(db, scoped.order_id, store)
@@ -458,10 +495,10 @@ async def confirm_payout(
     payout = await db.get(OfflineRefund, refund_id, with_for_update=True)
     if payout is None or payout.case_id != row.id:
         raise CommandProblem(404, "OFFLINE_REFUND_NOT_FOUND")
-    if payout.requested_by == actor:
-        raise CommandProblem(403, "OFFLINE_REFUND_REQUIRES_SEPARATE_REVIEW")
     if payout.confirmed_at:
         raise CommandProblem(409, "OFFLINE_REFUND_ALREADY_SETTLED")
+    if _needs_other_operator(payout, actor, super_admin):
+        raise CommandProblem(403, "OFFLINE_REFUND_REQUIRES_SEPARATE_REVIEW")
     if await db.scalar(
         select(OfflineRefund.id).where(OfflineRefund.payout_ref == body.payout_reference)
     ):
@@ -470,8 +507,56 @@ async def confirm_payout(
     payout.confirmed_by = actor
     payout.payout_ref = body.payout_reference
     row.revision += 1
-    _record(db, row, order, row.state, actor, key, "OFFLINE_PAYOUT_EVIDENCE_REVIEWED")
+    _record(db, row, order, row.state, actor, key, "OFFLINE_PAYOUT_RECORDED")
     return DecisionView(case_id=row.id, reference=payout.id, mode="OFFLINE")
+
+
+def support_update(previous: str | None, state: str, reason: str) -> str:
+    if previous is None:
+        return "SUPPORT_OPENED"
+    if previous == state or reason in {"CUSTOMER_RETURN_APPROVED", "CUSTOMER_RETURN_REVIEWED"}:
+        return {
+            "CASE_MESSAGE_ADDED": "SUPPORT_REPLY",
+            "OFFLINE_PAYOUT_RECORDED": "SUPPORT_PAYOUT_RECORDED",
+            "CUSTOMER_RETURN_APPROVED": "SUPPORT_RETURN_APPROVED",
+            "CUSTOMER_RETURN_COLLECTED": "SUPPORT_RETURN_COLLECTED",
+            "CUSTOMER_RETURN_RECEIVED": "SUPPORT_RETURN_RECEIVED",
+            "CUSTOMER_RETURN_REVIEWED": "SUPPORT_RETURN_REVIEWED",
+            "CUSTOMER_RETURN_CANCELLED": "SUPPORT_RETURN_CANCELLED",
+        }.get(reason, "SUPPORT_CASE_UPDATED")
+    return {
+        "UNDER_REVIEW": "SUPPORT_REVIEW",
+        "WAITING_CUSTOMER": "SUPPORT_REPLY_NEEDED",
+        "ESCALATED": "SUPPORT_ESCALATED",
+        "RESOLUTION_PROPOSED": "SUPPORT_REFUND_APPROVED",
+        "RESOLVED": "SUPPORT_RESOLVED",
+        "CLOSED": "SUPPORT_CLOSED",
+    }.get(state, "SUPPORT_CASE_UPDATED")
+
+
+async def historical_updates(db: AsyncSession, customer: UUID, keys: set[tuple[UUID, datetime]]):
+    """Legacy notices share the case event's PostgreSQL transaction timestamp."""
+    if not keys:
+        return {}
+    rows = await db.execute(
+        select(
+            CaseEvent.case_id, CaseEvent.created_at, CaseEvent.from_state, CaseEvent.to_state,
+            CaseEvent.reason,
+        )
+        .join(SupportCase, SupportCase.id == CaseEvent.case_id)
+        .where(
+            SupportCase.customer_id == customer,
+            tuple_(CaseEvent.case_id, CaseEvent.created_at).in_(keys),
+        )
+    )
+    updates = {}
+    for case_id, at, previous, state, reason in rows:
+        key = (case_id, at)
+        if key in updates:
+            updates[key] = "SUPPORT_CASE_UPDATED"
+        else:
+            updates[key] = support_update(previous, state, reason)
+    return updates
 
 
 def _record(
@@ -513,6 +598,7 @@ def _record(
             aggregate_id=row.id,
             version=row.revision,
             event_type="SUPPORT_CASE_UPDATED",
+            support_update=support_update(previous, row.state, reason),
             customer=row.customer_id,
             store=row.store_id,
             public_ref=order.public_ref,

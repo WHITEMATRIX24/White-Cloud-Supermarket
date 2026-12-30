@@ -37,6 +37,7 @@ from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import append_history
 from app.modules.orders.lifecycle import lock_order
 from app.modules.orders.models import Order, OrderItem
+from app.modules.orders.packs import OrderedPack, order_packs
 
 
 async def picked_totals(db: AsyncSession, store_id: UUID) -> dict[tuple[UUID, UUID], int]:
@@ -116,6 +117,7 @@ class PickLineProgress(BaseModel):
 
 
 class PickWork(TaskView):
+    packs: list[OrderedPack] = []
     order_status: str
     order_reference: str
     lines: list[PickLineProgress]
@@ -265,6 +267,7 @@ async def work_view(db: AsyncSession, task: PickTask) -> PickWork:
 
     recovery = await recovery_view(db, task, order)
     return PickWork(
+        packs=await order_packs(db, order),
         blocking_reasons=recovery.reasons,
         order_status=order.status,
         order_reference=order.public_ref,

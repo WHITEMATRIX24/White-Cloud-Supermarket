@@ -106,6 +106,9 @@ Cart decodeCart(Json data) => (
     (line) => (
       sku: string(line, 'sku_id'),
       quantity: integer(line, 'quantity'),
+      savedName: line['name'] as String?,
+      savedCategory: line['category_id'] as String?,
+      hasThumbnail: line['has_thumbnail'] == true,
       advisoryPrice: integer(line, 'advisory_price_paise'),
       currentPrice: line['current_price_paise'] as int?,
       available: integer(line, 'available'),
@@ -122,7 +125,22 @@ Tax _tax(Json data) => (
   gross: integer(data, 'gross_paise'),
 );
 
-OrderLine _orderLine(Json data) => (
+List<OrderLine> decodeShoppingLines(Json data, String key) {
+  final packs = <String, OrderedPack>{};
+  for (final entry in jsonList(data['packs'] ?? const [])) {
+    final pack = jsonObject(entry);
+    final id = string(pack, 'sku_id');
+    packs[id] = (
+      id: id,
+      name: string(pack, 'name'),
+      quantity: integer(pack, 'quantity'),
+    );
+  }
+  return rows(data[key], (row) => _orderLine(row, packs[row['combo_sku_id']]));
+}
+
+OrderLine _orderLine(Json data, OrderedPack? pack) => (
+  pack: pack,
   skuId: data['sku_id'] as String?,
   name: data['combo_name'] is String
       ? "${string(data, 'name')} (${data['combo_name']})"
@@ -144,7 +162,7 @@ Quote decodeQuote(Json data) => (
   cartRevision: integer(data, 'cart_revision'),
   expiresAt: date(data, 'expires_at'),
   window: (start: date(data, 'window_start'), end: date(data, 'window_end')),
-  lines: rows(data['lines'], _orderLine),
+  lines: decodeShoppingLines(data, 'lines'),
   merchandise: integer(data, 'merchandise_paise'),
   deliveryFee: integer(data, 'delivery_fee_paise'),
   deliveryTax: data['delivery'] == null
@@ -189,7 +207,7 @@ OrderDetail decodeOrder(Json data) {
       data['history'],
       (row) => (status: string(row, 'to_status'), at: date(row, 'created_at')),
     ),
-    lines: rows(data['items'], _orderLine),
+    lines: decodeShoppingLines(data, 'items'),
     safetyBlocked: flag(data, 'safety_blocked'),
     deliveryFee: integer(data, 'delivery_fee_paise'),
     totalTax: integer(data, 'tax_paise'),
@@ -239,6 +257,9 @@ SupportCase decodeSupport(Json data) => (
   category: string(data, 'category'),
   state: string(data, 'state'),
   returnStatus: data['return_status'] as String?,
+  orderReference: data['order_reference'] as String?,
+  refundStatus: data['refund_status'] as String?,
+  refundAmount: data['refund_amount_paise'] as int?,
   messages: rows(
     data['messages'] ?? const <Object?>[],
     (message) => (

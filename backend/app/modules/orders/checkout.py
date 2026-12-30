@@ -180,11 +180,12 @@ async def place_order(
         raise CommandProblem(409, "QUOTE_EXPIRED")
     if rechecked_at >= deadline:
         raise CommandProblem(409, "RESERVATION_EXPIRED")
+    selected = accepted.cart_skus()
     current = await quote_amounts(
         db,
         address,
         area,
-        await cart_lines(db, cart.id),
+        [row for row in await cart_lines(db, cart.id) if row.sku_id in selected],
         rechecked_at,
         locked=True,
     )

@@ -22,6 +22,7 @@ def enqueue(
     customer: UUID,
     store: UUID,
     public_ref: str,
+    support_update: str | None = None,
 ) -> None:
     db.add(
         OutboxEvent(
@@ -42,9 +43,13 @@ def enqueue(
                 store_id=store,
                 app="CUSTOMER",
                 source_key=f"{aggregate_type}:{aggregate_id}:{version}:{event_type}",
-                event_type=event_type,
+                event_type=(
+                    support_update
+                    if event_type == "SUPPORT_CASE_UPDATED" and support_update
+                    else event_type
+                ),
                 reference=public_ref[:100],
-                resource_id=aggregate_id if aggregate_type == "order" else None,
+                resource_id=aggregate_id if aggregate_type in {"order", "support_case"} else None,
             )
         )
 

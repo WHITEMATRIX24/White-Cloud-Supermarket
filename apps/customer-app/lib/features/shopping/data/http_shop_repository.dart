@@ -22,6 +22,10 @@ class HttpShopRepository implements ShopRepository, RankedCatalogueRepository {
       url:Uri.parse(_api.dio.options.baseUrl).resolve("$_catalogue/banners/${string(row,'id')}").replace(queryParameters:{'store_id':store})
     )),query:{'store_id':store},signedIn:false,cancelToken:_readToken(scope));
 
+  Future<Result<String>> cartThumbnail(String cart, String sku) => _object(
+    'GET', '$_cart/$cart/items/$sku/thumbnail', (json) => string(json, 'image'),
+  );
+
   static const _addresses = '/v1/customer/addresses';
   static const _catalogue = '/v1/catalogue';
   static const _cart = '/v1/cart';
@@ -298,7 +302,11 @@ class HttpShopRepository implements ShopRepository, RankedCatalogueRepository {
     'POST',
     '/v1/checkout/quote',
     decodeQuote,
-    body: {'cart_id': cart.id, ..._revision(cart.revision)},
+    body: {
+      'cart_id': cart.id,
+      ..._revision(cart.revision),
+      if (cart.excludedSkus.isNotEmpty) 'excluded_sku_ids': cart.excludedSkus,
+    },
     key: key,
   );
 

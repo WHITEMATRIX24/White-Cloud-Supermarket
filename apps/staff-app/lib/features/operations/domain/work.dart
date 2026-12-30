@@ -21,7 +21,9 @@ typedef PickAllocation = ({
   String? expiry,
   Uri? image,
 });
+typedef OrderedPack = ({String name, int quantity, List<String> contents});
 typedef PickWork = ({
+  List<OrderedPack> packs,
   TaskSummary task,
   int revision,
   List<PickAllocation> allocations,
@@ -71,6 +73,7 @@ typedef UnpickWork = ({
   List<String> bagLabels,
 });
 typedef RiderWork = ({
+  List<OrderedPack> packs,
   TaskSummary task,
   int revision,
   String? attempt,

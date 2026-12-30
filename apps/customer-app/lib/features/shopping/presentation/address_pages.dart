@@ -396,7 +396,7 @@ class DeliverySummary extends StatelessWidget {
             ),
             if (fee != null) AmountRow(strings.feeEstimate, fee),
             if (window != null)
-              Text('${strings.deliveryWindow} · ${windowLabel(window)}'),
+              Text('${strings.deliveryWindow} · ${windowLabel(context, window)}'),
           ],
         ),
       ),

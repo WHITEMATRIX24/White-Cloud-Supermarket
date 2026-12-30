@@ -361,7 +361,9 @@ async def dispatch_bag(shop: Shop, path: str, body: dict, bag: dict) -> dict:
     return good(await delivery_post(shop, path + "/dispatch", body))
 
 
+@pytest.mark.parametrize("admin_receives", [False, True])
 async def test_cash_and_otp_are_independent(
+    admin_receives: bool,
     shop: Shop,
     call_desk,
     payment_secret: str,
@@ -432,6 +434,8 @@ async def test_cash_and_otp_are_independent(
     assert paid_view["door_payment"]["method"] == "CASH"
     assert paid_view["door_payment"]["amount_paise"] == due
     assert paid_view["door_payment"]["provider_reference"] is None
+    if admin_receives:
+        shop.scenario.actor = shop.scenario.admin
     settlement_path = f"/v1/manager/stores/{shop.scenario.store}/cash-settlements"
     payload = {"rider_id": str(rider), "order_ids": [active["id"]], "received_paise": due - 100}
     results = await gather(
@@ -442,13 +446,17 @@ async def test_cash_and_otp_are_independent(
     assert (settlement["state"], settlement["variance_paise"]) == ("VARIANCE", -100)
     assert_problem(rejected, 409, "CASH_COLLECTION_ALREADY_SETTLED")
     review = settlement_path + f"/{settlement['id']}/variance-review"
-    assert_problem(
-        await delivery_post(shop, review, {"reason": "Count discrepancy reviewed"}),
-        403,
-        "CASH_VARIANCE_REQUIRES_SEPARATE_REVIEWER",
-    )
-    shop.scenario.actor = shop.scenario.maker
-    reviewed = good(await delivery_post(shop, review, {"reason": "Count discrepancy reviewed"}))
+    review_body = {"reason": "Count discrepancy reviewed"}
+    if not admin_receives:
+        assert_problem(
+            await delivery_post(shop, review, review_body),
+            403,
+            "CASH_VARIANCE_REQUIRES_SEPARATE_REVIEWER",
+        )
+        shop.scenario.actor = shop.scenario.maker
+    key = uuid4()
+    reviewed = good(await delivery_post(shop, review, review_body, key))
+    assert good(await delivery_post(shop, review, review_body, key)) == reviewed
     assert (reviewed["state"], reviewed["variance_paise"]) == ("VARIANCE_RESOLVED", -100)
     async with shop.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(CashSettlementItem)) == 1

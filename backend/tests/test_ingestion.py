@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
+from pydantic import ValidationError
 from pypdf import PdfWriter
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
@@ -20,6 +21,7 @@ from app.db.session import get_db_session
 from app.main import app
 from app.modules.audit.models import AuditEvent
 from app.modules.authenticity.models import ProductAuthenticityDecision
+from app.modules.catalogue.combo_recipes import RecipeCreate, RecipeEdit
 from app.modules.catalogue.models import (
     Category,
     Product,
@@ -358,7 +360,9 @@ async def _review(data: Data, base: str, revision: int) -> int:
     return response.json()["revision"]
 
 
+@pytest.mark.parametrize("pack", [False, True])
 async def test_extraction_confirmation_submission_and_authorized_review(
+    pack: bool,
     fixture_data: Data,
     concurrent_sessions: Sessions,
 ):
@@ -469,12 +473,17 @@ async def test_extraction_confirmation_submission_and_authorized_review(
     revision = await _confirm(data, base, correction.json()["revision"], fields["is_packaged_food"])
     revision = await _review(data, base, revision)
     key = uuid4()
-    submitted = await data.request("POST", base + "/submit", {"expected_revision": revision}, key)
+    body = {"expected_revision": revision}
+    if pack:
+        body["product_type"] = "MANUFACTURER_COMBO"
+    submitted = await data.request("POST", base + "/submit", body, key)
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()["created_version"] and submitted.json()["draft"]["state"] == "SUBMITTED"
-    assert (
-        await data.request("POST", base + "/submit", {"expected_revision": revision}, key)
-    ).json() == submitted.json()
+    assert (await data.request("POST", base + "/submit", body, key)).json() == submitted.json()
+    changed = dict(body, product_type="STANDARD" if pack else "MANUFACTURER_COMBO")
+    expect_error(
+        await data.request("POST", base + "/submit", changed, key), 409, "IDEMPOTENCY_CONFLICT"
+    )
     data.actor = data.manager
     review = await data.request("GET", "/v1/manager/review-queue")
     assert any(
@@ -485,6 +494,8 @@ async def test_extraction_confirmation_submission_and_authorized_review(
     async with concurrent_sessions() as db:
         assert await db.scalar(select(func.count()).select_from(ProductVersion)) == 1
         version = await db.scalar(select(ProductVersion))
+        sku = await db.get(Sku, version.sku_id)
+        assert sku.product_type == ("MANUFACTURER_COMBO" if pack else "STANDARD")
         label = await db.get(ProductLabelVersion, version.label_version_id)
         assert label.declarations["allergens"] == {"state": "UNCAPTURED", "value": None}
         assert version.brand is None
@@ -550,13 +561,15 @@ def test_tier_two_requires_trusted_complete_physical_agreement():
     assert trust([matched.model_copy(update={"trusted": False})], values, False)[0] == 3
 
 
-async def _approved_version(data: Data, sessions: Sessions) -> tuple[UUID, UUID]:
+async def _approved_version(
+    data: Data, sessions: Sessions, product_type: str = "STANDARD"
+) -> tuple[UUID, UUID]:
     async with sessions() as db:
         category = Category(code="INTAKE", name="Fixture category")
         product = Product(created_by=data.picker)
         db.add_all([category, product])
         await db.flush()
-        sku = Sku(product_id=product.id, sku_code="KNOWN")
+        sku = Sku(product_id=product.id, sku_code="KNOWN", product_type=product_type)
         db.add(sku)
         await db.flush()
         label = ProductLabelVersion(
@@ -597,14 +610,16 @@ async def _approved_version(data: Data, sessions: Sessions) -> tuple[UUID, UUID]
         return sku.id, version.id
 
 
+@pytest.mark.parametrize("product_type", ["STANDARD", "MANUFACTURER_COMBO"])
 @pytest.mark.parametrize("changed_label", [False, True])
 async def test_approved_match_reuse_or_material_revision(
     fixture_data: Data,
     concurrent_sessions: Sessions,
     changed_label: bool,
+    product_type: str,
 ):
     data = fixture_data
-    sku_id, original = await _approved_version(data, concurrent_sessions)
+    sku_id, original = await _approved_version(data, concurrent_sessions, product_type)
     external = provider("external", "match", "Other")
     data.providers = [external]
     lookup = await data.request(
@@ -656,6 +671,10 @@ async def test_approved_match_reuse_or_material_revision(
         )
         revision = await _confirm(data, base, revision, observation, resolve=True)
     revision = await _review(data, base, revision)
+    override = {"expected_revision": revision, "product_type": "MANUFACTURER_COMBO"}
+    expect_error(
+        await data.request("POST", base + "/submit", override), 409, "EXISTING_PRODUCT_TYPE_LOCKED"
+    )
     submitted = await data.request("POST", base + "/submit", {"expected_revision": revision})
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()["created_version"] is changed_label
@@ -665,6 +684,7 @@ async def test_approved_match_reuse_or_material_revision(
         version = await db.get(ProductVersion, new)
         label = await db.get(ProductLabelVersion, version.label_version_id)
         assert version.sku_id == sku_id
+        assert (await db.get(Sku, sku_id)).product_type == product_type
         assert label.declarations["manufacturer"]["value"] == (
             "Another plant" if changed_label else "Original plant"
         )
@@ -768,3 +788,13 @@ async def test_submission_rolls_back_partial_catalogue_creation(
         assert await db.scalar(select(func.count()).select_from(Product)) == 1
         assert await db.scalar(select(func.count()).select_from(ProductVersion)) == 0
         assert (await db.get(Draft, UUID(draft_id))).state == "REVIEW"
+
+
+@pytest.mark.parametrize("schema", [RecipeCreate, RecipeEdit])
+def test_manufacturer_pack_is_not_a_recipe_type(schema):
+    with pytest.raises(ValidationError) as error:
+        schema.model_validate({"product_type": "MANUFACTURER_COMBO", "reason": "Sealed pack"})
+    assert any(
+        item["loc"] == ("product_type",) and item["type"] == "literal_error"
+        for item in error.value.errors()
+    )

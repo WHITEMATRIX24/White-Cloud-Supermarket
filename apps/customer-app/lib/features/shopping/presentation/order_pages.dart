@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:white_cloud_customer/core/config/app_config.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
@@ -33,24 +34,25 @@ String _trackingStatus(BuildContext context, String status) {
     'DELIVERY_FAILED' => strings.trackingDeliveryFailed,
     'RETURN_RECEIVED' => strings.trackingReturnReceived,
     'CLOSED_FAILED' => strings.trackingClosedFailed,
-    _ => statusLabel(status),
+    _ => context.l10n.statusLabel(status),
   };
 }
 
-final _ordersProvider = FutureProvider.autoDispose<List<OrderSummary>>((
-  ref,
-) async {
-  ref.watch(customerIdProvider);
-  final shop = ref.watch(shopProvider);
-  final orders = <OrderSummary>[];
-  String? cursor;
-  do {
-    final page = requireResult(await shop.orders(after: cursor));
-    orders.addAll(page.items);
-    cursor = page.next;
-  } while (cursor != null && ref.mounted);
-  return orders..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-});
+const _fulfilmentStages = [
+  'CONFIRMED',
+  'PICKING',
+  'PACKED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+];
+const _trackingUpdates = {
+  'CONFIRMED',
+  'PICKING',
+  'PACKED',
+  'OUT_FOR_DELIVERY',
+  'CANCEL_REQUESTED',
+  'DELIVERY_FAILED',
+};
 
 const _closedOrders = {
   'DELIVERED',
@@ -150,8 +152,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
           ),
           Expanded(
             child: ShopAsync(
-              ref.watch(_ordersProvider),
-              retry: () => ref.invalidate(_ordersProvider),
+              ref.watch(orderHistoryProvider),
+              retry: () => ref.invalidate(orderHistoryProvider),
               builder: (orders) {
                 final visible = orders
                     .where(
@@ -168,9 +170,9 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                     .toList();
                 return RefreshIndicator(
                   onRefresh: () async {
-                    ref.invalidate(_ordersProvider);
+                    ref.invalidate(orderHistoryProvider);
                     try {
-                      await ref.read(_ordersProvider.future);
+                      await ref.read(orderHistoryProvider.future);
                     } on Failure {
                       // The order list renders the failed request.
                     }
@@ -219,7 +221,10 @@ class _OrderSummaryCard extends ConsumerWidget {
     final active = !_closedOrders.contains(order.status);
     final canViewInvoice = order.status == 'DELIVERED';
     final detail = active ? ref.watch(orderProvider(order.id)).value : null;
-    final itemCount = detail?.lines.fold(0, (sum, item) => sum + item.quantity);
+    final itemCount = detail?.lines.shoppingLines.fold(
+      0,
+      (sum, item) => sum + item.quantity,
+    );
     final target = '/orders/${order.id}';
     return Card(
       child: Padding(
@@ -246,7 +251,7 @@ class _OrderSummaryCard extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        '${itemCount == null ? dateLabel(summary.createdAt) : strings.redesignItems(itemCount)} · ${money(summary.payable)}',
+                        '${itemCount == null ? dateLabel(context, summary.createdAt) : strings.redesignItems(itemCount)} · ${money(summary.payable)}',
                         style: TextStyle(color: context.wcMuted),
                       ),
                     ],
@@ -274,10 +279,10 @@ class _OrderSummaryCard extends ConsumerWidget {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    for (final item in detail.lines.take(2))
+                    for (final item in detail.lines.shoppingLines.take(2))
                       Chip(
                         label: Text(
-                          item.name,
+                          context.l10n.productLabel(item.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -351,6 +356,23 @@ class OrderPage extends ConsumerStatefulWidget {
 class _OrderPageState extends ConsumerState<OrderPage>
     with WidgetsBindingObserver {
   Timer? _poll;
+  Timer? _trackingTimer;
+
+  void _checkTracking() {
+    if (!_active ||
+        _busy ||
+        _showDetails ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final provider = orderProvider(widget.id);
+    final read = ref.read(provider);
+    final status = read.asData?.value.summary.order.status;
+    if (read.isLoading || !_trackingUpdates.contains(status)) return;
+    ref.invalidate(provider);
+  }
+
   int _polls = 0;
   bool _active = true;
   bool _busy = false;
@@ -365,6 +387,10 @@ class _OrderPageState extends ConsumerState<OrderPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _schedulePoll();
+    _trackingTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _checkTracking(),
+    );
   }
 
   void _schedulePoll() {
@@ -394,6 +420,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
   @override
   void dispose() {
     _poll?.cancel();
+    _trackingTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -414,7 +441,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
     ref.invalidate(paymentProvider(widget.id));
     ref.invalidate(cartProvider);
     if (refreshHistory) {
-      ref.invalidate(_ordersProvider);
+      ref.invalidate(orderHistoryProvider);
       _polls = 0;
       _schedulePoll();
     }
@@ -503,6 +530,14 @@ class _OrderPageState extends ConsumerState<OrderPage>
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    ref.listen(orderProvider(widget.id), (previous, next) {
+      final before = previous?.value?.summary.order.status;
+      final after = next.asData?.value.summary.order.status;
+      if (before != null && after != null && before != after) {
+        ref.invalidate(orderHistoryProvider);
+        ref.invalidate(paymentProvider(widget.id));
+      }
+    });
     final orderRead = ref.watch(orderProvider(widget.id));
     final loadedStatus = orderRead.value?.summary.order.status;
     final paymentStage = const {
@@ -512,13 +547,8 @@ class _OrderPageState extends ConsumerState<OrderPage>
     final confirmation =
         widget.showConfirmation &&
         !_dismissedConfirmation &&
-        const {
-          'CONFIRMED',
-          'PICKING',
-          'PACKED',
-          'OUT_FOR_DELIVERY',
-          'DELIVERED',
-        }.contains(loadedStatus);
+        orderRead.value?.safetyBlocked == false &&
+        loadedStatus == 'CONFIRMED';
     return ShopPage(
       title: paymentStage
           ? strings.paymentTitle
@@ -535,6 +565,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
       ],
       child: ShopAsync(
         orderRead,
+        keepOnRefresh: _trackingUpdates.contains(loadedStatus) && !_showDetails,
         retry: _refresh,
         builder: (detail) {
           final order = detail.summary.order;
@@ -596,7 +627,11 @@ class _OrderPageState extends ConsumerState<OrderPage>
                             Text(
                               money(status.payable),
                               style: Theme.of(context).textTheme.headlineMedium
-                                  ?.copyWith(fontSize: 38),
+                                  ?.copyWith(
+                                    fontSize: 38,
+                                    fontFeatures:
+                                        CustomerType.price.fontFeatures,
+                                  ),
                             ),
                             const SizedBox(height: 14),
                             DecoratedBox(
@@ -642,7 +677,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
                       Text(strings.paymentTest)
                     else
                       Text(
-                        '${strings.paymentHold} · ${dateLabel(order.reservationDeadline)}',
+                        '${strings.paymentHold} · ${dateLabel(context, order.reservationDeadline)}',
                         style: TextStyle(color: context.wcMuted),
                       ),
                     if (_error != null) Text(failureText(context, _error)),
@@ -679,13 +714,11 @@ class _OrderPageState extends ConsumerState<OrderPage>
           return CustomerActionLayout(
             raised: false,
             body: [
-              _OrderHero(
-                icon: Icons.local_shipping_outlined,
-                title: order.status == 'OUT_FOR_DELIVERY'
-                    ? strings.redesignOnItsWay
-                    : _trackingStatus(context, order.status),
-                subtitle:
-                    '${order.reference} · ${windowLabel(detail.summary.window)}',
+              OrderTrackingBanner(
+                status: order.status,
+                blocked: detail.safetyBlocked,
+                reference: order.reference,
+                window: detail.summary.window,
               ),
               if (_error != null) Text(failureText(context, _error)),
               if (_busy) const LinearProgressIndicator(),
@@ -708,10 +741,10 @@ class _OrderPageState extends ConsumerState<OrderPage>
                           '${strings.shopDeliverTo} · ${detail.address.fields.building}, ${detail.address.fields.street}',
                         ),
                         const SizedBox(height: 8),
-                        for (final item in detail.lines)
+                        for (final item in detail.lines.shoppingLines)
                           AmountRow(
-                            '${item.name} × ${item.quantity}',
-                            item.tax.gross,
+                            '${context.l10n.productLabel(item.name)} × ${item.quantity}',
+                            item.gross,
                           ),
                         AmountRow(strings.checkoutSubtotal, detail.merchandise),
                         AmountRow(strings.checkoutDelivery, detail.deliveryFee),
@@ -742,8 +775,8 @@ class _OrderPageState extends ConsumerState<OrderPage>
                           ),
                           Text(
                             state.doorPayment == null
-                                ? statusLabel(state.status)
-                                : '${statusLabel(state.status)} · ${statusLabel(state.doorPayment!.method)}',
+                                ? context.l10n.statusLabel(state.status)
+                                : '${context.l10n.statusLabel(state.status)} · ${context.l10n.statusLabel(state.doorPayment!.method)}',
                           ),
                           if (state.refunds.isNotEmpty ||
                               state.offlineRefunded > 0) ...[
@@ -754,7 +787,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
                             ),
                             for (final refund in state.refunds)
                               AmountRow(
-                                statusLabel(refund.state),
+                                context.l10n.statusLabel(refund.state),
                                 refund.amount,
                               ),
                             if (state.offlineRefunded > 0)
@@ -858,7 +891,10 @@ class _Confirmation extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final summary = detail.summary;
-    final units = detail.lines.fold(0, (sum, item) => sum + item.quantity);
+    final units = detail.lines.shoppingLines.fold(
+      0,
+      (sum, item) => sum + item.quantity,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -871,24 +907,18 @@ class _Confirmation extends StatelessWidget {
       child: CustomerActionLayout(
         raised: false,
         body: [
-          const SizedBox(height: 45),
+          const SizedBox(height: 12),
           const Center(
-            child: CircleAvatar(
-              radius: 57,
-              backgroundColor: Color(0xffc5e5e1),
-              child: CircleAvatar(
-                radius: 45,
-                backgroundColor: Color(0xffa1d5cf),
-                child: CircleAvatar(
-                  radius: 34,
+            child: Stack(
+              alignment: Alignment.bottomRight,
+              children: [
+                CloudMoment(CloudArt.orders, width: 158, celebrate: true),
+                CircleAvatar(
+                  radius: 21,
                   backgroundColor: CustomerColors.mintInk,
-                  child: Icon(
-                    Icons.check_rounded,
-                    color: Colors.white,
-                    size: 35,
-                  ),
+                  child: Icon(LucideIcons.check, color: Colors.white),
                 ),
-              ),
+              ],
             ),
           ),
           const SizedBox(height: 18),
@@ -943,7 +973,7 @@ class _Confirmation extends StatelessWidget {
                     strong: true,
                   ),
                   Text(
-                    '${strings.deliveryWindow} · ${windowLabel(summary.window)}',
+                    '${strings.deliveryWindow} · ${windowLabel(context, summary.window)}',
                   ),
                   Text(strings.redesignItems(units)),
                 ],
@@ -966,23 +996,172 @@ class _Confirmation extends StatelessWidget {
   }
 }
 
+class OrderTrackingBanner extends StatelessWidget {
+  const OrderTrackingBanner({
+    required this.status,
+    required this.blocked,
+    required this.reference,
+    required this.window,
+    super.key,
+  });
+  final String status;
+  final bool blocked;
+  final String reference;
+  final DeliveryWindow window;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final stage = _fulfilmentStages.indexOf(status);
+    final art = blocked
+        ? null
+        : switch (status) {
+            'CONFIRMED' => CloudArt.orders,
+            'PICKING' => CloudArt.cart,
+            'PACKED' => CloudArt.tray,
+            'OUT_FOR_DELIVERY' => CloudArt.scooter,
+            'DELIVERED' => CloudArt.house,
+            _ => null,
+          };
+    final delivered = !blocked && status == 'DELIVERED';
+    final accent = delivered ? context.wcMintInk : context.wcPrimary;
+    final title = !blocked && status == 'OUT_FOR_DELIVERY'
+        ? strings.redesignOnItsWay
+        : _trackingStatus(context, status);
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              delivered ? context.wcMint : context.wcTint,
+              context.wcSurface,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: context.wcBorder),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 5,
+                      children: [
+                        Text(
+                          reference,
+                          style: TextStyle(
+                            color: context.wcMuted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                color: accent,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (art != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: CloudMoment(
+                        art,
+                        key: ValueKey(status),
+                        width: 88,
+                        celebrate: delivered,
+                      ),
+                    )
+                  else
+                    CustomerBadge(
+                      blocked
+                          ? LucideIcons.pause
+                          : switch (status) {
+                              'CANCELLED' => LucideIcons.circleX,
+                              'CANCEL_REQUESTED' ||
+                              'PENDING_PAYMENT' => LucideIcons.clock,
+                              'RETURN_RECEIVED' => LucideIcons.packageCheck,
+                              _ => LucideIcons.info,
+                            },
+                    ),
+                ],
+              ),
+              if (blocked)
+                CustomerNote(
+                  icon: LucideIcons.circlePause,
+                  title: strings.redesignOrderHold,
+                )
+              else if (stage >= 0) ...[
+                Row(
+                  spacing: 5,
+                  children: [
+                    for (var i = 0; i < _fulfilmentStages.length; i++)
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: i <= stage ? accent : context.wcBorder,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (!delivered)
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Icon(LucideIcons.clock, color: accent, size: 18),
+                      Expanded(
+                        child: Text(
+                          '${strings.deliveryWindow} · ${windowLabel(context, window)}',
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OrderTimeline extends StatelessWidget {
   const _OrderTimeline({required this.detail});
   final OrderDetail detail;
 
   @override
   Widget build(BuildContext context) {
-    const stages = [
-      'CONFIRMED',
-      'PICKING',
-      'PACKED',
-      'OUT_FOR_DELIVERY',
-      'DELIVERED',
-    ];
-    final current = stages.indexOf(detail.summary.order.status);
+    const stages = _fulfilmentStages;
+    final current = detail.safetyBlocked
+        ? -1
+        : stages.indexOf(detail.summary.order.status);
+    final history = [...detail.history]..sort((a, b) => a.at.compareTo(b.at));
     final entries = current >= 0
         ? stages
-        : detail.history.map((event) => event.status).toList();
+        : [
+            for (final event in history) event.status,
+            if (history.lastOrNull?.status != detail.summary.order.status)
+              detail.summary.order.status,
+          ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -991,9 +1170,11 @@ class _OrderTimeline extends StatelessWidget {
             for (final (index, stage) in entries.indexed)
               _TimelineEntry(
                 title: _trackingStatus(context, stage),
-                event: detail.history
-                    .where((event) => event.status == stage)
-                    .lastOrNull,
+                event: current < 0
+                    ? (index < history.length ? history[index] : null)
+                    : history
+                          .where((event) => event.status == stage)
+                          .lastOrNull,
                 number: index + 1,
                 complete: current >= 0
                     ? index < current || current == stages.length - 1
@@ -1002,13 +1183,6 @@ class _OrderTimeline extends StatelessWidget {
                     ? index == current && current != stages.length - 1
                     : index == entries.length - 1,
                 last: index == entries.length - 1,
-              ),
-            if (entries.isEmpty)
-              Text(_trackingStatus(context, detail.summary.order.status)),
-            if (detail.safetyBlocked)
-              CustomerNote(
-                icon: Icons.info_outline,
-                title: context.l10n.redesignOrderHold,
               ),
           ],
         ),
@@ -1085,7 +1259,7 @@ class _TimelineEntry extends StatelessWidget {
                     ),
                     if (event case final value?)
                       Text(
-                        dateLabel(value.at),
+                        dateLabel(context, value.at),
                         style: TextStyle(color: context.wcMuted),
                       ),
                   ],
@@ -1170,7 +1344,7 @@ class InvoicePage extends ConsumerWidget {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   Text(
-                    '${strings.invoiceIssued} · ${dateLabel(document.issuedAt)}',
+                    '${strings.invoiceIssued} · ${dateLabel(context, document.issuedAt)}',
                   ),
                   const SizedBox(height: BrandMetrics.spacingMd),
                   Card(
@@ -1203,7 +1377,7 @@ class InvoicePage extends ConsumerWidget {
                         children: [
                           for (final line in document.lines)
                             AmountRow(
-                              '${line.name} × ${line.quantity}',
+                              '${context.l10n.productLabel(line.name)} × ${line.quantity}',
                               line.gross,
                             ),
                           AmountRow(
@@ -1239,7 +1413,7 @@ class InvoicePage extends ConsumerWidget {
                                     leading: const Icon(Icons.receipt_outlined),
                                     title: Text(credit.number),
                                     subtitle: Text(
-                                      '${dateLabel(credit.issuedAt)} · ${credit.reason}',
+                                      '${dateLabel(context, credit.issuedAt)} · ${credit.reason}',
                                     ),
                                     trailing: Text(money(credit.amount)),
                                     onTap: () => showDialog<void>(

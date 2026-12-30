@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.core.idempotency import commit_command
 from app.core.problems import CommandProblem
+from app.modules.catalogue.cart_display import cart_thumbnail
 from app.modules.catalogue.router import WRITE_ERRORS, Actor, Db, RequestId, WorkflowRoute
 from app.modules.delivery_capacity.allocations import assigned_window
 from app.modules.delivery_capacity.models import CapacityAllocation
@@ -20,6 +21,7 @@ from app.modules.orders import carts, quotes
 from app.modules.orders.checkout import OrderRef, PlaceOrder, place_order, require_checkout_enabled
 from app.modules.orders.lifecycle import order_items, owner_order
 from app.modules.orders.models import Order, OrderException, OrderHistory, OrderState
+from app.modules.orders.packs import OrderedPack, order_packs
 from app.modules.taxation import commerce as taxation
 
 router = APIRouter(
@@ -72,6 +74,7 @@ class CapacityAssignment(BaseModel):
 
 
 class OrderDetail(OrderSummary):
+    packs: list[OrderedPack] = []
     address: AddressView
     merchandise_paise: int
     delivery_fee_paise: int
@@ -145,6 +148,18 @@ async def read_cart(db: Db, actor: Customer) -> carts.CartView:
     return await carts.display_cart(
         db, await carts.cart_query(db, actor.user_id), datetime.now(UTC)
     )
+
+
+@router.get("/cart/{cart_id}/items/{sku_id}/thumbnail")
+async def basket_thumbnail(cart_id: UUID, sku_id: UUID, db: Db, actor: Customer) -> dict[str, str]:
+    await _customer(db, actor)
+    cart = await carts.cart_query(db, actor.user_id)
+    if cart.id != cart_id:
+        raise CommandProblem(404, "CART_NOT_FOUND")
+    line = await db.get(carts.CartItem, (cart_id, sku_id))
+    if not line:
+        raise CommandProblem(404, "CART_ITEM_NOT_FOUND")
+    return {"image": await cart_thumbnail(db, cart.store_id, sku_id, line.display_snapshot)}
 
 
 @router.post("/cart", status_code=201)
@@ -313,6 +328,7 @@ async def _order_detail(db: Db, row: Order) -> OrderDetail:
         select(OrderHistory).where(OrderHistory.order_id == row.id).order_by(OrderHistory.revision)
     )
     return OrderDetail(
+        packs=await order_packs(db, row),
         **summary.model_dump(),
         address=AddressView.model_validate(row.address_snapshot),
         merchandise_paise=row.merchandise_paise,

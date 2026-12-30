@@ -9,7 +9,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { identity } = await requireWorkspace();
   const stores = await workspaceStores();
-  const defaultOpen = (await cookies()).get('sidebar_state')?.value !== 'false';
+  const defaultOpen = (await cookies()).get('sidebar_state')?.value === 'true';
   return (
     <AdminShell
       identity={identity.user_id}

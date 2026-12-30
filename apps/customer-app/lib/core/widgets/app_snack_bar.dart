@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 /// Semantic flavor of a snackbar.
 enum SnackType { info, success, error }
@@ -27,5 +27,29 @@ extension AppSnackBar on BuildContext {
           behavior: SnackBarBehavior.floating,
         ),
       );
+  }
+}
+
+extension TransientMessages on ScaffoldMessengerState {
+  void showTransientMessage(
+    Widget content, {
+    SnackBarAction? action,
+    Duration duration = const Duration(seconds: 4),
+  }) {
+    // Action buttons otherwise make Flutter snack bars persist indefinitely.
+    clearSnackBars();
+    showSnackBar(
+      SnackBar(
+        content: content,
+        action: action,
+        persist: false,
+        duration: duration,
+        behavior: SnackBarBehavior.floating,
+      ),
+      snackBarAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 150),
+        reverseDuration: Duration(milliseconds: 150),
+      ),
+    );
   }
 }

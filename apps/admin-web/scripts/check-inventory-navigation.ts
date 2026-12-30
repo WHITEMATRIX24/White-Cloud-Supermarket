@@ -7,8 +7,8 @@ import { hasRead } from '../src/features/operations/api/contract';
 const originalViews = workspaces.inventory.views;
 const groupedViews = inventoryAreas.flatMap((area) => [...area.views]);
 assert.equal(inventoryAreas.length, 5);
-assert.equal(groupedViews.length, 8);
-assert.equal(new Set(groupedViews).size, 8);
+assert.equal(groupedViews.length, originalViews.length);
+assert.equal(new Set(groupedViews).size, originalViews.length);
 assert.deepEqual([...groupedViews].sort(), originalViews.map((v) => v.title).sort());
 for (const view of originalViews) {
   assert(hasRead(view.path));
@@ -19,4 +19,4 @@ for (const view of originalViews) {
   assert(url.searchParams.get('record'));
   assert(url.searchParams.get('store'));
 }
-console.log('PASS: five inventory areas cover all eight original pages exactly once; guidance, contracts and deep links preserved.');
+console.log('PASS: five inventory areas cover all configured pages exactly once; guidance, contracts and deep links preserved.');

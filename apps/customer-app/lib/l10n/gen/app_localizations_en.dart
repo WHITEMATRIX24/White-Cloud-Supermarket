@@ -9,6 +9,22 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get language => 'Language';
+
+  @override
+  String get chooseLanguage => 'Choose your language';
+
+  @override
+  String get languageSaveFailed =>
+      'Could not save your language choice. Please try again.';
+
+  @override
+  String get newCloudUpdate => 'You have a new update from White Cloud.';
+
+  @override
+  String get viewUpdate => 'View';
+
+  @override
   String get appTitle => 'White Cloud Supermarket';
 
   @override
@@ -462,6 +478,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cartEstSubtotal => 'Estimated product subtotal';
+
+  @override
+  String get cartCurrentlyUnavailable => 'Currently unavailable';
+
+  @override
+  String get cartSavedForLater =>
+      'Unavailable items stay in your cart and are excluded from your total.';
+
+  @override
+  String get cartCheckoutAvailable => 'Checkout available items';
+
+  @override
+  String get cartSimilar => 'View similar products';
+
+  @override
+  String cartUseStock(int count) {
+    return 'Use $count available';
+  }
 
   @override
   String get cartAvailability =>
@@ -1267,6 +1301,45 @@ class AppLocalizationsEn extends AppLocalizations {
       'Swipe for close matches and more recommendations';
 
   @override
+  String get pickTune => 'Tune picks';
+
+  @override
+  String get pickChoose => 'Choose categories you like';
+
+  @override
+  String get pickIntro => 'Choose categories to see more of what you like.';
+
+  @override
+  String get pickRestore => 'Restore hidden suggestions';
+
+  @override
+  String get pickHide => 'Hide this suggestion';
+
+  @override
+  String get pickFavourite => 'In your favourites';
+
+  @override
+  String get pickList => 'On your shopping list';
+
+  @override
+  String get pickPurchased => 'Bought before';
+
+  @override
+  String get pickPreferred => 'A category you chose';
+
+  @override
+  String get pickRecent => 'Recently viewed';
+
+  @override
+  String get pickInterest => 'Based on your activity';
+
+  @override
+  String get pickCategory => 'A category you explored';
+
+  @override
+  String get pickPreferences => 'Manage personalisation';
+
+  @override
   String get feedForYou => 'Recommended for you';
 
   @override
@@ -1277,14 +1350,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedPrivacyBody =>
-      'Use your browsing interests on this device and recent purchases to rank products. Turn off to browse without personalization.';
+      'Use browsing activity, recent purchases, favourites, lists and chosen categories to suggest products. Turning this off clears browsing activity and recommendation preferences on this device. Your lists and favourites stay saved.';
 
   @override
   String get feedClear => 'Clear browsing interests';
 
   @override
   String get feedClearBody =>
-      'Removes local browsing signals. Recent purchases may still inform recommendations.';
+      'Clear recently viewed products and browsing signals. Your chosen categories, hidden suggestions, purchases and saved items are unaffected.';
 
   @override
   String get comboManufacturer => 'Multipack';
@@ -1302,6 +1375,534 @@ class AppLocalizationsEn extends AppLocalizations {
   String get comboContents => 'Included in this combo';
 
   @override
+  String get buyAgain => 'Buy again';
+
+  @override
+  String get myFavourites => 'Favourites';
+
+  @override
+  String get shoppingLists => 'Shopping lists';
+
+  @override
+  String get recentViews => 'Recently viewed';
+
+  @override
+  String get myShopping => 'My shopping';
+
+  @override
+  String get newShoppingList => 'New list';
+
+  @override
+  String get listName => 'List name';
+
+  @override
+  String get listExists => 'Choose a different name';
+
+  @override
+  String get deleteListPrompt => 'Delete this list and its saved items?';
+
+  @override
+  String get saveToList => 'Save to list';
+
+  @override
+  String get addFavourite => 'Add to favourites';
+
+  @override
+  String get removeFavourite => 'Remove from favourites';
+
+  @override
+  String get emptyFavourites => 'Tap the heart on a product to save it here.';
+
+  @override
+  String get emptyList =>
+      'Open a product and tap the list icon to save it here.';
+
+  @override
+  String get emptyPurchases =>
+      'Products from your last five delivered orders will appear here.';
+
+  @override
+  String get emptyRecent => 'Products you open will appear here.';
+
+  @override
+  String get disabledRecent =>
+      'Recently viewed is off in your personalization settings.';
+
+  @override
+  String get savedLocal => 'Saved on this device';
+
+  @override
+  String get saveItemsFailed => 'Could not save your changes. Try again.';
+
+  @override
+  String get zoomPhoto => 'Enlarge product photo';
+
+  @override
+  String get giftPacks => 'Gift hampers';
+
+  @override
   String get comboOverlap =>
       'This basket contains the same item separately and in a combo. Remove one before checkout.';
+
+  @override
+  String get categoryDairyBakery => 'Dairy & Bakery';
+
+  @override
+  String get categoryStaplesPantry => 'Staples & Pantry';
+
+  @override
+  String get categorySpreadsBeverages => 'Spreads & Beverages';
+
+  @override
+  String get categoryFreshProduce => 'Fresh Produce';
+
+  @override
+  String get categorySnacksDryFruits => 'Snacks & Dry Fruits';
+
+  @override
+  String get categoryHomeKitchen => 'Home & Kitchen';
+
+  @override
+  String get categoryPersonalCare => 'Personal Care';
+
+  @override
+  String get categoryStationeryOffice => 'Stationery & Office';
+
+  @override
+  String get categoryAdhesives => 'Adhesives';
+
+  @override
+  String get stateMissingProduct => 'Missing product';
+
+  @override
+  String get stateWrongProduct => 'Wrong product';
+
+  @override
+  String get stateDamagedGoods => 'Damaged goods';
+
+  @override
+  String get statePayment => 'Payment';
+
+  @override
+  String get stateDelivery => 'Delivery';
+
+  @override
+  String get stateCancellation => 'Cancellation';
+
+  @override
+  String get stateRefund => 'Refund';
+
+  @override
+  String get stateProductReturn => 'Product return';
+
+  @override
+  String get stateOpen => 'Open';
+
+  @override
+  String get stateUnderReview => 'Under review';
+
+  @override
+  String get stateAwaitingYourReply => 'Awaiting your reply';
+
+  @override
+  String get stateProposedSolution => 'Proposed solution';
+
+  @override
+  String get stateEscalated => 'Escalated';
+
+  @override
+  String get stateResolved => 'Resolved';
+
+  @override
+  String get stateClosed => 'Closed';
+
+  @override
+  String get stateApproved => 'Approved';
+
+  @override
+  String get stateCollected => 'Collected';
+
+  @override
+  String get stateReceived => 'Received';
+
+  @override
+  String get stateReviewed => 'Reviewed';
+
+  @override
+  String get stateCancelled => 'Cancelled';
+
+  @override
+  String get statePending => 'Pending';
+
+  @override
+  String get stateFailed => 'Failed';
+
+  @override
+  String get statePaid => 'Paid';
+
+  @override
+  String get stateExpired => 'Expired';
+
+  @override
+  String get stateVoided => 'Voided';
+
+  @override
+  String get stateRefundPending => 'Refund pending';
+
+  @override
+  String get statePartiallyRefunded => 'Partially refunded';
+
+  @override
+  String get stateRefunded => 'Refunded';
+
+  @override
+  String get stateRefundFailed => 'Refund failed';
+
+  @override
+  String get statePaymentDue => 'Payment due';
+
+  @override
+  String get statePaymentCollectionFailed => 'Payment collection failed';
+
+  @override
+  String get stateRequested => 'Requested';
+
+  @override
+  String get stateProcessing => 'Processing';
+
+  @override
+  String get stateSettled => 'Settled';
+
+  @override
+  String get stateCash => 'Cash';
+
+  @override
+  String get displayChooseProductsAndReturnQuantities =>
+      'Choose products and return quantities';
+
+  @override
+  String get displayReturnsAreAvailableAfterDelivery =>
+      'Returns are available after delivery.';
+
+  @override
+  String get displayLocalTest => 'Local test';
+
+  @override
+  String get displayTestDataOnlyUnverified => 'Test data only, unverified';
+
+  @override
+  String get displayIndia => 'India';
+
+  @override
+  String get displayFront => 'Front';
+
+  @override
+  String get displayBack => 'Back';
+
+  @override
+  String get displayPack => 'pack';
+
+  @override
+  String get displayPieces => 'pieces';
+
+  @override
+  String get displayKilogram => 'kilogram';
+
+  @override
+  String get displayGram => 'gram';
+
+  @override
+  String get displayLitre => 'litre';
+
+  @override
+  String get displayMillilitre => 'millilitre';
+
+  @override
+  String get itemTomatoPickle => 'Tomato pickle';
+
+  @override
+  String get itemVathaKulambuRicePaste => 'Vatha Kulambu rice paste';
+
+  @override
+  String get itemChocolate => 'Chocolate';
+
+  @override
+  String get itemAntisepticLiquid => 'Antiseptic liquid';
+
+  @override
+  String get itemWildForestHoney => 'Wild forest honey';
+
+  @override
+  String get itemCowGhee => 'Cow ghee';
+
+  @override
+  String get itemMasalaWafers => 'Masala wafers';
+
+  @override
+  String get itemSaltedWafers => 'Salted wafers';
+
+  @override
+  String get itemSaltedChips => 'Salted chips';
+
+  @override
+  String get itemChilliAndLemon => 'Chilli and lemon';
+
+  @override
+  String get itemMintChips => 'Mint chips';
+
+  @override
+  String get itemMasalaSnack => 'Masala snack';
+
+  @override
+  String get itemKeralaBananaChipsWithSpices =>
+      'Kerala banana chips with spices';
+
+  @override
+  String get itemClassicBiscuits => 'Classic biscuits';
+
+  @override
+  String get itemChocolateCoatedBiscuits => 'Chocolate coated biscuits';
+
+  @override
+  String get itemSandalwoodSoap => 'Sandalwood soap';
+
+  @override
+  String get itemToothpaste => 'Toothpaste';
+
+  @override
+  String get itemHerbalToothpaste => 'Herbal toothpaste';
+
+  @override
+  String get itemToothpasteForChildren => 'Toothpaste for children';
+
+  @override
+  String get itemStrawberryToothpasteForChildren =>
+      'Strawberry toothpaste for children';
+
+  @override
+  String get itemMouthwash => 'Mouthwash';
+
+  @override
+  String get itemPeppermintMouthwash => 'Peppermint mouthwash';
+
+  @override
+  String get itemToothPowder => 'Tooth powder';
+
+  @override
+  String get itemCharcoalToothpaste => 'Charcoal toothpaste';
+
+  @override
+  String get itemSkinCareSoap => 'Skin care soap';
+
+  @override
+  String get itemHandWashRefill => 'Hand wash refill';
+
+  @override
+  String get itemLiquidHandWash => 'Liquid hand wash';
+
+  @override
+  String get itemToiletCleaner => 'Toilet cleaner';
+
+  @override
+  String get itemCreamSoap => 'Cream soap';
+
+  @override
+  String get itemSerumSoap => 'Serum soap';
+
+  @override
+  String get itemDeodorantSpray => 'Deodorant spray';
+
+  @override
+  String get itemChaatMasala => 'Chaat masala';
+
+  @override
+  String get itemCholeMasala => 'Chole masala';
+
+  @override
+  String get itemDryMangoPowder => 'Dry mango powder';
+
+  @override
+  String get itemGaramMasala => 'Garam masala';
+
+  @override
+  String get itemSaffron => 'Saffron';
+
+  @override
+  String get itemSambarPowder => 'Sambar powder';
+
+  @override
+  String get itemShahiBiryaniMasala => 'Shahi biryani masala';
+
+  @override
+  String get itemCheddarCheeseFlavouredFoxNuts =>
+      'Cheddar cheese flavoured fox nuts';
+
+  @override
+  String get itemBodySpray => 'Body spray';
+
+  @override
+  String get itemSpecialBasmatiRiceForBiryani =>
+      'Special basmati rice for biryani';
+
+  @override
+  String get itemDetergentPowder => 'Detergent powder';
+
+  @override
+  String get itemGheePouch => 'Ghee pouch';
+
+  @override
+  String get itemCashewBiscuits => 'Cashew biscuits';
+
+  @override
+  String get itemBhujiaSev => 'Bhujia sev';
+
+  @override
+  String get itemTwinPack => 'Twin pack';
+
+  @override
+  String get itemGelToothpaste => 'Gel toothpaste';
+
+  @override
+  String get itemAntiHairFallShampoo => 'Anti hair fall shampoo';
+
+  @override
+  String get itemFootCareCream => 'Foot care cream';
+
+  @override
+  String get itemGentleBabyShampoo => 'Gentle baby shampoo';
+
+  @override
+  String get itemNeemFaceWash => 'Neem face wash';
+
+  @override
+  String get itemAmlaJuice => 'Amla juice';
+
+  @override
+  String get itemStrawberryCornFlakes => 'Strawberry corn flakes';
+
+  @override
+  String get itemSoap => 'Soap';
+
+  @override
+  String get itemSpecialMasalaNoodles => 'Special masala noodles';
+
+  @override
+  String get itemCheesePasta => 'Cheese pasta';
+
+  @override
+  String get itemCheeseAndTomatoPasta => 'Cheese and tomato pasta';
+
+  @override
+  String get itemVegetableWheatNoodles => 'Vegetable wheat noodles';
+
+  @override
+  String get itemDarkSoySauce => 'Dark soy sauce';
+
+  @override
+  String get itemCheeseWafer => 'Cheese wafer';
+
+  @override
+  String get itemAlmondAndAmlaHairOil => 'Almond and amla hair oil';
+
+  @override
+  String get itemCoffeePouch => 'Coffee pouch';
+
+  @override
+  String get itemMosquitoRepellentGel => 'Mosquito repellent gel';
+
+  @override
+  String get itemJaggeryPowder => 'Jaggery powder';
+
+  @override
+  String get itemSeaMineralHandWash => 'Sea mineral hand wash';
+
+  @override
+  String get itemBasmatiRice => 'Basmati rice';
+
+  @override
+  String get itemChocolateBiscuits => 'Chocolate biscuits';
+
+  @override
+  String get itemGlucoseBiscuits => 'Glucose biscuits';
+
+  @override
+  String get itemMarieBiscuits => 'Marie biscuits';
+
+  @override
+  String get itemSoapValuePack => 'Soap value pack';
+
+  @override
+  String get itemAppleDrink => 'Apple drink';
+
+  @override
+  String get itemPureCTCTea => 'Pure CTC tea';
+
+  @override
+  String get itemMouthFreshener => 'Mouth freshener';
+
+  @override
+  String get itemLiquidDetergentForFrontLoadingMachines =>
+      'Liquid detergent for front loading machines';
+
+  @override
+  String get itemLiquidDetergentForTopLoadingMachines =>
+      'Liquid detergent for top loading machines';
+
+  @override
+  String get itemWater => 'Water';
+
+  @override
+  String get itemMixOfSevenSeedsAndNuts => 'Mix of seven seeds and nuts';
+
+  @override
+  String get itemCardamomTea => 'Cardamom tea';
+
+  @override
+  String get itemSesameOil => 'Sesame oil';
+
+  @override
+  String get itemMasalaNoodles => 'Masala noodles';
+
+  @override
+  String get itemPeppermintToothpaste => 'Peppermint toothpaste';
+
+  @override
+  String get itemSachet => 'Sachet';
+
+  @override
+  String get itemStainRemovalPowder => 'Stain removal powder';
+
+  @override
+  String get itemDishwashingLiquidRefill => 'Dishwashing liquid refill';
+
+  @override
+  String get itemLemonDishwashingLiquid => 'Lemon dishwashing liquid';
+
+  @override
+  String get itemLavenderFloorCleaner => 'Lavender floor cleaner';
+
+  @override
+  String get itemLemonFloorCleaner => 'Lemon floor cleaner';
+
+  @override
+  String get itemEnglishRoseBodyLotion => 'English rose body lotion';
+
+  @override
+  String get alertsPermissionDenied =>
+      'Notifications are disabled in device settings.';
+
+  @override
+  String get alertsSignIn => 'Sign in to change alerts.';
+
+  @override
+  String get alertsEnabled => 'Phone alerts enabled.';
+
+  @override
+  String get alertsDisabled => 'Phone alerts disabled.';
+
+  @override
+  String get alertsUpdateFailed => 'Could not update phone alerts. Try again.';
+
+  @override
+  String get inboxReadFailed => 'Could not mark as read. Try again.';
 }

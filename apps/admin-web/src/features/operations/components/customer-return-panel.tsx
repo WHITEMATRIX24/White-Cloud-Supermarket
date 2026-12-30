@@ -6,7 +6,6 @@ import { Icons } from '@/components/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   operationUrl,
   operationsRequest,
@@ -106,13 +105,15 @@ function DisposalRequest({
           );
         }}
       />
-      <Textarea
-        value={reason}
-        maxLength={240}
-        disabled={busy || !!pending}
-        placeholder='Condition and reason for disposal'
-        onChange={(e) => setReason(e.target.value)}
-      />
+      <fieldset disabled={busy || !!pending} className='flex flex-wrap gap-2'>
+        <legend className='mb-2 text-sm'>Condition of returned item</legend>
+        {['Damaged', 'Expired', 'Seal broken', 'Contaminated', 'Other unsafe condition'].map(value => (
+          <Button key={value} type='button' size='sm' aria-pressed={reason === value}
+            variant={reason === value ? 'default' : 'outline'} onClick={() => setReason(value)}>
+            {value}
+          </Button>
+        ))}
+      </fieldset>
       <Button
         disabled={busy || (!pending && (!file || reason.trim().length < 4))}
         onClick={() => void save()}
@@ -133,6 +134,7 @@ function DisposalRequest({
 }
 
 export function CustomerReturnPanel({
+  superAdmin,
   store,
   id,
   identity
@@ -140,6 +142,7 @@ export function CustomerReturnPanel({
   store: string;
   id: string;
   identity: string;
+  superAdmin: boolean;
 }) {
   const cache = useQueryClient();
   const q = useQuery({
@@ -154,7 +157,7 @@ export function CustomerReturnPanel({
     [rider, setRider] = useState(''),
     [dispositions, setDispositions] = useState<Record<string, string>>({}),
     [intact, setIntact] = useState(false),
-    [reason, setReason] = useState(''),
+    [exception, setException] = useState(''),
     [confirmed, setConfirmed] = useState(false),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
@@ -187,14 +190,17 @@ export function CustomerReturnPanel({
     p?.lines.reduce((sum, l) => sum + (Number(counts[l.scan_id]) || 0) * l.unit_paise, 0) ?? 0;
   const frozen = busy || !!pending;
   async function save(action: string) {
-    if (!p || busy || !confirmed || reason.trim().length < 4) return;
+    if (!p || busy || !confirmed || (!pending && !canSubmit)) return;
     const request = pending ?? {
       key: crypto.randomUUID(),
       body: JSON.stringify({
         action,
         expected_revision: p.revision,
         confirmed: true,
-        reason: reason.trim(),
+        reason: action === 'review' ? 'Return inspection completed'
+          : action === 'cancel' ? 'Uncollected return cancelled'
+          : mode === 'NO_COLLECTION' ? exception
+          : mode === 'PICKUP' ? 'Return pickup approved' : 'Return drop-off approved',
         ...(action === 'approve'
           ? { mode, lines: selected, ...(mode === 'PICKUP' ? { rider_id: riderId } : {}) }
           : action === 'review'
@@ -218,7 +224,7 @@ export function CustomerReturnPanel({
       });
       setPending(null);
       setConfirmed(false);
-      setReason('');
+      setException('');
       setNotice('Return updated.');
       await q.refetch();
       void cache.invalidateQueries({ queryKey: ['operations'] });
@@ -272,7 +278,7 @@ export function CustomerReturnPanel({
     active &&
     !!action &&
     confirmed &&
-    reason.trim().length >= 4 &&
+    (action !== 'approve' || mode !== 'NO_COLLECTION' || (superAdmin && !!exception)) &&
     (action === 'approve'
       ? !!valid && selected.length > 0 && (mode !== 'PICKUP' || !!riderId)
       : true);
@@ -369,7 +375,7 @@ export function CustomerReturnPanel({
             >
               <option value='PICKUP'>Rider pickup</option>
               <option value='DROPOFF'>Customer drop-off</option>
-              <option value='NO_COLLECTION'>Refund without pickup (Super Admin only)</option>
+              {superAdmin && <option value='NO_COLLECTION'>Refund without pickup</option>}
             </select>
           </label>
           {mode === 'PICKUP' && (
@@ -397,10 +403,16 @@ export function CustomerReturnPanel({
             </label>
           )}
           {mode === 'NO_COLLECTION' && (
-            <p className='text-sm text-muted-foreground'>
-              Only approved exceptions where collection is unnecessary or unsafe. Document the
-              reason. No inventory will be received.
-            </p>
+            <fieldset disabled={frozen} className='flex flex-wrap gap-2'>
+              <legend className='mb-2 text-sm'>No inventory will be received. Select the exception.</legend>
+              {['Collection unsafe', 'Collection unnecessary'].map(value => (
+                <Button key={value} type='button' aria-pressed={exception === value}
+                  variant={exception === value ? 'default' : 'outline'}
+                  onClick={() => { setException(value); setConfirmed(false); }}>
+                  {value}
+                </Button>
+              ))}
+            </fieldset>
           )}
           {p.lines.map((l) => (
             <div className='flex gap-3 items-center border rounded-lg p-3' key={l.scan_id}>
@@ -525,16 +537,6 @@ export function CustomerReturnPanel({
               </label>
             </div>
           )}
-          <Textarea
-            value={reason}
-            disabled={frozen}
-            maxLength={240}
-            placeholder='Reason / physical verification note'
-            onChange={(e) => {
-              setReason(e.target.value);
-              setConfirmed(false);
-            }}
-          />
           <label className='flex gap-2 items-start text-sm'>
             <input
               type='checkbox'

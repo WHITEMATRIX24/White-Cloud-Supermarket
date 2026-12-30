@@ -1,4 +1,6 @@
 'use client';
+import { DecisionNote } from './decision-note';
+import Image from 'next/image';
 import { useState, useRef, type ReactNode } from 'react';
 import {
   IconChevronRight,
@@ -183,7 +185,7 @@ export function CategoryManager({
     setParent(r.parent_id ?? '');
   }
   async function save(outcome?: 'APPROVED' | 'REJECTED') {
-    if (busy || !checked || reason.trim().length < 3) return;
+    if (busy || !checked || (outcome === 'REJECTED' && reason.trim().length < 3)) return;
     setBusy(true);
     setNotice('');
     const params: Record<string, string> = selection
@@ -199,7 +201,7 @@ export function CategoryManager({
     const data = selection
       ? {
           outcome,
-          reason: reason.trim(),
+          reason: outcome === 'REJECTED' ? reason.trim() : 'Category request approved',
           food,
           expiry_required: expiry,
           min_shelf_life_days: Number(days)
@@ -211,7 +213,7 @@ export function CategoryManager({
           expiry_required: expiry,
           min_shelf_life_days: Number(days),
           additional_fields: extra,
-          reason: reason.trim(),
+          reason: reason.trim() || (editing ? 'Category settings updated' : 'Category created'),
           expected_revision: editing?.revision ?? 0
         };
     const body = JSON.stringify(data),
@@ -242,7 +244,7 @@ export function CategoryManager({
   const ready =
     checked &&
     name.trim().length >= 2 &&
-    reason.trim().length >= 3 &&
+    (!reason.trim() || reason.trim().length >= 3) &&
     /^\d+$/.test(days) &&
     Number(days) <= 3650 &&
     !busy;
@@ -436,23 +438,12 @@ export function CategoryManager({
               </details>
             )}
             <p className='text-xs text-muted-foreground'>
-              Manufacturer remains mandatory. A child inherits its parent rules when created or
-              edited. New category rules apply when products are reviewed and published.
+              Subcategories inherit parent rules. Manufacturer is required.
             </p>
-            <label className='grid gap-1 text-sm'>
-              Decision reason
-              <textarea
-                className='rounded-lg border bg-background p-2'
-                rows={2}
-                maxLength={500}
-                disabled={busy}
-                value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  setChecked(false);
-                }}
-              />
-            </label>
+            <DecisionNote key={selection?.id ?? editing?.id ?? 'new'} disabled={busy}
+              label={selection ? 'Reject category' : 'Add a note'}
+              choices={selection ? ['Duplicate category', 'Wrong parent category', 'Name needs correction'] : undefined}
+              value={reason} onChange={setReason} />
             <label className='flex gap-2 text-sm'>
               <input
                 type='checkbox'
@@ -465,16 +456,16 @@ export function CategoryManager({
             <div className='flex flex-wrap gap-2'>
               {selection ? (
                 <>
-                  <Button disabled={!ready} onClick={() => void save('APPROVED')}>
+                  <Button disabled={!ready || !!reason.trim()} onClick={() => void save('APPROVED')}>
                     Approve request
                   </Button>
-                  <Button
+                  {reason.trim() && <Button
                     variant='destructive'
-                    disabled={!ready}
+                    disabled={!ready || reason.trim().length < 3}
                     onClick={() => void save('REJECTED')}
                   >
                     Reject request
-                  </Button>
+                  </Button>}
                 </>
               ) : (
                 <Button disabled={!ready} onClick={() => void save()}>
@@ -845,20 +836,20 @@ function CategoryPresentation({
     setRemove(false);
     setError('');
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.addEventListener('load', () => {
       if (preview.current === value.name) setPreviewUrl(String(reader.result));
-    };
+    }, { once: true });
     preview.current = value.name;
     reader.readAsDataURL(value);
   }
   const validOrder = order === '' || (/^\d+$/.test(order) && Number(order) <= 10000);
   async function save() {
-    if (busy || !validOrder || reason.trim().length < 3 || (file && !rights)) return;
+    if (busy || !validOrder || (!!reason.trim() && reason.trim().length < 3) || (file && !rights)) return;
     setBusy(true);
     setError('');
     const body = new FormData();
     body.set('expected_revision', String(category.presentation_revision ?? 0));
-    body.set('reason', reason.trim());
+    body.set('reason', reason.trim() || 'Category appearance updated');
     body.set('image_action', file ? 'replace' : remove ? 'remove' : 'keep');
     if (icon) body.set('icon_key', icon);
     if (order) body.set('display_order', order);
@@ -914,7 +905,7 @@ function CategoryPresentation({
         <div className='grid min-w-0 items-start gap-4 sm:grid-cols-[160px_minmax(0,1fr)]'>
           <div className='flex min-h-32 min-w-0 items-center justify-center rounded-lg border bg-muted/30 p-3 sm:min-h-36'>
             {image ? (
-              <img src={image} alt={category.name} className='max-h-40 w-full object-contain' />
+              <Image unoptimized width={160} height={160} src={image} alt={category.name} className='max-h-40 w-full object-contain' />
             ) : (
               <span className='text-sm text-muted-foreground'>Default illustration</span>
             )}
@@ -1002,16 +993,7 @@ function CategoryPresentation({
             </span>
           </label>
         </div>
-        <label className='grid min-w-0 gap-2 border-t pt-5 text-sm font-medium'>
-          Change reason
-          <input
-            className='h-10 w-full min-w-0 max-w-full rounded-lg border bg-background px-3 text-sm font-normal'
-            value={reason}
-            maxLength={500}
-            disabled={busy}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </label>
+        <DecisionNote value={reason} onChange={setReason} disabled={busy} />
         {error && (
           <p role='alert' className='text-sm text-destructive'>
             {error}
@@ -1019,7 +1001,7 @@ function CategoryPresentation({
         )}
         <div className='flex flex-wrap justify-end gap-2 border-t pt-4'>
           <Button
-            disabled={busy || !validOrder || reason.trim().length < 3 || (!!file && !rights)}
+            disabled={busy || !validOrder || (!!reason.trim() && reason.trim().length < 3) || (!!file && !rights)}
             onClick={() => void save()}
           >
             {busy ? 'Saving...' : 'Save appearance'}

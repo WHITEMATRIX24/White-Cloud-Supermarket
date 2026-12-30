@@ -20,7 +20,7 @@ type Collection = {
   amount_paise: number;
   collected_at: string;
 };
-export function CashReceiptPanel({ store }: { store: string }) {
+export function CashReceiptPanel({ store, superAdmin }: { store: string; superAdmin: boolean }) {
   const cache = useQueryClient();
   const [pages, setPages] = useState<string[]>([]),
     [chosen, setChosen] = useState<Collection[]>([]),
@@ -73,7 +73,9 @@ export function CashReceiptPanel({ store }: { store: string }) {
       })) as { state: string };
       setNotice(
         result.state === 'VARIANCE'
-          ? 'Cash received; variance requires independent review.'
+          ? superAdmin
+            ? 'Cash received. Open the settlement to review the difference yourself.'
+            : 'Cash received. Another manager or Super Admin must review the difference.'
           : 'Cash received and matched.'
       );
       setChosen([]);

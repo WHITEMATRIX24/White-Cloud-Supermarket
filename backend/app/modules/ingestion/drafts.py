@@ -529,6 +529,8 @@ async def submit(
     draft: Draft,
     actor_id: UUID,
     request_id: UUID,
+    *,
+    manufacturer_pack: bool = False,
 ) -> bool:
     if draft.state != "REVIEW":
         raise CommandProblem(409, "DRAFT_STATE_CONFLICT", draft.state)
@@ -568,6 +570,8 @@ async def submit(
         draft.candidate_version_id,
     ):
         raise CommandProblem(409, "CATALOGUE_CANDIDATE_CHANGED")
+    if manufacturer_pack and (sku_id is not None or draft.correction_decision_id):
+        raise CommandProblem(409, "EXISTING_PRODUCT_TYPE_LOCKED")
     if sku_id is not None:
         await lock_sku(db, sku_id)
     base = await intake_snapshot(db, candidate) if candidate else None
@@ -633,6 +637,7 @@ async def submit(
             code=draft.normalized_barcode,
             sku_id=sku_id,
             base=candidate,
+            manufacturer_pack=manufacturer_pack,
             data=content,
         )
     bump(draft)

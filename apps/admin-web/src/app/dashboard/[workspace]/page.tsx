@@ -87,17 +87,15 @@ export default async function OperationsPage({
     );
   if (workspace === 'overview')
     return (
-      <PageContainer
-        pageTitle={superAdmin ? 'Network & store overview' : 'Store workspace'}
-        pageDescription={store?.name}
-      >
+      <PageContainer>
         {store ? (
           <Overview
+            identity={identity.user_id}
+            supportForms={actionForms(workspaces.support.views[0].actions ?? [], superAdmin)}
             key={identity.user_id + store.id}
             store={store.id}
             stores={stores}
             superAdmin={superAdmin}
-            name={identity.display_name}
           />
         ) : (
           <p>Select or configure a store to see its operations.</p>
@@ -173,9 +171,15 @@ export default async function OperationsPage({
       limit: hasQueryParameter(view.path, 'limit')
     }));
   return (
-    <PageContainer pageTitle={page.title} pageDescription={page.description}>
+    <PageContainer pageTitle={page.title} pageHeaderAction={
+      page.description && <details className='max-w-md text-sm text-muted-foreground'>
+        <summary className='cursor-pointer'>Help</summary>
+        <p className='mt-2'>{page.description}</p>
+      </details>
+    }>
       <SectionLinks route={workspace} store={store?.id} role={role} />
       <WorkspaceView
+        superAdmin={superAdmin}
         key={
           workspace +
           ':' +

@@ -20,13 +20,14 @@ from app.modules.delivery.returns_models import CashSettlement, ReturnReceipt
 from app.modules.fulfilment.models import OrderBag, PickTask
 from app.modules.fulfilment.packing import BagLabel
 from app.modules.identity.address_router import private_address_response
-from app.modules.identity.authorization import PermissionCode, has_permission
+from app.modules.identity.authorization import PermissionCode, has_permission, is_super_admin
 from app.modules.identity.customer_otp import OtpDeliveryError, OtpSender
 from app.modules.identity.login_limits import allow_attempts, login_redis
 from app.modules.orders.adjustments import adjusted_payable
 from app.modules.orders.carts import Body, EditRevision
 from app.modules.orders.checkout import OrderRef
 from app.modules.orders.models import OrderException
+from app.modules.orders.packs import order_packs
 from app.modules.orders.router import Limit, _staff
 from app.modules.payments.providers import DynamicUpiProvider
 
@@ -159,6 +160,7 @@ async def work(store_id: UUID, task_id: UUID, db: Db, actor: Actor) -> dispatch.
     if order.safety_blocked:
         exceptions.append("DELIVERY_SAFETY_HOLD")
     return dispatch.DispatchWork(
+        packs=await order_packs(db, order),
         **dispatch.DeliveryTaskView.model_validate(task).model_dump(),
         order_revision=order.revision,
         attempt=dispatch.AttemptView.model_validate(attempt) if attempt else None,
@@ -530,6 +532,7 @@ async def review_variance(
     actor: Actor,
 ) -> cash_settlement.SettlementView:
     await _staff(db, actor, PermissionCode.DELIVERY_MONITOR, store_id)
+    super_admin = await is_super_admin(db, actor)
     return await commit_command(
         db,
         actor.user_id,
@@ -538,6 +541,6 @@ async def review_variance(
         body,
         cash_settlement.SettlementView,
         lambda: cash_settlement.resolve_variance(
-            db, store_id, settlement_id, actor.user_id, key, body
+            db, store_id, settlement_id, actor.user_id, key, body, super_admin=super_admin
         ),
     )

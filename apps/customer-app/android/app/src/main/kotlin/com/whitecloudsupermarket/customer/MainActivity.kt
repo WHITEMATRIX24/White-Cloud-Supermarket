@@ -49,7 +49,7 @@ class MainActivity : FlutterActivity() {
                 "show" -> {
                     val id = call.argument<String>("id")
                     if (id.isNullOrBlank()) result.error("INVALID_NOTICE", "Missing notice id", null)
-                    else result.success(showAlert(id))
+                    else result.success(showAlert(id, call.argument("title"), call.argument("body")))
                 }
                 "consumeTap" -> {
                     val tapped = intent?.getBooleanExtra(tapExtra, false) == true
@@ -69,7 +69,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun showAlert(id: String): Boolean {
+    private fun showAlert(id: String, title: String?, body: String?): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         val manager = getSystemService(NotificationManager::class.java)
@@ -83,9 +83,11 @@ class MainActivity : FlutterActivity() {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId)
             else Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
                 .setDefaults(Notification.DEFAULT_SOUND or Notification.DEFAULT_VIBRATE)
+        val text = body?.takeIf { it.isNotBlank() } ?: "Open the app to see your update."
         builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("White Cloud")
-            .setContentText("You have a new update. Open the app to view it.")
+            .setContentTitle(title?.takeIf { it.isNotBlank() } ?: "White Cloud")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(pending)
             .setAutoCancel(true)

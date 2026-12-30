@@ -84,6 +84,7 @@ class CartItem(Base):
     sku_id: Mapped[UUID] = mapped_column(ForeignKey("skus.id"), primary_key=True)
     quantity: Mapped[int]
     advisory_price_paise: Mapped[int] = mapped_column(BigInteger)
+    display_snapshot: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class CommerceAmounts:

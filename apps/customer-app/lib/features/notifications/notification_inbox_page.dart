@@ -60,7 +60,7 @@ class _NotificationInboxPageState extends ConsumerState<NotificationInboxPage> {
       _busy = false;
       final data = result.valueOrNull;
       if (data == null) {
-        _error = 'Notifications unavailable. Try again.';
+        _error = context.l10n.shopUnavailable;
         return;
       }
       if (!more) _items.clear();
@@ -80,16 +80,13 @@ class _NotificationInboxPageState extends ConsumerState<NotificationInboxPage> {
       return;
     }
     if (result.isErr) {
-      setState(() => _message = 'Could not mark as read. Try again.');
+      setState(() => _message = context.l10n.inboxReadFailed);
       return;
     }
     setState(() => item['read_at'] = DateTime.now().toIso8601String());
-    if (navigate && item['resource_id'] is String) {
-      if (_isOrder(item)) {
-        context.push('/orders/${item['resource_id']}');
-      } else if (item['event_type'] == 'SUPPORT_CASE_UPDATED') {
-        context.push('/account/support/${item['resource_id']}');
-      }
+    if (navigate) {
+      final location = notificationLocation(item);
+      if (location != null) context.push(location);
     }
   }
 
@@ -266,6 +263,15 @@ DateTime? _noticeDate(Json item) => DateTime.tryParse(
   item['created_at'] as String? ?? '',
 )?.toUtc().add(const Duration(hours: 5, minutes: 30));
 
+String? notificationLocation(Json item) {
+  final id = item['resource_id'];
+  if (_isOrder(item) && id is String) return '/orders/$id';
+  if ((item['event_type'] as String? ?? '').startsWith('SUPPORT_')) {
+    return id is String ? '/account/support/$id' : '/account/support';
+  }
+  return null;
+}
+
 bool _isOrder(Json item) {
   final event = item['event_type'] as String? ?? '';
   return event.startsWith('ORDER_') ||
@@ -290,7 +296,15 @@ class _NoticeRow extends StatelessWidget {
     final strings = context.l10n;
     final unread = item['read_at'] == null;
     final event = item['event_type'];
-    final (icon, positive, description) = switch (event) {
+    final support = event is String && event.startsWith('SUPPORT_');
+    final english = Localizations.localeOf(context).languageCode == 'en';
+    final title = support && english && item['title'] is String
+        ? item['title'] as String
+        : strings.noticeLabel(
+            event as String?,
+            fallback: item['title'] as String? ?? strings.cloudNotifications,
+          );
+    final (icon, positive, hint) = switch (event) {
       'INVOICE_AVAILABLE' => (
         Icons.receipt_long_outlined,
         false,
@@ -317,9 +331,16 @@ class _NoticeRow extends StatelessWidget {
       'DELIVERY_FAILED' ||
       'ORDER_CANCELLED' => (Icons.info_outline, false, null),
       'DELIVERY_RESCHEDULED' => (Icons.calendar_today_outlined, false, null),
-      'SUPPORT_CASE_UPDATED' => (Icons.support_agent, false, null),
+      'SUPPORT_REPLY' => (Icons.chat_bubble_outline, false, null),
+      'SUPPORT_REPLY_NEEDED' => (Icons.reply, false, null),
+      'SUPPORT_RESOLVED' => (Icons.check_circle_outline, true, null),
+      _ when support => (Icons.support_agent, false, null),
       _ => (Icons.notifications_none_rounded, false, null),
     };
+    final description =
+        hint ??
+        (english ? item['description'] as String? : null) ??
+        (support ? strings.supportConversation : null);
     final created = _noticeDate(item);
     final reference = item['reference'] as String? ?? '';
     return Material(
@@ -352,7 +373,7 @@ class _NoticeRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item['title'] as String? ?? strings.cloudNotifications,
+                      title,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
                       ),

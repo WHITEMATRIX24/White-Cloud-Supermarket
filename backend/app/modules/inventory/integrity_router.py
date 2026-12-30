@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, computed_field
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core.config import settings
 from app.core.problems import CommandProblem
@@ -22,9 +23,10 @@ from app.modules.catalogue.router import (
     RequestId,
     WorkflowRoute,
 )
-from app.modules.catalogue.versions import store_date
+from app.modules.catalogue.versions import inventory_product_names, store_date
 from app.modules.identity.authorization import PermissionCode
 from app.modules.inventory import assembly, operations
+from app.modules.inventory import recovery as pack_recovery
 from app.modules.inventory.expiry import ExpiryState, assess_expiry
 from app.modules.inventory.integrity_models import (
     BlockedCustody,
@@ -206,7 +208,7 @@ class LotView(Balances):
 
 
 class HoldView(Record):
-    cause: operations.Cause
+    cause: operations.Cause | Literal["RECOVERY"]
     quantity: int
 
 
@@ -261,6 +263,7 @@ class CountDetail(CountView):
 
 
 class RequestView(Record):
+    recovery: list[pack_recovery.Line] | None = None
     product_name: str | None = None
     batch_no: str | None = None
     bin_code: str | None = None
@@ -344,6 +347,8 @@ class RunView(Record):
 
 
 class Finding(BaseModel):
+    product_name: str | None = None
+    batch_no: str | None = None
     code: str
     lot_id: UUID | None
     sku_id: UUID | None
@@ -370,12 +375,15 @@ async def _write[T: BaseModel](
     execute: Callable[[], Awaitable[T]],
 ) -> T:
     await authorize(db, actor, store_id, permission)
+    payload = body.model_dump(mode="json") if body else {}
+    if isinstance(body, operations.DisposalCreate) and body.recover_lot_ids is None:
+        payload.pop("recover_lot_ids", None)  # Preserve existing disposal retry signatures.
     command = await claim(
         db,
         actor.user_id,
         key,
         f"inventory:{store_id}:{name}",
-        body.model_dump(mode="json") if body else {},
+        payload,
     )
     if command.result is not None:
         return result.model_validate(command.result)
@@ -777,6 +785,80 @@ async def lot_detail(store_id: UUID, lot_id: UUID, db: Db, actor: Actor) -> LotD
     )
 
 
+class ExpiredStockRow(BaseModel):
+    assembly_id: UUID | None = None
+    components: list[pack_recovery.Component] = []
+    lot_id: UUID
+    bin_id: UUID
+    bin_code: str
+    product_name: str
+    batch_no: str
+    expires_on: date
+    quantity: int
+    revision: int
+
+
+class ExpiredStockPage(BaseModel):
+    total: int
+    items: list[ExpiredStockRow]
+
+
+@router.get(PREFIX + "/expired-stock", responses=READ_ERRORS)
+async def expired_stock(
+    store_id: UUID,
+    db: Db,
+    actor: Actor,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Limit = 50,
+) -> ExpiredStockPage:
+    await authorize(db, actor, store_id, PermissionCode.QUARANTINE_FLAG)
+    today = store_date(datetime.now(UTC), await _timezone(db, store_id))
+    pending = operations.pending_expiry_request(
+        store_id, BlockedCustody.lot_id, BlockedCustody.bin_id
+    )
+    stmt = (
+        select(
+            BlockedCustody.lot_id,
+            Lot.assembly_id,
+            BlockedCustody.bin_id,
+            Bin.code.label("bin_code"),
+            _DISPLAY_NAME.label("product_name"),
+            Lot.batch_no,
+            Lot.expires_on,
+            BlockedCustody.quantity,
+            StoreInventory.version.label("revision"),
+        )
+        .select_from(BlockedCustody)
+        .join(Lot, Lot.id == BlockedCustody.lot_id)
+        .join(Bin, Bin.id == BlockedCustody.bin_id)
+        .join(ProductVersion, ProductVersion.id == Lot.product_version_id)
+        .join(
+            StoreInventory,
+            (StoreInventory.store_id == Lot.store_id) & (StoreInventory.sku_id == Lot.sku_id),
+        )
+        .where(
+            Lot.store_id == store_id,
+            Bin.store_id == store_id,
+            BlockedCustody.cause == "EXPIRY",
+            Lot.expires_on <= today,
+            Lot.safety_hold.is_(False) | pack_recovery.expiry_only_hold(),
+            Lot.reserved == 0,
+            Lot.picked_for_orders == 0,
+            ~pending.exists(),
+        )
+    )
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    page = stmt.order_by(Lot.expires_on, Lot.id, Bin.id).offset(offset).limit(limit)
+    rows = (await db.execute(page)).mappings()
+    items = [ExpiredStockRow.model_validate(r) for r in rows]
+    parts = await pack_recovery.contents(
+        db, store_id, {r.assembly_id for r in items if r.assembly_id}
+    )
+    for item in items:
+        item.components = parts.get(item.assembly_id, [])
+    return ExpiredStockPage(total=total, items=items)
+
+
 @router.get(PREFIX + "/expiry", responses=READ_ERRORS)
 async def expiry(
     store_id: UUID,
@@ -987,10 +1069,16 @@ async def list_requests(
     cause: Annotated[str | None, Query(max_length=32)] = None,
     min_quantity: Annotated[int | None, Query(ge=0)] = None,
     request_state: Literal["PENDING", "APPROVED", "REJECTED"] | None = None,
+    recovery_pending: bool = False,
 ) -> Page[RequestView]:
     await authorize(db, actor, store_id, REVIEW)
     stmt = select(InventoryRequest).where(InventoryRequest.store_id == store_id)
-    if request_state:
+    if recovery_pending:
+        stmt = stmt.where(
+            InventoryRequest.state == "APPROVED",
+            InventoryRequest.recovery.contains([{"state": "BLOCKED"}]),
+        )
+    elif request_state:
         stmt = stmt.where(InventoryRequest.state == request_state)
     elif pending_only:
         stmt = stmt.where(InventoryRequest.state == "PENDING")
@@ -1053,6 +1141,34 @@ async def decide_request(
 
     return await _write(
         db, actor, key, store_id, REVIEW, f"request:{request_id}:decide", body, RequestView, execute
+    )
+
+
+@router.post(MANAGER + "/requests/{request_id}/recovery/{lot_id}")
+async def verify_recovery(
+    store_id: UUID,
+    request_id: UUID,
+    lot_id: UUID,
+    body: pack_recovery.Verification,
+    key: RequestId,
+    db: Db,
+    actor: Actor,
+) -> RequestView:
+    async def execute() -> RequestView:
+        request = await operations.request_record(db, store_id, request_id, lock=True)
+        await pack_recovery.verify(db, request, lot_id, actor.user_id, key, body)
+        return RequestView.model_validate(request)
+
+    return await _write(
+        db,
+        actor,
+        key,
+        store_id,
+        REVIEW,
+        f"recover:{request_id}:{lot_id}",
+        body,
+        RequestView,
+        execute,
     )
 
 
@@ -1215,6 +1331,137 @@ async def transfer(
     )
 
 
+# Priority only affects presentation. It never changes eligibility or custody.
+_CRITICAL = {
+    "SAFETY_HOLD_RECONCILIATION_REQUIRED",
+    "NEGATIVE_STOCK",
+    "NEGATIVE_STORE_STOCK",
+    "INELIGIBLE_SELLABLE_STOCK",
+    "STORE_SKU_REFERENCE_MISSING",
+    "RESERVATION_ALLOCATION_MISMATCH",
+    "PICK_CUSTODY_MISMATCH",
+}
+
+
+class HealthIssue(ExceptionView):
+    product_name: str | None = None
+    batch_no: str | None = None
+
+    @computed_field
+    @property
+    def critical(self) -> bool:
+        return self.code in _CRITICAL
+
+
+class HealthPage(BaseModel):
+    unaffected_skus: int
+    critical: int
+    attention: int
+    reviewed: int
+    latest: RunView | None
+    items: list[HealthIssue]
+    checks: list[RunView]
+    has_more: bool
+
+
+async def _finding_labels(db: Db, store_id: UUID, items: list[HealthIssue] | list[Finding]):
+    ids = {item.lot_id for item in items if item.lot_id}
+    lots = {}
+    if ids:
+        lots = {
+            row.id: row
+            for row in await db.execute(
+                select(Lot.id, Lot.batch_no, Lot.product_version_id).where(
+                    Lot.store_id == store_id, Lot.id.in_(ids)
+                )
+            )
+        }
+    versions, products = await inventory_product_names(
+        db,
+        {lot.product_version_id for lot in lots.values()},
+        {item.sku_id for item in items if not item.lot_id and item.sku_id},
+    )
+    for item in items:
+        lot = lots.get(item.lot_id)
+        if lot:
+            item.batch_no = lot.batch_no
+            item.product_name = versions.get(lot.product_version_id)
+        elif item.sku_id:
+            item.product_name = products.get(item.sku_id)
+
+
+@router.get(MANAGER + "/health", responses=READ_ERRORS)
+async def inventory_health(
+    store_id: UUID,
+    db: Db,
+    actor: Actor,
+    section: Literal["open", "critical", "attention", "reviewed", "resolved", "checks"] = "open",
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Limit = 20,
+    exception_id: UUID | None = None,
+) -> HealthPage:
+    await authorize(db, actor, store_id, REVIEW)
+    issue = InventoryException
+    active = issue.resolved_at.is_(None)
+    critical = issue.code.in_(_CRITICAL)
+    reviewed = issue.acknowledged_at.is_not(None)
+    scope = issue.store_id == store_id
+    counts = (
+        await db.execute(
+            select(
+                func.count().filter(critical),
+                func.count().filter(~critical),
+                func.count().filter(reviewed),
+            ).where(scope, active)
+        )
+    ).one()
+    affected = select(issue.id).where(scope, active, issue.sku_id == StoreInventory.sku_id)
+    unaffected = await db.scalar(
+        select(func.count())
+        .select_from(StoreInventory)
+        .where(StoreInventory.store_id == store_id, ~affected.exists())
+    )
+    history = (
+        select(ReconciliationRun)
+        .options(defer(ReconciliationRun.findings))
+        .where(ReconciliationRun.store_id == store_id)
+        .order_by(ReconciliationRun.created_at.desc(), ReconciliationRun.id.desc())
+    )
+    latest = await db.scalar(history.limit(1))
+    items = []
+    checks = []
+    if section == "checks":
+        rows = list(await db.scalars(history.offset(offset).limit(limit + 1)))
+        checks = [RunView.model_validate(row) for row in rows[:limit]]
+    else:
+        filters = {
+            "open": active,
+            "critical": active & critical,
+            "attention": active & ~critical,
+            "reviewed": active & reviewed,
+            "resolved": ~active,
+        }
+        condition = issue.id == exception_id if exception_id else filters[section]
+        stmt = select(issue).where(scope, condition)
+        if section == "resolved":
+            stmt = stmt.order_by(issue.resolved_at.desc())
+        else:
+            stmt = stmt.order_by(critical.desc(), reviewed, issue.last_seen_at.desc())
+        rows = list(await db.scalars(stmt.order_by(issue.id).offset(offset).limit(limit + 1)))
+        items = [HealthIssue.model_validate(row) for row in rows[:limit]]
+        await _finding_labels(db, store_id, items)
+    return HealthPage(
+        unaffected_skus=unaffected,
+        critical=counts[0],
+        attention=counts[1],
+        reviewed=counts[2],
+        latest=RunView.model_validate(latest) if latest else None,
+        items=items,
+        checks=checks,
+        has_more=len(rows) > limit,
+    )
+
+
 @router.get(MANAGER + "/exceptions", responses=READ_ERRORS)
 async def list_exceptions(
     store_id: UUID,
@@ -1311,4 +1558,6 @@ async def reconciliation_detail(store_id: UUID, run_id: UUID, db: Db, actor: Act
     )
     if row is None:
         raise CommandProblem(404, "RECONCILIATION_RUN_NOT_FOUND")
-    return RunDetail.model_validate(row)
+    report = RunDetail.model_validate(row)
+    await _finding_labels(db, store_id, report.findings)
+    return report

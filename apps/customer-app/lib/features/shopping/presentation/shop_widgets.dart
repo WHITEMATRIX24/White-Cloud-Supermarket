@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart' hide ShimmerEffect;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lottie/lottie.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import 'package:white_cloud_brand/white_cloud_brand.dart'
     show BrandStatus, BrandStatusTone;
 import 'package:white_cloud_customer/core/error/failure.dart';
@@ -20,19 +24,13 @@ String compactMoney(int paise) => NumberFormat.currency(
   decimalDigits: paise % 100 == 0 ? 0 : 2,
 ).format(paise / 100);
 
-String dateLabel(DateTime value) => DateFormat(
+String dateLabel(BuildContext context, DateTime value) => DateFormat(
   'd MMM, h:mm a',
+  Localizations.localeOf(context).languageCode,
 ).format(value.toUtc().add(const Duration(hours: 5, minutes: 30)));
 
-String windowLabel(DeliveryWindow window) =>
-    '${dateLabel(window.start)} – ${dateLabel(window.end)}';
-
-String statusLabel(String value) => value
-    .toLowerCase()
-    .split('_')
-    .where((word) => word.isNotEmpty)
-    .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
-    .join(' ');
+String windowLabel(BuildContext context, DeliveryWindow window) =>
+    '${dateLabel(context, window.start)} – ${dateLabel(context, window.end)}';
 
 String failureText(BuildContext context, Object? failure) {
   final strings = context.l10n;
@@ -226,23 +224,70 @@ class CheckoutSteps extends StatelessWidget {
   final int step;
 
   @override
-  Widget build(BuildContext context) => Row(
-    spacing: 5,
-    children: [
-      for (var index = 1; index <= 3; index++)
-        Expanded(
-          child: SizedBox(
-            height: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: index <= step ? context.wcPrimary : context.wcBorder,
-                borderRadius: BorderRadius.circular(4),
+  Widget build(BuildContext context) {
+    final labels = [
+      context.l10n.shopAddress,
+      context.l10n.redesignReviewOrder,
+      context.l10n.paymentTitle,
+    ];
+    const icons = [
+      LucideIcons.mapPin,
+      LucideIcons.clipboardList,
+      LucideIcons.wallet,
+    ];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        for (final (i, label) in labels.indexed)
+          Expanded(
+            child: Semantics(
+              selected: i + 1 == step,
+              child: Column(
+                spacing: 6,
+                children: [
+                  AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: i + 1 < step
+                          ? context.wcMint
+                          : i + 1 == step
+                          ? context.wcPrimary
+                          : context.wcTint,
+                    ),
+                    child: Icon(
+                      i + 1 < step ? LucideIcons.check : icons[i],
+                      size: 19,
+                      color: i + 1 < step
+                          ? context.wcMintInk
+                          : i + 1 == step
+                          ? context.wcOnPrimary
+                          : context.wcPrimary,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: i + 1 == step
+                          ? FontWeight.w800
+                          : FontWeight.w500,
+                      color: i + 1 == step ? context.wcPrimary : context.wcInk,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class ShopAsync<T> extends StatelessWidget {
@@ -250,39 +295,76 @@ class ShopAsync<T> extends StatelessWidget {
     this.value, {
     required this.retry,
     required this.builder,
+    this.keepOnRefresh = false,
     super.key,
   });
   final AsyncValue<T> value;
+  final bool keepOnRefresh;
   final VoidCallback retry;
   final Widget Function(T data) builder;
 
   @override
   Widget build(BuildContext context) => value.when(
     skipError: false,
-    skipLoadingOnRefresh: false,
+    skipLoadingOnRefresh: keepOnRefresh,
     data: builder,
     error: (failure, _) =>
         ErrorView(message: failureText(context, failure), onRetry: retry),
-    loading: () => Semantics(
+    loading: () => const _ShopLoading(),
+  );
+}
+
+class _ShopLoading extends StatelessWidget {
+  const _ShopLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    final base = context.wcBorder;
+    return Semantics(
       label: context.l10n.shopWorking,
-      child: Padding(
-        padding: const EdgeInsets.all(BrandMetrics.spacingMd),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(
-            3,
-            (_) => Container(
-              height: 40,
-              margin: const EdgeInsets.only(bottom: BrandMetrics.spacingSm),
-              decoration: BoxDecoration(
-                color: context.wcTint,
-                borderRadius: BorderRadius.circular(BrandMetrics.radiusControl),
-              ),
-            ),
+      excludeSemantics: true,
+      child: Skeletonizer.zone(
+        effect: MediaQuery.disableAnimationsOf(context)
+            ? SolidColorEffect(color: base)
+            : ShimmerEffect(baseColor: base, highlightColor: context.wcTint),
+        child: const SingleChildScrollView(
+          physics: NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.all(BrandMetrics.spacingMd),
+          child: Column(
+            spacing: BrandMetrics.spacingMd,
+            children: [_LoadingRow(), _LoadingRow(), _LoadingRow()],
           ),
         ),
       ),
-    ),
+    );
+  }
+}
+
+class _LoadingRow extends StatelessWidget {
+  const _LoadingRow();
+
+  @override
+  Widget build(BuildContext context) => const Row(
+    spacing: 12,
+    children: [
+      Bone.square(size: 48, uniRadius: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            FractionallySizedBox(
+              widthFactor: .78,
+              child: Bone(height: 12, uniRadius: 6),
+            ),
+            FractionallySizedBox(
+              widthFactor: .44,
+              child: Bone(height: 10, uniRadius: 5),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
 }
 
@@ -310,11 +392,24 @@ class AmountRow extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: Text(label)),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontFamily: CustomerType.body,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
         const SizedBox(width: BrandMetrics.spacingSm),
         Text(
           money(paise),
-          style: strong ? Theme.of(context).textTheme.titleMedium : null,
+          style: strong
+              ? CustomerType.price.copyWith(fontSize: 17, color: context.wcInk)
+              : const TextStyle(
+                  fontFamily: CustomerType.body,
+                  fontWeight: FontWeight.w500,
+                ),
         ),
       ],
     ),
@@ -345,6 +440,75 @@ enum CloudArt {
   );
 }
 
+class CloudMoment extends StatelessWidget {
+  const CloudMoment(
+    this.art, {
+    required this.width,
+    this.celebrate = false,
+    super.key,
+  });
+
+  final CloudArt art;
+  final double width;
+  final bool celebrate;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final picture = Stack(
+      children: [
+        art.image(width: width),
+        if (celebrate && !reduced)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Lottie.asset(
+                  'assets/redesign/cloud_sparkles.json',
+                  repeat: false,
+                  fit: BoxFit.fill,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (reduced || !celebrate && art != CloudArt.scooter) return picture;
+    return picture.animate().move(
+      begin: art == CloudArt.scooter ? const Offset(-9, 0) : const Offset(0, 5),
+      end: Offset.zero,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+  }
+}
+
+class CartAddedMessage extends StatelessWidget {
+  const CartAddedMessage(this.productName, {super.key});
+  final String productName;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 10,
+    children: [
+      const CloudMoment(CloudArt.cart, width: 46, celebrate: true),
+      Expanded(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.l10n.productAdded,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            Text(productName, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 class CloudEmpty extends StatelessWidget {
   const CloudEmpty(
     this.art,
@@ -367,7 +531,7 @@ class CloudEmpty extends StatelessWidget {
           if (art == CloudArt.cart ||
               art == CloudArt.orders ||
               art == CloudArt.profile)
-            art.image(width: 210)
+            CloudMoment(art, width: 210, celebrate: true)
           else
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
@@ -473,4 +637,69 @@ class CloudBanner extends StatelessWidget {
 String compactOrderReference(String value) {
   if (value.length <= 16) return value;
   return '${value.substring(0, 8)}…${value.substring(value.length - 5)}';
+}
+
+InputDecoration marketSearchDecoration(BuildContext context, String hint) =>
+    InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: context.wcSurface,
+      prefixIcon: Icon(LucideIcons.search, size: 21, color: context.wcPrimary),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: context.wcBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: context.wcPrimary, width: 1.6),
+      ),
+    );
+
+class MarketHeading extends StatelessWidget {
+  const MarketHeading(
+    this.label,
+    this.icon, {
+    this.action,
+    this.mint = false,
+    super.key,
+  });
+  final String label;
+  final IconData icon;
+  final Widget? action;
+  final bool mint;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final stacked =
+          action != null &&
+          (bounds.maxWidth < 300 ||
+              MediaQuery.textScalerOf(context).scale(16) > 20);
+      final heading = Row(
+        spacing: 10,
+        children: [
+          CustomerBadge(icon, mint: mint, size: 34),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.4,
+                ),
+              ),
+            ),
+          ),
+          if (!stacked && action != null) action!,
+        ],
+      );
+      if (!stacked) return heading;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [heading, action!],
+      );
+    },
+  );
 }

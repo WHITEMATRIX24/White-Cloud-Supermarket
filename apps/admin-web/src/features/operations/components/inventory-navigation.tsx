@@ -39,17 +39,17 @@ export const inventoryAreas = [
     description: 'Review damaged stock and authorize disposal.',
     icon: Icons.trash,
     tone: 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200',
-    views: ['Damage observations', 'Adjustment and disposal requests'],
+    views: ['Damage observations', 'Adjustment and disposal requests', 'Recovered items'],
     detail: 'Damage evidence / Adjustments / Disposal history'
   },
   {
     id: 'health',
     title: 'Inventory health',
-    description: 'Investigate exceptions and verify stock consistency.',
+    description: 'See which stock records need attention and what to check next.',
     icon: Icons.badgeCheck,
     tone: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200',
     views: ['Exceptions', 'Reconciliation'],
-    detail: 'Stock exceptions / Reconciliation'
+    detail: 'Open issues / Previous stock checks'
   }
 ] as const;
 
@@ -57,7 +57,7 @@ export const inventoryViewGuidance: Record<string, string> = {
   'Stock summaries': 'Compare physical, sellable, reserved, picked and blocked units for each SKU.',
   'Stock batches & bins':
     'Find stock by product, batch or shelf. Expand a product to see its batches in expiry order, then open a batch to inspect or release stock.',
-  'Combo assemblies': 'Assemble packs from verified component lots into blocked stock; reverse only intact pending packs.',
+  'Combo assemblies': 'Historical packs only. New hampers are packed during order fulfilment.',
   Expiry:
     'Inspect expired, near-expiry and shelf-life exceptions. Ineligible stock is handled by the existing expiry checks.',
   Counts:
@@ -65,7 +65,9 @@ export const inventoryViewGuidance: Record<string, string> = {
   'Damage observations':
     'Open the original damage report, review the Receiver’s evidence and approve eligible disposal directly.',
   'Adjustment and disposal requests':
-    'Review pending inventory deductions and browse approved or rejected adjustment and disposal records.',
+    'Review stock deductions and pack contents. After approving dismantling, verify the separated stock in Recovered items.',
+  'Recovered items':
+    'Inspect separated items before returning them to sale. Open a pack to verify each original batch.',
   Exceptions:
     'Investigate stock and safety exceptions. Acknowledging an issue does not resolve the underlying cause.',
   Reconciliation:
@@ -74,7 +76,7 @@ export const inventoryViewGuidance: Record<string, string> = {
 
 type Area = (typeof inventoryAreas)[number];
 function availableViews(area: Area, available: readonly string[]) {
-  return area.views.filter((view) => available.includes(view));
+  return area.views.filter((view) => view !== 'Combo assemblies' && available.includes(view));
 }
 function inventoryLink(store: string | undefined, view?: string) {
   return destination(store, 'inventory', view ? { view } : {});
@@ -118,7 +120,7 @@ export function InventoryHub({
                 <p className='mt-1 text-sm text-muted-foreground'>{area.description}</p>
               </div>
               <p className='border-t pt-3 text-xs leading-relaxed text-muted-foreground'>
-                {views.join(' / ')}
+                {area.id === 'health' ? area.detail : views.join(' / ')}
               </p>
             </Link>
           );
@@ -154,7 +156,7 @@ export function InventoryAreaNavigation({
         <h2 className='text-lg font-semibold tracking-tight'>{area.title}</h2>
         <p className='mt-1 text-sm text-muted-foreground'>{area.description}</p>
       </div>
-      {tabs.length > 1 && (
+      {area.id !== 'health' && tabs.length > 1 && (
         <nav aria-label={area.title + ' pages'} className='flex min-w-0 flex-wrap gap-1 border-b pb-2'>
           {tabs.map((view) => (
             <Link

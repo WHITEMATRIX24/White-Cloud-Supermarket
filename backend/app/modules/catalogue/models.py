@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 VIRTUAL_TYPES = frozenset({"CUSTOM_COMBO", "PROMOTIONAL_COMBO"})
+COMBO_CATEGORY_ID = UUID("b6d8df6a-bd64-47ed-92f9-31e777abeef1")
 
 
 class Category(Base):

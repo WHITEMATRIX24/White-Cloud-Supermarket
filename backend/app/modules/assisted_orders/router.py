@@ -14,6 +14,7 @@ from app.modules.assisted_orders import manage, service
 from app.modules.assisted_orders.models import (
     AssistedOrderSession,
     AssistedPaymentMessage,
+    AssistedSessionCancellation,
     DoorCollection,
 )
 from app.modules.audit.service import record_event
@@ -108,6 +109,9 @@ async def monitor_sessions(
         .where(
             AssistedOrderSession.agent_id == actor.user_id,
             AssistedOrderSession.store_id == store_id,
+            ~select(AssistedSessionCancellation.session_id)
+            .where(AssistedSessionCancellation.session_id == AssistedOrderSession.id)
+            .exists(),
             or_(
                 AssistedOrderSession.order_id.is_not(None),
                 (AssistedOrderSession.expires_at > now) & (User.status == "ACTIVE"),
@@ -155,6 +159,28 @@ async def recover_session(
         expires_at=session.expires_at,
         consented_at=session.consented_at,
         cart=cart,
+    )
+
+
+@router.post("/sessions/{session_id}/cancel")
+async def cancel_session(
+    store_id: UUID, session_id: UUID, key: RequestId, db: Db, actor: Actor
+) -> service.SessionView:
+    await _staff(db, actor, PermissionCode.ASSISTED_ORDER, store_id)
+
+    async def execute() -> service.SessionView:
+        # The same row lock serializes cancellation and order placement.
+        session = await service.scoped_session(
+            db, actor.user_id, store_id, session_id, require_consent=False
+        )
+        now = datetime.now(UTC)
+        db.add(AssistedSessionCancellation(session_id=session.id, cancelled_at=now))
+        service.audit_session(db, session, "session_cancel", key)
+        return service.SessionView(id=session.id, expires_at=now, consented_at=session.consented_at)
+
+    return await commit_command(
+        db, actor.user_id, key, f"end:{store_id}:{session_id}", carts.Body(),
+        service.SessionView, execute,
     )
 
 

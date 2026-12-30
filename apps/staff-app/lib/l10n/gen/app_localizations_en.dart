@@ -9,6 +9,28 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get gs1Missing =>
+      'No matching details available. Continue with the package label.';
+
+  @override
+  String get gs1Front => 'Front';
+
+  @override
+  String get gs1Back => 'Back';
+
+  @override
+  String get gs1NoPhoto => 'No product photo available';
+
+  @override
+  String get gs1PhotoFailed => 'Photo could not load. Tap refresh to retry.';
+
+  @override
+  String get gs1PhotoDuplicate => 'Same image as the front';
+
+  @override
+  String get gs1Use => 'Review in draft';
+
+  @override
   String get appTitle => 'White Cloud Staff';
 
   @override
@@ -396,6 +418,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffActiveCall => 'Active assisted session';
 
   @override
+  String get staffCancelCall => 'Cancel session';
+
+  @override
+  String get staffCancelCallMessage =>
+      'End this call and discard the unfinished cart? Placed orders are unaffected.';
+
+  @override
+  String get staffKeepCall => 'Keep session';
+
+  @override
+  String get staffCallEnded => 'Session cancelled';
+
+  @override
   String get staffPaymentLink => 'Payment link';
 
   @override
@@ -711,7 +746,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffBatch => 'Batch or lot number';
 
   @override
-  String get staffPrintedMrp => 'Printed MRP (?)';
+  String get staffPrintedMrp => 'Printed MRP (₹)';
 
   @override
   String get staffExpiry => 'Expiry date (YYYY-MM-DD)';
@@ -1908,8 +1943,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffOrderProgress => 'Order progress';
 
   @override
-  String get staffAwaitManager =>
-      'Unresolved items ? awaiting Manager resolution';
+  String get staffAwaitManager => 'Waiting for manager review';
 
   @override
   String get staffSealAllBags =>
@@ -2057,7 +2091,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Confirm only after checking this value against the packaging photo.';
 
   @override
-  String get receiverVerifyConfirmMatch => 'Matches packaging ? confirm';
+  String get receiverVerifyConfirmMatch => 'Confirm packaging match';
 
   @override
   String get receiverVerifyConflictReason =>
@@ -2161,7 +2195,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supplierSubmit => 'Submit for approval';
 
   @override
-  String get supplierSending => 'Submitting?';
+  String get supplierSending => 'Submitting…';
 
   @override
   String get supplierSent => 'Supplier request submitted to your Manager.';
@@ -2250,4 +2284,96 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiverGridSubmissionsHint => 'Resume or review submissions';
+
+  @override
+  String get receiverProductType => 'Product type';
+
+  @override
+  String get receiverStandardProduct => 'Standard product';
+
+  @override
+  String get receiverManufacturerPack => 'Manufacturer pack';
+
+  @override
+  String get receiverPackInstructions =>
+      'Use the barcode and MRP on the sealed outer pack. Count each pack as one unit.';
+
+  @override
+  String get receiverPackHint =>
+      'Choose Manufacturer pack for a sealed multipack sold as one product.';
+
+  @override
+  String get expiredStock => 'Expired Stock';
+
+  @override
+  String get expiredHint => 'Review expired batches and request disposal';
+
+  @override
+  String get expiredEmpty =>
+      'No expired stock is waiting for a disposal request.';
+
+  @override
+  String get expiredRequest => 'Request disposal';
+
+  @override
+  String get expiredSubmit => 'Submit for approval';
+
+  @override
+  String get expiredSent =>
+      'Sent for approval. Keep the stock separate until approved.';
+
+  @override
+  String get expiredChanged =>
+      'Stock or request status changed. Refresh the list before continuing.';
+
+  @override
+  String get expiredPhoto => 'Photograph the batch and expiry label.';
+
+  @override
+  String get expiredBatch => 'Batch';
+
+  @override
+  String get expiredBin => 'Bin';
+
+  @override
+  String get expiredDate => 'Expired';
+
+  @override
+  String get expiredCount => 'Confirm the physical count';
+
+  @override
+  String get expiredInvalid =>
+      'Enter a positive quantity up to the blocked amount.';
+
+  @override
+  String get expiredPhotoError =>
+      'Use a clear JPEG or PNG photo and try again.';
+
+  @override
+  String get expiredRefresh => 'Refresh expired stock';
+
+  @override
+  String get packReview => 'Review pack';
+
+  @override
+  String get packDismantle => 'Dismantle and recover';
+
+  @override
+  String get packWhole => 'Dispose entire pack';
+
+  @override
+  String get packHint =>
+      'Select intact items for inspection. Unchecked items will be discarded after approval. Keep recovered units separate until verified.';
+
+  @override
+  String get packWholeHint => 'All contents will be discarded after approval.';
+
+  @override
+  String get packRecover => 'Keep for inspection';
+
+  @override
+  String get packDiscard => 'Discard';
+
+  @override
+  String get packChoose => 'Select an item or choose whole pack disposal.';
 }

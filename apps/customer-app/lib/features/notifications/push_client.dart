@@ -65,7 +65,7 @@ final pushClientProvider = Provider<PushClient>((ref) {
   return client;
 });
 
-final pushForegroundProvider = StreamProvider<int>(
+final pushForegroundProvider = StreamProvider<RemoteMessage>(
   (ref) => ref.watch(pushClientProvider).foreground.stream,
 );
 
@@ -81,9 +81,8 @@ class PushClient with WidgetsBindingObserver {
   final Future<bool> Function(String) unregisterDevice;
   final VoidCallback openInbox;
   final changes = StreamController<void>.broadcast();
-  final foreground = StreamController<int>.broadcast();
+  final foreground = StreamController<RemoteMessage>.broadcast();
   static const _phoneAlerts = MethodChannel('white_cloud/phone_alerts');
-  int _foregroundCount = 0;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _closed = false;
   bool _busy = false;
@@ -151,7 +150,7 @@ class PushClient with WidgetsBindingObserver {
       FirebaseMessaging.onMessage.listen((message) {
         if (!_closed && currentUser() != null) {
           changes.add(null);
-          foreground.add(++_foregroundCount);
+          foreground.add(message);
           unawaited(_showForeground(message));
         }
       }),
@@ -192,7 +191,11 @@ class PushClient with WidgetsBindingObserver {
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
-      await _phoneAlerts.invokeMethod<bool>('show', {'id': id});
+      await _phoneAlerts.invokeMethod<bool>('show', {
+        'id': id,
+        'title': message.notification?.title,
+        'body': message.notification?.body,
+      });
     } catch (_) {}
   }
 
@@ -267,32 +270,30 @@ class PushClient with WidgetsBindingObserver {
     }
   }
 
-  Future<String> enable() async {
+  Future<AlertResult> enable() async {
     final user = currentUser();
     if (!configured || user == null) {
-      return 'Push is not configured for this build.';
+      return AlertResult.unavailable;
     }
     try {
       final permission = await FirebaseMessaging.instance.requestPermission();
       if (permission.authorizationStatus != AuthorizationStatus.authorized &&
           permission.authorizationStatus != AuthorizationStatus.provisional) {
-        return 'Notifications are disabled in device settings.';
+        return AlertResult.denied;
       }
       if (_closed || currentUser() != user) {
-        return 'Sign in again to enable alerts.';
+        return AlertResult.signIn;
       }
       await (await SharedPreferences.getInstance()).setBool(_key(user), true);
-      return await _register()
-          ? 'Phone alerts enabled.'
-          : 'Registration not confirmed. Try again.';
+      return await _register() ? AlertResult.enabled : AlertResult.failed;
     } catch (_) {
-      return 'Phone alert registration unavailable.';
+      return AlertResult.failed;
     }
   }
 
-  Future<String> disable() async {
+  Future<AlertResult> disable() async {
     final user = currentUser();
-    if (user == null) return 'Sign in to change alerts.';
+    if (user == null) return AlertResult.signIn;
     try {
       await (await SharedPreferences.getInstance()).setBool(_key(user), false);
       _generation++;
@@ -300,11 +301,9 @@ class PushClient with WidgetsBindingObserver {
       if (_registration case final c? when !c.isCompleted) c.complete(false);
       final removed = await unregisterDevice(user);
       await clearPushRegistration();
-      return removed
-          ? 'Phone alerts disabled.'
-          : 'Server removal not confirmed. Try again.';
+      return removed ? AlertResult.disabled : AlertResult.failed;
     } catch (_) {
-      return 'Unable to confirm removal. Try again.';
+      return AlertResult.failed;
     }
   }
 
@@ -322,3 +321,5 @@ class PushClient with WidgetsBindingObserver {
     unawaited(foreground.close());
   }
 }
+
+enum AlertResult { unavailable, denied, signIn, enabled, disabled, failed }

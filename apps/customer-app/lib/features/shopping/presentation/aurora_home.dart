@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
@@ -408,7 +409,13 @@ class AuroraHero extends StatelessWidget {
         : l.auroraGreetingName(name);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? const Color(0xff28263f) : const Color(0xffedebfa),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xff28263f), Color(0xff403364), Color(0xff25424a)]
+              : const [Color(0xfff6f1ff), Color(0xffe5ddff), Color(0xffd5f6ed)],
+        ),
         border: Border.all(color: context.wcBorder),
         borderRadius: BorderRadius.circular(24),
       ),
@@ -543,7 +550,7 @@ class AuroraPromo extends StatelessWidget {
                     Text(
                       title,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -557,7 +564,8 @@ class AuroraPromo extends StatelessWidget {
                         Text(
                           context.l10n.homeShopNow,
                           style: const TextStyle(
-                            fontWeight: FontWeight.w800,
+                            fontFamily: CustomerType.heading,
+                            fontWeight: FontWeight.w700,
                             fontSize: 12,
                           ),
                         ),
@@ -592,25 +600,20 @@ class AuroraQuickActions extends StatelessWidget {
     final l = context.l10n;
     final actions = [
       (
-        Icons.receipt_long_rounded,
+        LucideIcons.receiptText,
         l.tabOrders,
         '/orders',
         const Color(0xffe2e6ff),
       ),
+      (LucideIcons.shoppingCart, l.tabCart, '/cart', const Color(0xffffe2ee)),
       (
-        Icons.shopping_cart_outlined,
-        l.tabCart,
-        '/cart',
-        const Color(0xffffe2ee),
-      ),
-      (
-        Icons.grid_view_rounded,
+        LucideIcons.layoutGrid,
         l.tabCategories,
         '/categories',
         const Color(0xffe4f5da),
       ),
       (
-        Icons.person_outline_rounded,
+        LucideIcons.userRound,
         l.tabAccount,
         '/account',
         const Color(0xffe9dcff),

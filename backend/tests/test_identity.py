@@ -13,6 +13,7 @@ from app.modules.identity.authorization import (
     PermissionCode,
     RoleCode,
     has_permission,
+    is_super_admin,
 )
 from app.modules.identity.models import Permission, Role, User, UserRole
 from app.modules.platform.models import LegalEntity, Store
@@ -91,6 +92,9 @@ async def test_permissions_enforce_role_store_and_mfa(
     assert not await has_permission(session, ActorContext(admin.id), PermissionCode.PLATFORM_STORES)
 
     admin_with_mfa = ActorContext(admin.id, mfa_verified=True)
+    assert await is_super_admin(session, admin_with_mfa)
+    assert not await is_super_admin(session, ActorContext(admin.id))
+    assert not await is_super_admin(session, employee_with_mfa)
     assert await has_permission(session, admin_with_mfa, PermissionCode.PLATFORM_STORES)
     assert not await has_permission(session, admin_with_mfa, PermissionCode.LOT_VERIFY)
     assert await has_permission(

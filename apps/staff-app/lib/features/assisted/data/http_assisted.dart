@@ -97,6 +97,10 @@ class HttpAssisted implements CallRepository {
       }, cancelToken: _reads);
 
   @override
+  Future<Result<CallSession>> cancelSession(String session) =>
+      _commands.send('$_path/sessions/$session/cancel', _session);
+
+  @override
   Future<Result<CallRecovery>> recover(String session) =>
       _api.request('GET', '$_path/sessions/$session', (body) {
         final row = jsonObject(body);

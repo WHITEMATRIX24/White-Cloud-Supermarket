@@ -152,7 +152,7 @@ export const workspaces: Record<string, Workspace> = {
   },
   inventory: {
     title: 'Inventory',
-    description: 'Inspect custody balances and review stock exceptions.',
+    description: 'Check stock levels, review issues and manage batches.',
     views: [
       {
         title: 'Stock summaries',
@@ -240,6 +240,13 @@ export const workspaces: Record<string, Workspace> = {
           'reason',
           'created_at'
         ]
+      },
+      {
+        title: 'Recovered items',
+        path: manager + '/inventory/requests',
+        filters: { recovery_pending: 'true' },
+        searchLabel: 'Search pack or batch',
+        columns: ['product_name', 'batch_no', 'bin_code', 'quantity', 'decided_at']
       },
       {
         title: 'Exceptions',
@@ -660,6 +667,7 @@ export const readings = new Set(
 readings.add('/v1/staff/ingestion/evidence/{evidence_id}');
 readings.add(staffOptions);
 readings.add(manager + '/cash-settlements/unsettled');
+readings.add(manager + '/products/{version_id}/smart-consumer');
 readings.add(manager + '/products/{version_id}/image-discovery');
 readings.add(manager + '/products/{version_id}/image-discovery/preview');
 readings.add(manager + '/media/{media_id}/preview');
@@ -680,6 +688,7 @@ export const actions = new Set(
   )
 );
 actions.add('/v1/staff/ingestion/evidence');
+actions.add(manager + '/products/{version_id}/smart-consumer');
 actions.add(manager + '/products/{version_id}/image-discovery/compare');
 actions.add(manager + '/products/{version_id}/image-discovery/import');
 actions.add(manager + '/combo-images/render');
@@ -690,6 +699,7 @@ actions.add(manager + '/support-cases/{case_id}/return');
 
 actions.add(manager + '/support-cases/{case_id}/return/disposal/{scan_id}');
 
+readings.add(manager + '/inventory/health');
 readings.add(manager + '/inventory/damage-reports/{observation_id}/disposal');
 actions.add(manager + '/inventory/damage-reports/{observation_id}/disposal/approve');
 
@@ -700,3 +710,5 @@ readings.add(manager + '/banners');
 readings.add(manager + '/banners/{banner_id}/preview');
 actions.add(manager + '/products/{version_id}/banners');
 actions.add(manager + '/banners/{banner_id}/stop');
+
+actions.add(manager + '/inventory/requests/{request_id}/recovery/{lot_id}');

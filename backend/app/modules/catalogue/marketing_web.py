@@ -56,10 +56,11 @@ def query_for(version, barcode: str) -> str:
         else ""
     )
     broad = basic[:180]
-    exact = " ".join(x for x in (basic, version.variant or quantity) if x)[:180]
+    exact = " ".join(x for x in (basic, version.variant) if x)[:180]
+    sized = f"{basic} {quantity}".strip()[:180] if quantity else ""
     if exact == broad and version.brand and version.name:
         broad = version.name.strip()[:180]
-    return "\n".join(dict.fromkeys([exact or barcode, broad or barcode]))
+    return "\n".join(dict.fromkeys(q for q in (sized, exact, broad) if q)) or barcode
 
 
 def _safe_page(value: object) -> bool:
@@ -151,7 +152,13 @@ def parse_free_results(results, barcode: str, query: str):
     found = []
     seen = set()
     terms = set(re.findall(r"[a-z0-9]+", query.lower()))
-    required = set(re.findall(r"[a-z0-9]+", query.splitlines()[-1].lower()))
+    # Match product words even when a seller writes 15 g as 15gm or 15 grams.
+    def words(value):
+        normalized = re.sub(r"(\d)\s*(?:grams?|grm|gms?|g)\b", r"\1g", value.lower())
+        normalized = re.sub(r"(\d)\s+(kg|ml|l)\b", r"\1\2", normalized)
+        return set(re.findall(r"[a-z0-9]+", normalized))
+
+    required = words(query)
     for item in results:
         if not isinstance(item, dict) or not _safe_page(item.get("url")):
             continue
@@ -160,7 +167,7 @@ def parse_free_results(results, barcode: str, query: str):
             continue
         title = str(item.get("title") or "")[:200]
         seen.add(thumb)
-        title_terms = set(re.findall(r"[a-z0-9]+", title.lower()))
+        title_terms = words(title)
         if not required.issubset(title_terms):
             continue
         if "gun" in title_terms and "gun" not in terms:
@@ -199,7 +206,7 @@ async def _search(query: str, barcode: str):
     failed = False
     try:
         async with asyncio.timeout(15):
-            for part in list(dict.fromkeys(q.strip() for q in query.splitlines() if q.strip()))[:2]:
+            for part in list(dict.fromkeys(q.strip() for q in query.splitlines() if q.strip()))[:3]:
                 rows, unavailable = await _search_one(part, barcode)
                 failed |= unavailable
                 for candidate, url in rows:

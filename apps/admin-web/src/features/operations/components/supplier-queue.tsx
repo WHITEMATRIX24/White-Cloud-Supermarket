@@ -1,4 +1,5 @@
 'use client';
+import { DecisionNote } from './decision-note';
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -91,13 +92,13 @@ export function SupplierQueue({
     if (
       !selected ||
       busy ||
-      reason.trim().length < 3 ||
+      (outcome === 'REJECTED' && reason.trim().length < 3) ||
       (outcome === 'APPROVED' && (!loaded || !checked))
     )
       return;
     setBusy(true);
     setNotice('');
-    const body = { outcome, reason: reason.trim() };
+    const body = { outcome, reason: outcome === 'REJECTED' ? reason.trim() : 'Supplier and invoice reviewed' };
     const signature = JSON.stringify([selected.id, body]);
     const key = command?.signature === signature ? command.key : crypto.randomUUID();
     setCommand({ signature, key });
@@ -316,28 +317,19 @@ export function SupplierQueue({
                   />
                   I have reviewed the invoice and supplier identity.
                 </label>
-                <label className='grid gap-2 text-sm'>
-                  Decision reason
-                  <textarea
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    disabled={busy}
-                    maxLength={500}
-                    className='rounded-lg border bg-background p-3'
-                    rows={3}
-                    placeholder='Record the reason for approval or rejection'
-                  />
-                </label>
+                <DecisionNote key={selected.id} label='Reject supplier' value={reason}
+                  onChange={setReason} disabled={busy}
+                  choices={['Duplicate supplier', 'Invoice unreadable', 'Supplier details differ']} />
                 <div className='flex flex-wrap justify-end gap-2'>
-                  <Button
+                  {reason.trim() && <Button
                     variant='outline'
                     disabled={busy || reason.trim().length < 3}
                     onClick={() => decide('REJECTED')}
                   >
-                    Reject
-                  </Button>
+                    Reject request
+                  </Button>}
                   <Button
-                    disabled={busy || !loaded || !checked || reason.trim().length < 3}
+                    disabled={busy || !loaded || !checked || !!reason.trim()}
                     onClick={() => decide('APPROVED')}
                   >
                     {busy ? 'Saving…' : 'Approve supplier'}

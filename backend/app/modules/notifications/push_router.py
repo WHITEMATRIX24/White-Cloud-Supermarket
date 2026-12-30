@@ -9,10 +9,11 @@ from sqlalchemy import delete, select
 from app.core.config import settings
 from app.core.problems import CommandProblem
 from app.modules.catalogue.router import Actor, Db, WorkflowRoute
+from app.modules.customer_support.service import historical_updates
 from app.modules.identity.address_router import Customer, private_address_response
 from app.modules.identity.authorization import PermissionCode
 from app.modules.notifications.models import InboxNotice, PushDelivery, PushDevice
-from app.modules.notifications.push import TITLES, notice_allowed, register_device
+from app.modules.notifications.push import PHONE_HINTS, TITLES, notice_allowed, register_device
 from app.modules.orders.router import _staff
 
 router = APIRouter(
@@ -30,6 +31,7 @@ class NoticeView(BaseModel):
     id: UUID
     event_type: str
     title: str
+    description: str | None = None
     reference: str
     resource_id: UUID | None
     store_id: UUID
@@ -57,21 +59,38 @@ async def inbox(db, actor, app, after, limit):
             query.order_by(InboxNotice.created_at.desc(), InboxNotice.id.desc()).limit(limit + 1)
         )
     )
-    return NoticePage(
-        items=[
+    legacy = {}
+    for notice in found[:limit]:
+        if app != "CUSTOMER" or notice.event_type != "SUPPORT_CASE_UPDATED":
+            continue
+        parts = notice.source_key.split(":")
+        if len(parts) == 4 and parts[0] == "support_case":
+            try:
+                legacy[notice.id] = (UUID(parts[1]), notice.created_at)
+            except ValueError:
+                continue
+    history = await historical_updates(db, actor.user_id, set(legacy.values()))
+    items = []
+    for n in found[:limit]:
+        if not await notice_allowed(db, n):
+            continue
+        key = legacy.get(n.id)
+        event = history.get(key, n.event_type)
+        items.append(
             NoticeView(
                 id=n.id,
-                event_type=n.event_type,
-                title=TITLES.get(n.event_type, "Account update"),
+                event_type=event,
+                title=TITLES.get(event, "Account update"),
+                description=PHONE_HINTS.get(event),
                 reference=n.reference,
-                resource_id=n.resource_id,
+                resource_id=key[0] if key in history else n.resource_id,
                 store_id=n.store_id,
                 created_at=n.created_at,
                 read_at=n.read_at,
             )
-            for n in found[:limit]
-            if await notice_allowed(db, n)
-        ],
+        )
+    return NoticePage(
+        items=items,
         next_after=found[limit - 1].id if len(found) > limit else None,
     )
 

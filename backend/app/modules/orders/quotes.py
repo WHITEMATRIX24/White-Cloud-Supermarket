@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from app.modules.delivery_pricing.service import resolve_fee
 from app.modules.identity.address_models import CustomerAddress
 from app.modules.identity.addresses import lock_address_owner, owned_address
 from app.modules.orders.carts import (
+    MAX_CART_LINES,
     CartChannel,
     EditRevision,
     cart_lines,
@@ -22,6 +23,7 @@ from app.modules.orders.carts import (
     require_editable_cart,
 )
 from app.modules.orders.models import Cart, CartItem, CheckoutQuote, OrderItem
+from app.modules.orders.packs import OrderedPack, pack_summary
 from app.modules.platform.serviceability import ServingArea, serving_areas
 from app.modules.taxation.commerce import (
     TaxAmounts,
@@ -34,6 +36,7 @@ from app.modules.taxation.commerce import (
 
 class QuoteRequest(EditRevision):
     cart_id: UUID
+    excluded_sku_ids: list[UUID] = Field(default_factory=list, max_length=MAX_CART_LINES)
 
 
 class QuotedLine(BaseModel):
@@ -72,6 +75,10 @@ class QuoteSnapshot(BaseModel):
     supply: TaxSupply
     combos: list[ComboSelection] = []
 
+    def cart_skus(self) -> set[UUID]:
+        # Bundle order lines represent components, but the basket holds the parent.
+        return {line.combo_sku_id or line.sku_id for line in self.lines}
+
     def totals(self) -> dict[str, int]:
         amounts = [line.tax for line in self.lines] + [self.delivery.tax]
         return {
@@ -84,6 +91,7 @@ class QuoteSnapshot(BaseModel):
 
 
 class QuoteView(BaseModel):
+    packs: list[OrderedPack] = []
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     cart_id: UUID
@@ -163,6 +171,12 @@ async def quote_amounts(
                 demand[part.sku_id] += quantity
                 classification = component.version.tax_classification_id
                 reviewed_component_mode = offer.item.combo_tax_mode == "PER_COMPONENT_INCLUSIVE"
+                same_product = (
+                    offer.item.combo_tax_mode == "SAME_PRODUCT_INCLUSIVE"
+                    and offer.item.product_type == "PROMOTIONAL_COMBO"
+                    and len(parts) == 1
+                    and 0 < part.free_quantity < part.quantity
+                )
                 if classification is None or (
                     not reviewed_component_mode
                     and classification != offer.version.tax_classification_id
@@ -173,7 +187,7 @@ async def quote_amounts(
                 tax = await product_tax(
                     db, classification, part.unit_price_paise * quantity, supply, at
                 )
-                if reviewed_component_mode:
+                if reviewed_component_mode or same_product:
                     if (
                         not tax.tax_inclusive
                         or tax.gross_paise > component.item.mrp_paise * quantity
@@ -275,6 +289,7 @@ def quote_view(quote: CheckoutQuote, *, channel: CartChannel = "APP") -> QuoteVi
     snapshot = QuoteSnapshot.model_validate(quote.snapshot)
     result = QuoteView.model_validate(quote)
     result.lines = snapshot.lines
+    result.packs = pack_summary(quote.snapshot)
     result.delivery = snapshot.delivery
     if channel == "APP" and customer_cod_allowed(quote.store_id, quote.payable_paise):
         result.payment_modes = ["ONLINE", "PAY_AT_DOOR"]
@@ -300,6 +315,16 @@ async def create_quote(
     area = await quote_coverage(db, address, cart.store_id)
     now = datetime.now(UTC)
     lines = await cart_lines(db, cart.id)
+    excluded = set(body.excluded_sku_ids)
+    if excluded:
+        if channel != "APP" or not excluded.issubset({row.sku_id for row in lines}):
+            raise CommandProblem(409, "QUOTE_CART_CHANGED")
+        for row in lines:
+            if row.sku_id in excluded:
+                offer = await checkout_offer(db, cart.store_id, row.sku_id, now)
+                if offer and offer.item.available >= row.quantity:
+                    raise CommandProblem(409, "QUOTE_CART_CHANGED")
+        lines = [row for row in lines if row.sku_id not in excluded]
     snapshot = await quote_amounts(db, address, area, lines, now)
     deadline = now + timedelta(minutes=hold_minutes(channel))
     candidate = await find_window(

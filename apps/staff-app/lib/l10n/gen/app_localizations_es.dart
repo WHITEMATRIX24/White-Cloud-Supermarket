@@ -9,6 +9,28 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get gs1Missing => 'Sin datos disponibles. Consulte la etiqueta.';
+
+  @override
+  String get gs1Front => 'Frente';
+
+  @override
+  String get gs1Back => 'Reverso';
+
+  @override
+  String get gs1NoPhoto => 'Sin foto disponible';
+
+  @override
+  String get gs1PhotoFailed =>
+      'No se pudo cargar la foto. Pulsa actualizar para reintentar.';
+
+  @override
+  String get gs1PhotoDuplicate => 'La misma imagen que el frente';
+
+  @override
+  String get gs1Use => 'Revisar en borrador';
+
+  @override
   String get appTitle => 'White Cloud Staff';
 
   @override
@@ -399,6 +421,19 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffActiveCall => 'Sesión asistida activa';
 
   @override
+  String get staffCancelCall => 'Cancelar sesión';
+
+  @override
+  String get staffCancelCallMessage =>
+      '¿Finalizar esta llamada y descartar el carrito pendiente? Los pedidos realizados no se modificarán.';
+
+  @override
+  String get staffKeepCall => 'Mantener sesión';
+
+  @override
+  String get staffCallEnded => 'Sesión cancelada';
+
+  @override
   String get staffPaymentLink => 'Enlace de pago';
 
   @override
@@ -718,7 +753,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffBatch => 'Número de lote';
 
   @override
-  String get staffPrintedMrp => 'Precio m?ximo impreso (?)';
+  String get staffPrintedMrp => 'Precio máximo impreso (₹)';
 
   @override
   String get staffExpiry => 'Fecha de vencimiento (AAAA-MM-DD)';
@@ -1324,19 +1359,19 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffNeedsValue => 'Pendiente';
 
   @override
-  String get staffMoreProductDetails => 'M?s datos del producto';
+  String get staffMoreProductDetails => 'Más datos del producto';
 
   @override
   String get staffResolveProductConflicts =>
-      'Algunos datos de la etiqueta difieren. Compru?balos en el envase.';
+      'Algunos datos de la etiqueta difieren. Compruébalos en el envase.';
 
   @override
   String get staffStockReviewHelp =>
-      'Comprueba los datos del envase, ingresa la cantidad y env?a todo al responsable.';
+      'Comprueba los datos del envase, ingresa la cantidad y envía todo al responsable.';
 
   @override
   String get staffCheckedAgainstPackage =>
-      'El receptor comprob? los datos del envase antes de ingresar la cantidad.';
+      'El receptor comprobó los datos del envase antes de ingresar la cantidad.';
 
   @override
   String get staffNeedPackagePhoto =>
@@ -1348,7 +1383,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffDraftStockInvalid =>
-      'Comprueba el proveedor, la ubicaci?n y la referencia de compra antes de enviar.';
+      'Comprueba el proveedor, la ubicación y la referencia de compra antes de enviar.';
 
   @override
   String get staffFieldPhotoMismatch =>
@@ -1356,7 +1391,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffDraftValuesInvalid =>
-      'Comprueba los datos del producto. El tama?o requiere una cantidad y una unidad.';
+      'Comprueba los datos del producto. El tamaño requiere una cantidad y una unidad.';
 
   @override
   String get staffPurchaseDoesNotMatch =>
@@ -1915,7 +1950,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffDeleteBagConfirm =>
-      '?Eliminar esta bolsa sin sellar? Retira sus productos. Seguir?n recogidos y podr?s colocarlos en otra bolsa. No se puede reutilizar la etiqueta.';
+      '¿Eliminar esta bolsa sin sellar? Retira sus productos. Seguirán recogidos y podrás colocarlos en otra bolsa. No se puede reutilizar la etiqueta.';
 
   @override
   String get staffKeepBag => 'Conservar bolsa';
@@ -1924,8 +1959,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffOrderProgress => 'Progreso del pedido';
 
   @override
-  String get staffAwaitManager =>
-      'Productos pendientes ? espera la resoluci?n del gerente';
+  String get staffAwaitManager => 'Pendiente de revisión del gerente';
 
   @override
   String get staffSealAllBags =>
@@ -1940,30 +1974,30 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffDeliveryDelayBody =>
-      'Espera la resoluci?n del gerente y actualiza despu?s.';
+      'Espera la resolución del gerente y actualiza después.';
 
   @override
-  String get staffReturnCancellation => 'Cancelaci?n solicitada';
+  String get staffReturnCancellation => 'Cancelación solicitada';
 
   @override
   String get staffReturnCancellationBody =>
-      'Devuelve los productos antes de que el gerente finalice la cancelaci?n.';
+      'Devuelve los productos antes de que el gerente finalice la cancelación.';
 
   @override
   String get staffReturnAwaitManager =>
-      'Pendiente de revisi?n del gerente. Actualiza para ver el estado.';
+      'Pendiente de revisión del gerente. Actualiza para ver el estado.';
 
   @override
-  String get staffReturnReasonSafety => 'Devoluci?n por seguridad';
+  String get staffReturnReasonSafety => 'Devolución por seguridad';
 
   @override
-  String get staffReturnReasonCancel => 'Cancelaci?n del pedido';
+  String get staffReturnReasonCancel => 'Cancelación del pedido';
 
   @override
   String get staffReturnQuantity => 'Cantidad a devolver';
 
   @override
-  String get staffReturnShelf => 'Ubicaci?n original del inventario';
+  String get staffReturnShelf => 'Ubicación original del inventario';
 
   @override
   String get staffReturnBatch => 'Lote';
@@ -1973,7 +2007,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffReturnNoBag =>
-      'No se requiere etiqueta para esta devoluci?n.';
+      'No se requiere etiqueta para esta devolución.';
 
   @override
   String get staffReturnScanBag => 'Escanear etiqueta';
@@ -1989,10 +2023,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get staffReturnInspect => '2. Inspecciona el producto';
 
   @override
-  String get staffReturnIntact => 'Intacto y sin da?os';
+  String get staffReturnIntact => 'Intacto y sin daños';
 
   @override
-  String get staffReturnDamaged => 'Da?ado o inseguro';
+  String get staffReturnDamaged => 'Dañado o inseguro';
 
   @override
   String get staffReturnIntactNote =>
@@ -2000,21 +2034,21 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffReturnDamagedNote =>
-      'Separa los productos da?ados o inseguros del inventario vendible en la ubicaci?n indicada. Se registran como bloqueados.';
+      'Separa los productos dañados o inseguros del inventario vendible en la ubicación indicada. Se registran como bloqueados.';
 
   @override
-  String get staffReturnPhysical => '3. Confirma la devoluci?n f?sica';
+  String get staffReturnPhysical => '3. Confirma la devolución física';
 
   @override
   String get staffReturnPhysicalCheck =>
-      'He verificado el producto, lote y cantidad y he devuelto f?sicamente los art?culos seg?n las instrucciones.';
+      'He verificado el producto, lote y cantidad y he devuelto físicamente los artículos según las instrucciones.';
 
   @override
-  String get staffReturnSubmit => 'Confirmar devoluci?n';
+  String get staffReturnSubmit => 'Confirmar devolución';
 
   @override
   String get staffReturnBagMismatch =>
-      'Fall? la verificaci?n de la bolsa. Actualiza y escanea las etiquetas requeridas.';
+      'Falló la verificación de la bolsa. Actualiza y escanea las etiquetas requeridas.';
 
   @override
   String get staffReturnStockMismatch =>
@@ -2028,7 +2062,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Revise primero los datos obligatorios y compare los valores con el envase.';
 
   @override
-  String get receiverVerifyProgress => 'Progreso de verificaci?n';
+  String get receiverVerifyProgress => 'Progreso de verificación';
 
   @override
   String get receiverVerifyRequiredRemaining =>
@@ -2047,10 +2081,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Resuelva los conflictos y los datos obligatorios que faltan. Revise los datos adicionales antes de enviar.';
 
   @override
-  String get receiverVerifyRequired => 'Comprobaci?n obligatoria';
+  String get receiverVerifyRequired => 'Comprobación obligatoria';
 
   @override
-  String get receiverVerifyAdditional => 'Comprobaci?n adicional';
+  String get receiverVerifyAdditional => 'Comprobación adicional';
 
   @override
   String get receiverVerifyChooseField => 'Elegir un campo';
@@ -2073,14 +2107,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get receiverVerifyConfirmHint =>
-      'Confirme solo despu?s de comprobar el valor con la foto.';
+      'Confirme solo después de comprobar el valor con la foto.';
 
   @override
   String get receiverVerifyConfirmMatch => 'Coincide con el envase: confirmar';
 
   @override
   String get receiverVerifyConflictReason =>
-      'El receptor seleccion? el valor correcto tras comparar las observaciones con la evidencia del envase.';
+      'El receptor seleccionó el valor correcto tras comparar las observaciones con la evidencia del envase.';
 
   @override
   String get receiverVerifyBatchTitle => 'Revisar otros valores de esta foto';
@@ -2107,19 +2141,19 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get receiverVerifyReadyHint =>
-      'Puede continuar al env?o. A?n se requiere aprobaci?n del gerente.';
+      'Puede continuar al envío. Aún se requiere aprobación del gerente.';
 
   @override
   String get receiverVerifyMissingHint =>
-      'Introduzca el valor impreso en el producto y compru?belo con la evidencia.';
+      'Introduzca el valor impreso en el producto y compruébelo con la evidencia.';
 
   @override
   String get receiverVerifyPurchaseHint =>
-      'Compruebe la referencia de compra y el proveedor de la recepci?n.';
+      'Compruebe la referencia de compra y el proveedor de la recepción.';
 
   @override
   String get receiverVerifyClassificationHint =>
-      'Seleccione una clasificaci?n registrada v?lida mediante Editar valor.';
+      'Seleccione una clasificación registrada válida mediante Editar valor.';
 
   @override
   String get receiverVerifyPhotoUnavailable =>
@@ -2145,21 +2179,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String get receiverVerifyRda => '% VRN (opcional)';
 
   @override
-  String get receiverVerifyAddNutrient => 'A?adir nutriente';
+  String get receiverVerifyAddNutrient => 'Añadir nutriente';
 
   @override
   String get receiverVerifyRemoveNutrient => 'Eliminar nutriente';
 
   @override
   String get receiverVerifyListHint =>
-      'Introduzca un elemento por l?nea. Puede pegar la lista impresa.';
+      'Introduzca un elemento por línea. Puede pegar la lista impresa.';
 
   @override
   String get supplierNew => 'Registrar nuevo proveedor';
 
   @override
   String get supplierHint =>
-      'Introduzca los datos y adjunte la factura real. El gerente revisar? la solicitud.';
+      'Introduzca los datos y adjunte la factura real. El gerente revisará la solicitud.';
 
   @override
   String get supplierInvoice => 'Foto de factura obligatoria';
@@ -2168,20 +2202,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get supplierAttached => 'Foto seleccionada';
 
   @override
-  String get supplierCamera => 'C?mara';
+  String get supplierCamera => 'Cámara';
 
   @override
-  String get supplierGallery => 'Galer?a';
+  String get supplierGallery => 'Galería';
 
   @override
   String get supplierPhotoError =>
       'Seleccione una imagen JPEG o PNG de hasta 8 MiB.';
 
   @override
-  String get supplierSubmit => 'Enviar para aprobaci?n';
+  String get supplierSubmit => 'Enviar para aprobación';
 
   @override
-  String get supplierSending => 'Enviando?';
+  String get supplierSending => 'Enviando…';
 
   @override
   String get supplierSent => 'Solicitud enviada al gerente.';
@@ -2211,23 +2245,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get supplierReject => 'Rechazar proveedor';
 
   @override
-  String get supplierReason => 'Motivo de revisi?n';
+  String get supplierReason => 'Motivo de revisión';
 
   @override
   String get supplierReviewHint =>
       'Compruebe los datos y la factura antes de aprobar.';
 
   @override
-  String get supplierNoRequests => 'No hay solicitudes en esta categor?a.';
+  String get supplierNoRequests => 'No hay solicitudes en esta categoría.';
 
   @override
   String get supplierRefresh => 'Actualizar solicitudes';
 
   @override
-  String get supplierNext => 'P?gina siguiente';
+  String get supplierNext => 'Página siguiente';
 
   @override
-  String get supplierBack => 'P?gina anterior';
+  String get supplierBack => 'Página anterior';
 
   @override
   String get supplierInvoiceOpen => 'Ver factura';
@@ -2236,7 +2270,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get supplierInvoiceFailed => 'No se pudo cargar la factura.';
 
   @override
-  String get supplierDecisionSaved => 'Decisi?n guardada.';
+  String get supplierDecisionSaved => 'Decisión guardada.';
 
   @override
   String get supplierDuplicate =>
@@ -2244,7 +2278,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get staffPickPhysicalCheck =>
-      'Compruebe el producto y el lote en la ubicaci?n asignada. Confirme solo la cantidad que recogi?. Si falta algo, est? da?ado o no coincide, informe una recogida incompleta.';
+      'Compruebe el producto y el lote en la ubicación asignada. Confirme solo la cantidad que recogió. Si falta algo, está dañado o no coincide, informe una recogida incompleta.';
 
   @override
   String get staffPickConfirmQuantity => 'Confirmar cantidad recogida';
@@ -2271,4 +2305,98 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get receiverGridSubmissionsHint => 'Continuar o revisar registros';
+
+  @override
+  String get receiverProductType => 'Tipo de producto';
+
+  @override
+  String get receiverStandardProduct => 'Producto normal';
+
+  @override
+  String get receiverManufacturerPack => 'Paquete del fabricante';
+
+  @override
+  String get receiverPackInstructions =>
+      'Usa el código de barras y el precio máximo del paquete exterior sellado. Cuenta cada paquete como una unidad.';
+
+  @override
+  String get receiverPackHint =>
+      'Elige Paquete del fabricante para un paquete sellado de varias unidades que se vende como un solo producto.';
+
+  @override
+  String get expiredStock => 'Stock caducado';
+
+  @override
+  String get expiredHint =>
+      'Revisar lotes caducados y solicitar su eliminación';
+
+  @override
+  String get expiredEmpty => 'No hay stock caducado pendiente de solicitud.';
+
+  @override
+  String get expiredRequest => 'Solicitar eliminación';
+
+  @override
+  String get expiredSubmit => 'Enviar para aprobación';
+
+  @override
+  String get expiredSent =>
+      'Solicitud enviada. Separa el stock hasta su aprobación.';
+
+  @override
+  String get expiredChanged =>
+      'El stock o la solicitud ha cambiado. Actualiza la lista.';
+
+  @override
+  String get expiredPhoto => 'Fotografía el lote y la fecha de caducidad.';
+
+  @override
+  String get expiredBatch => 'Lote';
+
+  @override
+  String get expiredBin => 'Ubicación';
+
+  @override
+  String get expiredDate => 'Caducado';
+
+  @override
+  String get expiredCount => 'Confirma la cantidad física';
+
+  @override
+  String get expiredInvalid =>
+      'Introduce una cantidad positiva que no supere el stock bloqueado.';
+
+  @override
+  String get expiredPhotoError =>
+      'Usa una foto clara en JPEG o PNG e intenta de nuevo.';
+
+  @override
+  String get expiredRefresh => 'Actualizar stock caducado';
+
+  @override
+  String get packReview => 'Revisar paquete';
+
+  @override
+  String get packDismantle => 'Desmontar y recuperar';
+
+  @override
+  String get packWhole => 'Desechar todo el paquete';
+
+  @override
+  String get packHint =>
+      'Selecciona los productos intactos para su inspección. Los demás se desecharán tras la aprobación. Separa lo recuperado hasta su verificación.';
+
+  @override
+  String get packWholeHint =>
+      'Todo el contenido se desechará tras la aprobación.';
+
+  @override
+  String get packRecover => 'Separar para revisión';
+
+  @override
+  String get packDiscard => 'Desechar';
+
+  @override
+  String get packChoose =>
+      'Selecciona un artículo o desecha el paquete entero.';
 }

@@ -24,6 +24,16 @@ final customerIdProvider = Provider<String?>(
   (ref) => ref.watch(authControllerProvider).asData?.value,
 );
 
+final cartThumbnailProvider = FutureProvider.autoDispose
+    .family<String?, (String, String)>((ref, key) async {
+      final shop = ref.watch(shopProvider);
+      if (ref.watch(customerIdProvider) == null ||
+          shop is! HttpShopRepository) {
+        return null;
+      }
+      return (await shop.cartThumbnail(key.$1, key.$2)).valueOrNull;
+    });
+
 final cartProvider = FutureProvider.autoDispose<Cart?>((ref) async {
   if (ref.watch(customerIdProvider) == null) return null;
   final cart = requireResult(await ref.watch(shopProvider).cart());
@@ -195,6 +205,21 @@ final mediaProvider = FutureProvider.autoDispose
       );
     });
 
+final orderHistoryProvider = FutureProvider.autoDispose<List<OrderSummary>>((
+  ref,
+) async {
+  ref.watch(customerIdProvider);
+  final shop = ref.watch(shopProvider);
+  final orders = <OrderSummary>[];
+  String? cursor;
+  do {
+    final page = requireResult(await shop.orders(after: cursor));
+    orders.addAll(page.items);
+    cursor = page.next;
+  } while (cursor != null && ref.mounted);
+  return orders..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+});
+
 final orderProvider = FutureProvider.autoDispose.family<OrderDetail, String>((
   ref,
   id,
@@ -283,22 +308,24 @@ class CartCommands {
   }
 }
 
-
-final homeBannersProvider=FutureProvider.autoDispose.family<List<HomeBanner>,String>((ref,store) async{
- final shop=ref.watch(shopProvider);
- if(shop is! HttpShopRepository)return [];
- final scope=ReadScope();
- ref.onDispose(scope.cancel);
- final rows=(await shop.homeBanners(store,scope)).valueOrNull??const <HomeBanner>[];
- if(!ref.mounted)return [];
- final now=DateTime.now();
- final live=rows.where((r)=>r.ends.isAfter(now)).toList();
- var delay=const Duration(minutes:1);
- for(final row in live){
-   final left=row.ends.difference(now);
-   if(left<delay) delay=left;
- }
- final timer=Timer(delay,ref.invalidateSelf);
- ref.onDispose(timer.cancel);
- return live;
-},retry:(_,_)=>null);
+final homeBannersProvider = FutureProvider.autoDispose
+    .family<List<HomeBanner>, String>((ref, store) async {
+      final shop = ref.watch(shopProvider);
+      if (shop is! HttpShopRepository) return [];
+      final scope = ReadScope();
+      ref.onDispose(scope.cancel);
+      final rows =
+          (await shop.homeBanners(store, scope)).valueOrNull ??
+          const <HomeBanner>[];
+      if (!ref.mounted) return [];
+      final now = DateTime.now();
+      final live = rows.where((r) => r.ends.isAfter(now)).toList();
+      var delay = const Duration(minutes: 1);
+      for (final row in live) {
+        final left = row.ends.difference(now);
+        if (left < delay) delay = left;
+      }
+      final timer = Timer(delay, ref.invalidateSelf);
+      ref.onDispose(timer.cancel);
+      return live;
+    }, retry: (_, _) => null);

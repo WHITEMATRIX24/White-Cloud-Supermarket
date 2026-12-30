@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' show Bidi;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
 
@@ -26,7 +27,12 @@ Future<pw.Widget> _fiscalText(
   final painter = TextPainter(
     text: TextSpan(
       text: value,
-      style: TextStyle(fontSize: size, color: Colors.black),
+      style: TextStyle(
+        fontFamily: CustomerType.body,
+        fontWeight: FontWeight.w500,
+        fontSize: size,
+        color: Colors.black,
+      ),
     ),
     textDirection: Bidi.detectRtlDirectionality(value)
         ? ui.TextDirection.rtl
@@ -64,7 +70,12 @@ Future<Uint8List> fiscalPdf(Invoice invoice, {CreditDocument? credit}) async {
   final brand = await rootBundle.load(
     'packages/white_cloud_brand/derived/horizontal.png',
   );
-  final doc = pw.Document();
+  final doc = pw.Document(
+    theme: pw.ThemeData.withFont(
+      base: pw.Font.ttf(await rootBundle.load('assets/fonts/dmsans/500.ttf')),
+      bold: pw.Font.ttf(await rootBundle.load('assets/fonts/dmsans/700.ttf')),
+    ),
+  );
   final rows = <List<String>>[];
   if (credit == null) {
     final items = [

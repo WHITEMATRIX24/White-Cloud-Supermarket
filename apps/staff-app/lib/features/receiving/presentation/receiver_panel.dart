@@ -21,9 +21,11 @@ import 'package:white_cloud_staff/features/receiving/data/offline_evidence.dart'
 import 'package:white_cloud_staff/features/receiving/domain/receiving.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/count_panel.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/declaration_editor.dart';
+import 'package:white_cloud_staff/features/receiving/presentation/expired_stock.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/receipt_form.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/receiving_providers.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/receiving_selector.dart';
+import 'package:white_cloud_staff/features/receiving/presentation/smart_consumer_link.dart';
 import 'package:white_cloud_staff/features/receiving/presentation/verification_photo.dart';
 import 'package:white_cloud_staff/l10n/failure_l10n.dart';
 import 'package:white_cloud_staff/l10n/l10n.dart';
@@ -579,7 +581,7 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
         _stage = _ScanStage.draft;
       });
 
-  Future<void> _edit(IntakeDraft draft) async {
+  Future<void> _edit(IntakeDraft draft, {String? product, String? brand}) async {
     final strings = context.l10n;
     final compatibleSupplier =
         _sessionSupplier != null &&
@@ -605,12 +607,12 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
       ),
       field(
         strings.staffProductName,
-        initial: _productText('name'),
+        initial: _productText('name') ?? product,
         error: (_) => '',
       ),
       field(
         strings.staffProductBrand,
-        initial: _productText('brand'),
+        initial: _productText('brand') ?? brand,
         error: (_) => '',
       ),
       field(
@@ -1189,6 +1191,80 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
     return missing.toList();
   }
 
+  Future<bool?> _confirmProductSubmission(
+    IntakeDraft draft,
+    String title,
+    String message,
+  ) async {
+    final strings = context.l10n;
+    final details = _comparison;
+    if (details == null || details.draft.id != draft.id) return null;
+    if (!details.newProduct) {
+      final agreed = await showConfirmDialog(
+        context,
+        title: title,
+        message: message,
+        confirmLabel: title,
+        cancelLabel: strings.cancel,
+      );
+      return agreed ? false : null;
+    }
+    var pack = false;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(_productText('name') ?? draft.barcode),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<bool>(
+                initialValue: false,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: strings.receiverProductType,
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: false,
+                    child: Text(strings.receiverStandardProduct),
+                  ),
+                  DropdownMenuItem(
+                    value: true,
+                    child: Text(strings.receiverManufacturerPack),
+                  ),
+                ],
+                onChanged: (value) => update(() => pack = value ?? false),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                pack
+                    ? strings.receiverPackInstructions
+                    : strings.receiverPackHint,
+              ),
+              const SizedBox(height: 12),
+              Text(message),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, pack),
+              child: Text(title),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _requestDraftReview(IntakeDraft draft) async {
     if (!_authorized || _busy) return;
     final strings = context.l10n;
@@ -1199,15 +1275,12 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
       setState(() => _registrationStep = 2);
       return;
     }
-    final agreed = await showConfirmDialog(
-      context,
-      title: strings.receiver3Submit,
-      message:
-          '${strings.receiver3ReviewReason}\n${strings.receiverSubmissionWarning}',
-      confirmLabel: strings.receiver3Submit,
-      cancelLabel: strings.cancel,
+    final pack = await _confirmProductSubmission(
+      draft,
+      strings.receiver3Submit,
+      '${strings.receiver3ReviewReason}\n${strings.receiverSubmissionWarning}',
     );
-    if (!agreed || !_authorized) return;
+    if (pack == null || !_authorized) return;
     await _run(() async {
       final review = await _repository.requestReview(
         draft,
@@ -1219,7 +1292,9 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
       if (current != null &&
           current.id == draft.id &&
           current.state == 'REVIEW') {
-        await _afterDraftWrite(await _repository.submit(current));
+        await _afterDraftWrite(
+          await _repository.submit(current, manufacturerPack: pack),
+        );
       }
     });
   }
@@ -1227,15 +1302,17 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
   Future<void> _submitDraft(IntakeDraft draft) async {
     if (!_authorized || _busy || draft.state != 'REVIEW') return;
     final strings = context.l10n;
-    final confirmed = await showConfirmDialog(
-      context,
-      title: strings.staffSubmitDraft,
-      message: strings.receiverSubmissionWarning,
-      confirmLabel: strings.staffSubmitDraft,
-      cancelLabel: strings.cancel,
+    final pack = await _confirmProductSubmission(
+      draft,
+      strings.staffSubmitDraft,
+      strings.receiverSubmissionWarning,
     );
-    if (!confirmed || !_authorized) return;
-    await _run(() async => _afterDraftWrite(await _repository.submit(draft)));
+    if (pack == null || !_authorized) return;
+    await _run(
+      () async => _afterDraftWrite(
+        await _repository.submit(draft, manufacturerPack: pack),
+      ),
+    );
   }
 
   Future<void> _receive({
@@ -1480,6 +1557,8 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
                 : null,
           ),
         ),
+        const SizedBox(height: 10),
+        ExpiredStockTile(scope: widget.scope, enabled: enabled),
         const SizedBox(height: 10),
         StaffActionTile(
           icon: Icons.inventory_2_outlined,
@@ -1749,6 +1828,7 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
           subtitle: match != null ? s.staffApprovedVersions : draftLabel,
         ),
         const SizedBox(height: 12),
+        SmartConsumerCard(query: query, scope: widget.scope),
         if (match != null) ...[
           StaffPrimaryButton(
             label: s.receiverMatchAndReceive,
@@ -3064,6 +3144,14 @@ class _ReceiverPanelState extends ConsumerState<ReceiverPanel>
           subtitle: draft.barcode,
         ),
         const SizedBox(height: 12),
+        if (draft.scheme case final scheme?)
+          SmartConsumerCard(
+            query: (scheme: scheme, barcode: draft.barcode),
+            scope: widget.scope,
+            onUse: canEdit && !_busy
+                ? (product, brand) => _edit(draft, product: product, brand: brand)
+                : null,
+          ),
         if (draft.state == 'CORRECTION') ...[
           StaffNoticeBanner(
             icon: Icons.edit_note,
