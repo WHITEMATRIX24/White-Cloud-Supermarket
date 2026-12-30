@@ -9,6 +9,24 @@ class AppLocalizationsOr extends AppLocalizations {
   AppLocalizationsOr([String locale = 'or']) : super(locale);
 
   @override
+  String get productSwipeUp => 'ବିବରଣୀ ପାଇଁ ଉପରକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ';
+
+  @override
+  String get productHighlights => 'ବିଶେଷତା';
+
+  @override
+  String get productViewDetails => 'ବିବରଣୀ ଦେଖନ୍ତୁ';
+
+  @override
+  String get productKeyInfo => 'ମୁଖ୍ୟ ସୂଚନା';
+
+  @override
+  String get productBrand => 'ବ୍ରାଣ୍ଡ';
+
+  @override
+  String get productMoreFrom => 'ଅଧିକ ଉତ୍ପାଦ';
+
+  @override
   String get language => 'ଭାଷା';
 
   @override
@@ -485,6 +503,9 @@ class AppLocalizationsOr extends AppLocalizations {
   String get shopRemove => 'ଅପସାରଣ କରନ୍ତୁ';
 
   @override
+  String get cartMoveFavourite => 'ପସନ୍ଦ ତାଲିକାକୁ ନିଅନ୍ତୁ';
+
+  @override
   String get cartEmpty => 'ଆପଣଙ୍କ କାର୍ଟ ଖାଲି ଅଛି।';
 
   @override
@@ -548,6 +569,45 @@ class AppLocalizationsOr extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ଅର୍ଡର ଦାଖଲ କରିବା ଅନିଶ୍ଚିତ। ଏହି ଅନୁରୋଧକୁ ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ କିମ୍ବା ଆପଣଙ୍କ ଅର୍ଡର ଯାଞ୍ଚ କରନ୍ତୁ।';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n ମିନିଟରେ ପହଞ୍ଚିଲା';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ଅର୍ଡର ସାରାଂଶ';
+
+  @override
+  String get orderDiscount => 'ଉତ୍ପାଦରେ ରିହାତି';
+
+  @override
+  String get orderPlacedAt => 'ଅର୍ଡର ସମୟ';
+
+  @override
+  String get orderHelp => 'ଅର୍ଡର ପାଇଁ ସହାୟତା ଦରକାର କି?';
+
+  @override
+  String get orderRepeat => 'ପୁଣି ଅର୍ଡର କରନ୍ତୁ';
+
+  @override
+  String get orderRepeatHint => 'ସାମଗ୍ରୀ ବାଛି କାର୍ଟ ଦେଖନ୍ତୁ';
+
+  @override
+  String get searchOrders => 'ଅର୍ଡର କିମ୍ବା ଉତ୍ପାଦ ଖୋଜନ୍ତୁ';
+
+  @override
+  String get removeOrderHistory => 'ଇତିହାସରୁ ହଟାନ୍ତୁ';
+
+  @override
+  String get clearOrderHistory => 'ସମାପ୍ତ ଅର୍ଡର ହଟାନ୍ତୁ';
+
+  @override
+  String get removeHistoryPrompt =>
+      'ଏହି ଡିଭାଇସରେ ମୋ ଅର୍ଡରରୁ ହଟାଇବେ କି? ଦୋକାନର ରେକର୍ଡ ଏବଂ ବିଲ୍ ଉପଲବ୍ଧ ରହିବ।';
+
+  @override
+  String get noOrdersFound => 'କୌଣସି ଅର୍ଡର ମିଳିଲା ନାହିଁ';
 
   @override
   String get orderHistoryEmpty => 'ଆପଣଙ୍କ ଅର୍ଡର ଏଠାରେ ଦେଖାଯିବ।';

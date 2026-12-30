@@ -148,6 +148,67 @@ void main() {
     expect(varied.map((p) => p.product.id), ['one', 'milk', 'two']);
   });
 
+  testWidgets('recommendations align three complete cards after a swipe', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      FeedInterestsController.storageKey('buyer'): const FeedInterests(
+        preferred: {'produce'},
+      ).encode(),
+    });
+    final prefs = SharedPreferencesStore(await SharedPreferences.getInstance());
+    final products = [
+      'Apples',
+      'Oranges',
+      'Pears',
+      'Bananas',
+    ].map((name) => item(name)).toList();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerIdProvider.overrideWithValue('buyer'),
+          keyValueStoreProvider.overrideWithValue(prefs),
+          feedRankingProvider(
+            'store',
+          ).overrideWith((ref) async => const FeedRanking({}, {})),
+          cartProvider.overrideWith((ref) async => null),
+          resolvedDeliveryProvider.overrideWith((ref) async => null),
+          for (final p in products)
+            mediaProvider((
+              'store',
+              p.version,
+            )).overrideWith((ref) async => <ProductMedia>[]),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: PersonalisedPicks(
+                store: 'store',
+                products: products,
+                categories: [category('produce')],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Rect card(String id) => tester.getRect(find.byKey(ValueKey(id)));
+    final left = card('Apples');
+    final right = card('Pears');
+    expect(left.left, 0);
+    expect(right.right, 360);
+    expect(left.height, right.height);
+    await tester.dragFrom(left.center, const Offset(-252, 0));
+    await tester.pumpAndSettle();
+    expect(card('Bananas').left, closeTo(left.left, .01));
+    expect(card('Bananas').width, closeTo(left.width, .01));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('choose, hide, restore, then disable personalised picks', (
     tester,
   ) async {

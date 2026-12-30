@@ -46,16 +46,23 @@ class PersonalisedPicks extends ConsumerWidget {
           LayoutBuilder(
             builder: (context, box) {
               void tune() => _tunePicks(context, customer, categories, profile);
-              return _HomeHeading(
+              return MarketHeading(
                 l.feedForYou,
+                LucideIcons.sparkles,
                 action: box.maxWidth < 440
                     ? IconButton(
                         tooltip: l.pickTune,
-                        icon: const Icon(LucideIcons.slidersHorizontal, size: 20),
+                        icon: const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 20,
+                        ),
                         onPressed: tune,
                       )
                     : TextButton.icon(
-                        icon: const Icon(LucideIcons.slidersHorizontal, size: 16),
+                        icon: const Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 16,
+                        ),
                         label: Text(l.pickTune),
                         onPressed: tune,
                       ),
@@ -68,53 +75,48 @@ class PersonalisedPicks extends ConsumerWidget {
           else
             LayoutBuilder(
               builder: (context, box) {
-                final large = MediaQuery.textScalerOf(context).scale(16) > 21;
-                final width = large || box.maxWidth < 300
-                    ? box.maxWidth
-                    : picks.length == 1 || box.maxWidth >= 480
-                    ? box.maxWidth.clamp(240.0, 380.0).toDouble()
-                    : box.maxWidth - 28;
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      for (final pick in picks)
-                        SizedBox(
-                          key: ValueKey(pick.product.id),
-                          width: width,
-                          child: _PickCard(
-                            pick: pick,
-                            store: store,
-                            onHide: () {
-                              final current = ref
-                                  .read(feedInterestsProvider)
-                                  .asData
-                                  ?.value;
-                              if (current == null ||
-                                  !current.enabled ||
-                                  customer != ref.read(customerIdProvider)) {
-                                return;
-                              }
-                              unawaited(
-                                _save(
-                                  context,
-                                  ref
-                                      .read(feedInterestsProvider.notifier)
-                                      .configure(
-                                        enabled: true,
-                                        hidden: {
-                                          pick.product.id,
-                                          ...current.hidden,
-                                        },
-                                      ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
+                final columns = _columns(
+                  context,
+                  box.maxWidth,
+                ).clamp(1, picks.length);
+                return _PickShelf(
+                  key: ValueKey((columns, picks.length)),
+                  width: box.maxWidth,
+                  columns: picks.length == 1 ? 1 : columns,
+                  cards: [
+                    for (final pick in picks)
+                      _PickCard(
+                        key: ValueKey(pick.product.id),
+                        pick: pick,
+                        neighbors: [for (final choice in picks) choice.product],
+                        store: store,
+                        onHide: () {
+                          final current = ref
+                              .read(feedInterestsProvider)
+                              .asData
+                              ?.value;
+                          if (current == null ||
+                              !current.enabled ||
+                              customer != ref.read(customerIdProvider)) {
+                            return;
+                          }
+                          unawaited(
+                            _save(
+                              context,
+                              ref
+                                  .read(feedInterestsProvider.notifier)
+                                  .configure(
+                                    enabled: true,
+                                    hidden: {
+                                      pick.product.id,
+                                      ...current.hidden,
+                                    },
+                                  ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
                 );
               },
             ),
@@ -124,13 +126,123 @@ class PersonalisedPicks extends ConsumerWidget {
   }
 }
 
+class _PickShelf extends StatefulWidget {
+  const _PickShelf({
+    super.key,
+    required this.width,
+    required this.columns,
+    required this.cards,
+  });
+  final double width;
+  final int columns;
+  final List<Widget> cards;
+
+  @override
+  State<_PickShelf> createState() => _PickShelfState();
+}
+
+class _PickShelfState extends State<_PickShelf> {
+  final _scroll = ScrollController(keepScrollOffset: false);
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = (widget.cards.length / widget.columns).ceil();
+    const gap = 10.0;
+    final cardWidth =
+        (widget.width - gap * (widget.columns - 1)) / widget.columns;
+    return Column(
+      children: [
+        NotificationListener<ScrollUpdateNotification>(
+          onNotification: (event) {
+            final page = (event.metrics.pixels / widget.width).round().clamp(
+              0,
+              count - 1,
+            );
+            if (page != _page) setState(() => _page = page);
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: _scroll,
+            physics: const PageScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var page = 0; page < count; page++)
+                    SizedBox(
+                      width: widget.width,
+                      child: Row(
+                        spacing: gap,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final card
+                              in widget.cards
+                                  .skip(page * widget.columns)
+                                  .take(widget.columns))
+                            SizedBox(width: cardWidth, child: card),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (count > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < count; i++)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _scroll.animateTo(
+                    i * widget.width,
+                    duration: const Duration(milliseconds: 230),
+                    curve: Curves.easeOut,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 10,
+                    ),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 6,
+                      width: i == _page ? 18 : 6,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        color: i == _page
+                            ? context.wcPrimary
+                            : context.wcMuted.withValues(alpha: .35),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
 class _PickCard extends StatelessWidget {
   const _PickCard({
+    super.key,
     required this.pick,
+    required this.neighbors,
     required this.store,
     required this.onHide,
   });
   final ShoppingPick pick;
+  final List<Product> neighbors;
   final String store;
   final VoidCallback onHide;
   @override
@@ -146,110 +258,13 @@ class _PickCard extends StatelessWidget {
       PickReason.interest => l.pickInterest,
       PickReason.category => l.pickCategory,
     };
-    return Card(
-      elevation: 0,
-      color: context.wcSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: context.wcBorder),
-      ),
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push('/products/$store/${product.id}'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(color: context.wcMuted, fontSize: 12),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l.pickHide,
-                    onPressed: onHide,
-                    icon: Icon(LucideIcons.x, size: 16, color: context.wcMuted),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 10,
-                children: [
-                  Row(
-                    spacing: 12,
-                    children: [
-                      SizedBox(
-                        width: 72,
-                        child: ProductPicture(
-                          store: store,
-                          product: product,
-                          height: 80,
-                          resolution: 400,
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 3,
-                          children: [
-                            Text(
-                              context.l10n.productLabel(product.name),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              _comboLabel(context, product) ??
-                                  _packSize(context, product),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.wcMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  compactMoney(product.price),
-                                  style: CustomerType.price.copyWith(
-                                    color: context.wcPrimary,
-                                    fontSize: 17,
-                                  ),
-                                ),
-                                if (product.mrp > product.price)
-                                  _SavingsPill(product.mrp - product.price),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  _AddProductButton(
-                    product: product,
-                    store: store,
-                    quantity: 1,
-                    shortLabel: true,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+    return _CompactProduct(
+      product: product,
+      store: store,
+      neighbors: neighbors,
+      photoHeight: 124,
+      reason: label,
+      hide: onHide,
     );
   }
 }
@@ -290,7 +305,9 @@ Future<void> _tunePicks(
                     children: [
                       for (final category in categories)
                         FilterChip(
-                          label: Text(context.l10n.categoryLabel(category.name)),
+                          label: Text(
+                            context.l10n.categoryLabel(category.name),
+                          ),
                           selected: selected.contains(category.id),
                           onSelected:
                               selected.length >= 64 &&

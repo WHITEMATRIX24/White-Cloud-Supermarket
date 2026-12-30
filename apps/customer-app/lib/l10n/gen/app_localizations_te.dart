@@ -9,6 +9,24 @@ class AppLocalizationsTe extends AppLocalizations {
   AppLocalizationsTe([String locale = 'te']) : super(locale);
 
   @override
+  String get productSwipeUp => 'వివరాల కోసం పైకి స్వైప్ చేయండి';
+
+  @override
+  String get productHighlights => 'ప్రత్యేకతలు';
+
+  @override
+  String get productViewDetails => 'వివరాలు చూడండి';
+
+  @override
+  String get productKeyInfo => 'ముఖ్య సమాచారం';
+
+  @override
+  String get productBrand => 'బ్రాండ్';
+
+  @override
+  String get productMoreFrom => 'మరిన్ని ఉత్పత్తులు';
+
+  @override
   String get language => 'భాష';
 
   @override
@@ -487,6 +505,9 @@ class AppLocalizationsTe extends AppLocalizations {
   String get shopRemove => 'తొలగించండి';
 
   @override
+  String get cartMoveFavourite => 'ఇష్టాలకు తరలించు';
+
+  @override
   String get cartEmpty => 'మీ కార్ట్ ఖాళీగా ఉంది.';
 
   @override
@@ -550,6 +571,45 @@ class AppLocalizationsTe extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ఆర్డర్ సమర్పణ అనిశ్చితంగా ఉంది. ఈ అభ్యర్థనను తిరిగి ప్రయత్నించండి లేదా మీ ఆర్డర్లను తనిఖీ చేయండి.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n నిమిషాల్లో చేరింది';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ఆర్డర్ సారాంశం';
+
+  @override
+  String get orderDiscount => 'ఉత్పత్తి తగ్గింపు';
+
+  @override
+  String get orderPlacedAt => 'ఆర్డర్ చేసిన సమయం';
+
+  @override
+  String get orderHelp => 'ఆర్డర్ గురించి సహాయం కావాలా?';
+
+  @override
+  String get orderRepeat => 'మళ్లీ ఆర్డర్ చేయండి';
+
+  @override
+  String get orderRepeatHint => 'వస్తువులను ఎంచుకుని కార్ట్ చూడండి';
+
+  @override
+  String get searchOrders => 'ఆర్డర్లు లేదా ఉత్పత్తులు వెతకండి';
+
+  @override
+  String get removeOrderHistory => 'చరిత్ర నుండి తొలగించండి';
+
+  @override
+  String get clearOrderHistory => 'ముగిసిన ఆర్డర్లు తొలగించండి';
+
+  @override
+  String get removeHistoryPrompt =>
+      'ఈ పరికరంలో నా ఆర్డర్ల నుండి తొలగించాలా? స్టోర్ రికార్డులు, బిల్లులు అందుబాటులో ఉంటాయి.';
+
+  @override
+  String get noOrdersFound => 'ఆర్డర్లు కనబడలేదు';
 
   @override
   String get orderHistoryEmpty => 'మీ ఆర్డర్లు ఇక్కడ కనిపిస్తాయి.';

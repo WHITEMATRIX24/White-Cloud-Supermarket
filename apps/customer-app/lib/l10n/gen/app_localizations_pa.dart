@@ -9,6 +9,24 @@ class AppLocalizationsPa extends AppLocalizations {
   AppLocalizationsPa([String locale = 'pa']) : super(locale);
 
   @override
+  String get productSwipeUp => 'ਵੇਰਵਿਆਂ ਲਈ ਉੱਪਰ ਸਵਾਈਪ ਕਰੋ';
+
+  @override
+  String get productHighlights => 'ਖਾਸ ਗੱਲਾਂ';
+
+  @override
+  String get productViewDetails => 'ਵੇਰਵੇ ਦੇਖੋ';
+
+  @override
+  String get productKeyInfo => 'ਮੁੱਖ ਜਾਣਕਾਰੀ';
+
+  @override
+  String get productBrand => 'ਬ੍ਰਾਂਡ';
+
+  @override
+  String get productMoreFrom => 'ਹੋਰ ਉਤਪਾਦ';
+
+  @override
   String get language => 'ਭਾਸ਼ਾ';
 
   @override
@@ -480,6 +498,9 @@ class AppLocalizationsPa extends AppLocalizations {
   String get shopRemove => 'ਹਟਾਓ';
 
   @override
+  String get cartMoveFavourite => 'ਮਨਪਸੰਦ ਵਿੱਚ ਭੇਜੋ';
+
+  @override
   String get cartEmpty => 'ਤੁਹਾਡਾ ਕਾਰਟ ਖਾਲੀ ਹੈ।';
 
   @override
@@ -543,6 +564,45 @@ class AppLocalizationsPa extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ਆਰਡਰ ਜਮ੍ਹਾਂ ਕਰਨਾ ਅਨਿਸ਼ਚਿਤ ਹੈ। ਇਸ ਬੇਨਤੀ ਨੂੰ ਦੁਬਾਰਾ ਅਜ਼ਮਾਓ ਜਾਂ ਆਪਣੇ ਆਰਡਰ ਦੀ ਜਾਂਚ ਕਰੋ।';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n ਮਿੰਟਾਂ ਵਿੱਚ ਪਹੁੰਚਿਆ';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ਆਰਡਰ ਦਾ ਸਾਰ';
+
+  @override
+  String get orderDiscount => 'ਉਤਪਾਦ ਉੱਤੇ ਛੋਟ';
+
+  @override
+  String get orderPlacedAt => 'ਆਰਡਰ ਦਾ ਸਮਾਂ';
+
+  @override
+  String get orderHelp => 'ਆਰਡਰ ਲਈ ਮਦਦ ਚਾਹੀਦੀ ਹੈ?';
+
+  @override
+  String get orderRepeat => 'ਦੁਬਾਰਾ ਆਰਡਰ ਕਰੋ';
+
+  @override
+  String get orderRepeatHint => 'ਚੀਜ਼ਾਂ ਚੁਣੋ ਅਤੇ ਕਾਰਟ ਵੇਖੋ';
+
+  @override
+  String get searchOrders => 'ਆਰਡਰ ਜਾਂ ਉਤਪਾਦ ਲੱਭੋ';
+
+  @override
+  String get removeOrderHistory => 'ਇਤਿਹਾਸ ਤੋਂ ਹਟਾਓ';
+
+  @override
+  String get clearOrderHistory => 'ਪੂਰੇ ਹੋਏ ਆਰਡਰ ਹਟਾਓ';
+
+  @override
+  String get removeHistoryPrompt =>
+      'ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਮੇਰੇ ਆਰਡਰਾਂ ਤੋਂ ਹਟਾਉਣਾ ਹੈ? ਸਟੋਰ ਦੇ ਰਿਕਾਰਡ ਅਤੇ ਬਿੱਲ ਉਪਲਬਧ ਰਹਿਣਗੇ।';
+
+  @override
+  String get noOrdersFound => 'ਕੋਈ ਆਰਡਰ ਨਹੀਂ ਮਿਲਿਆ';
 
   @override
   String get orderHistoryEmpty => 'ਤੁਹਾਡੇ ਆਰਡਰ ਇੱਥੇ ਦਿਖਾਈ ਦੇਣਗੇ।';

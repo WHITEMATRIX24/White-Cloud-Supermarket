@@ -30,6 +30,14 @@ const page = MaterialApp(
   ),
 );
 
+void expectSelected(WidgetTester tester, int index) {
+  final dot = find.byKey(ValueKey('photo-dot-$index'));
+  final semantics = tester.widget<Semantics>(
+    find.ancestor(of: dot, matching: find.byType(Semantics)).first,
+  );
+  expect(semantics.properties.selected, isTrue);
+}
+
 void main() {
   testWidgets('swipe, zoom and switch between published shampoo photos', (
     tester,
@@ -43,19 +51,23 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('1 / 2'), findsOneWidget);
+    expectSelected(tester, 0);
+    expect(find.byKey(const ValueKey('photo-thumbnail-0')), findsNothing);
+    expect(tester.getSize(find.byType(PageView)).width, 320);
+    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.contain);
     expect(
       find.ancestor(
         of: find.byType(Image),
         matching: find.byWidgetPredicate(
-          (widget) => widget is Container && widget.clipBehavior == Clip.antiAlias,
+          (widget) =>
+              widget is Container && widget.clipBehavior == Clip.antiAlias,
         ),
       ),
       findsWidgets,
     );
     await tester.drag(find.byType(PageView), const Offset(-270, 0));
     await tester.pumpAndSettle();
-    expect(find.text('2 / 2'), findsOneWidget);
+    expectSelected(tester, 1);
     await tester.tap(find.byTooltip('Enlarge product photo'));
     await tester.pumpAndSettle();
     String zoomed() {
@@ -74,10 +86,10 @@ void main() {
     expect(zoomed(), contains('/front?'));
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
-    expect(find.text('1 / 2'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('photo-thumbnail-1')));
+    expectSelected(tester, 0);
+    await tester.tap(find.byKey(const ValueKey('photo-dot-1')));
     await tester.pumpAndSettle();
-    expect(find.text('2 / 2'), findsOneWidget);
+    expectSelected(tester, 1);
   });
   testWidgets(
     'opening details reloads cached media for the same product version',
@@ -99,7 +111,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(reads, 2);
-      expect(find.text('1 / 2'), findsOneWidget);
+      expectSelected(tester, 0);
     },
   );
   for (final photos in [
@@ -116,7 +128,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('photo-thumbnail-0')), findsNothing);
+      expect(find.byKey(const ValueKey('photo-dot-0')), findsNothing);
       expect(
         find.byTooltip('Enlarge product photo'),
         photos.isEmpty ? findsNothing : findsOneWidget,

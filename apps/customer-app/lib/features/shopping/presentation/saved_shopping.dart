@@ -425,6 +425,11 @@ class _SavedShoppingPageState extends ConsumerState<SavedShoppingPage> {
               ),
             },
           ),
+          if (ref.watch(reminderCartProvider) != null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: FloatingCart(),
+            ),
         ],
       ),
     );
@@ -484,7 +489,9 @@ class _SavedRow extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          context.l10n.productLabel(product?.name ?? entry.value),
+                          context.l10n.productLabel(
+                            product?.name ?? entry.value,
+                          ),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         if (product != null)
@@ -541,6 +548,57 @@ class _SavedRow extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class OrderShoppingList extends ConsumerWidget {
+  const OrderShoppingList(this.products, {super.key});
+  final Map<String, String> products;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final customer = ref.watch(customerIdProvider);
+    if (customer == null) return const SizedBox.shrink();
+    final rows = products.entries.toList();
+    return ShopAsync(
+      ref.watch(resolvedDeliveryProvider),
+      retry: () => ref.invalidate(resolvedDeliveryProvider),
+      builder: (selection) => Column(
+        children: [
+          Text(
+            context.l10n.buyAgain,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: rows.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (_, i) => _SavedRow(
+                entry: rows[i],
+                store: selection?.service.storeId,
+                customer: customer,
+                remove: null,
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: FilledButton.icon(
+                onPressed: () {
+                  final router = GoRouter.of(context);
+                  Navigator.pop(context);
+                  router.go('/cart');
+                },
+                icon: const Icon(Icons.shopping_cart_outlined),
+                label: Text(context.l10n.homeViewCart),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

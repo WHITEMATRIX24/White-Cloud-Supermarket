@@ -140,6 +140,7 @@ List<OrderLine> decodeShoppingLines(Json data, String key) {
 }
 
 OrderLine _orderLine(Json data, OrderedPack? pack) => (
+  mrp: data['mrp_paise'] as int?,
   pack: pack,
   skuId: data['sku_id'] as String?,
   name: data['combo_name'] is String

@@ -9,6 +9,24 @@ class AppLocalizationsAs extends AppLocalizations {
   AppLocalizationsAs([String locale = 'as']) : super(locale);
 
   @override
+  String get productSwipeUp => 'বিৱৰণৰ বাবে ওপৰলৈ ছোৱাইপ কৰক';
+
+  @override
+  String get productHighlights => 'মূল বৈশিষ্ট্য';
+
+  @override
+  String get productViewDetails => 'বিৱৰণ চাওক';
+
+  @override
+  String get productKeyInfo => 'মূল তথ্য';
+
+  @override
+  String get productBrand => 'ব্ৰেণ্ড';
+
+  @override
+  String get productMoreFrom => 'অধিক সামগ্ৰী';
+
+  @override
   String get language => 'ভাষা';
 
   @override
@@ -484,6 +502,9 @@ class AppLocalizationsAs extends AppLocalizations {
   String get shopRemove => 'আঁতৰাওক';
 
   @override
+  String get cartMoveFavourite => 'প্ৰিয় তালিকালৈ নিয়ক';
+
+  @override
   String get cartEmpty => 'আপোনাৰ গাড়ীখন খালী আছে।';
 
   @override
@@ -546,6 +567,45 @@ class AppLocalizationsAs extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'অৰ্ডাৰ দাখিল কৰাটো অনিশ্চিত। এই অনুৰোধটো পুনৰ চেষ্টা কৰক বা আপোনাৰ অৰ্ডাৰসমূহ পৰীক্ষা কৰক।';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n মিনিটত পালেহি';
+  }
+
+  @override
+  String get orderSummaryTitle => 'অৰ্ডাৰৰ সাৰাংশ';
+
+  @override
+  String get orderDiscount => 'সামগ্ৰীৰ ৰেহাই';
+
+  @override
+  String get orderPlacedAt => 'অৰ্ডাৰৰ সময়';
+
+  @override
+  String get orderHelp => 'অৰ্ডাৰৰ বাবে সহায় লাগেনে?';
+
+  @override
+  String get orderRepeat => 'পুনৰ অৰ্ডাৰ কৰক';
+
+  @override
+  String get orderRepeatHint => 'সামগ্ৰী বাছি কাৰ্ট চাওক';
+
+  @override
+  String get searchOrders => 'অৰ্ডাৰ বা সামগ্ৰী বিচাৰক';
+
+  @override
+  String get removeOrderHistory => 'ইতিহাসৰ পৰা আঁতৰাওক';
+
+  @override
+  String get clearOrderHistory => 'সম্পূৰ্ণ হোৱা অৰ্ডাৰ আঁতৰাওক';
+
+  @override
+  String get removeHistoryPrompt =>
+      'এই ডিভাইচত মোৰ অৰ্ডাৰৰ পৰা আঁতৰাবনে? দোকানৰ ৰেকৰ্ড আৰু বিল উপলব্ধ থাকিব।';
+
+  @override
+  String get noOrdersFound => 'কোনো অৰ্ডাৰ পোৱা নগ\'ল';
 
   @override
   String get orderHistoryEmpty => 'আপোনাৰ অৰ্ডাৰবোৰ ইয়াত দেখা যাব।';

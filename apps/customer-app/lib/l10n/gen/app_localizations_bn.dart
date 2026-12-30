@@ -9,6 +9,24 @@ class AppLocalizationsBn extends AppLocalizations {
   AppLocalizationsBn([String locale = 'bn']) : super(locale);
 
   @override
+  String get productSwipeUp => 'বিস্তারিত দেখতে উপরে সোয়াইপ করুন';
+
+  @override
+  String get productHighlights => 'বিশেষ বৈশিষ্ট্য';
+
+  @override
+  String get productViewDetails => 'বিস্তারিত দেখুন';
+
+  @override
+  String get productKeyInfo => 'মূল তথ্য';
+
+  @override
+  String get productBrand => 'ব্র্যান্ড';
+
+  @override
+  String get productMoreFrom => 'আরও পণ্য';
+
+  @override
   String get language => 'ভাষা';
 
   @override
@@ -484,6 +502,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get shopRemove => 'সরিয়ে ফেলুন';
 
   @override
+  String get cartMoveFavourite => 'পছন্দের তালিকায় সরান';
+
+  @override
   String get cartEmpty => 'আপনার কার্ট খালি।';
 
   @override
@@ -546,6 +567,45 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'অর্ডার জমা দেওয়া অনিশ্চিত। এই অনুরোধটি পুনরায় চেষ্টা করুন বা আপনার অর্ডারগুলি পরীক্ষা করুন।';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n মিনিটে পৌঁছেছে';
+  }
+
+  @override
+  String get orderSummaryTitle => 'অর্ডারের সারাংশ';
+
+  @override
+  String get orderDiscount => 'পণ্যের ছাড়';
+
+  @override
+  String get orderPlacedAt => 'অর্ডারের সময়';
+
+  @override
+  String get orderHelp => 'অর্ডার নিয়ে সাহায্য চান?';
+
+  @override
+  String get orderRepeat => 'আবার অর্ডার করুন';
+
+  @override
+  String get orderRepeatHint => 'পণ্য বেছে কার্ট দেখুন';
+
+  @override
+  String get searchOrders => 'অর্ডার বা পণ্য খুঁজুন';
+
+  @override
+  String get removeOrderHistory => 'ইতিহাস থেকে সরান';
+
+  @override
+  String get clearOrderHistory => 'শেষ হওয়া অর্ডার সরান';
+
+  @override
+  String get removeHistoryPrompt =>
+      'এই ডিভাইসে আমার অর্ডার থেকে সরাবেন? দোকানের রেকর্ড ও বিল পাওয়া যাবে।';
+
+  @override
+  String get noOrdersFound => 'কোনও অর্ডার মেলেনি';
 
   @override
   String get orderHistoryEmpty => 'আপনার অর্ডারগুলি এখানে প্রদর্শিত হবে।';

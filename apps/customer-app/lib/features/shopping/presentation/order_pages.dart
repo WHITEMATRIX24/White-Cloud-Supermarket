@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,12 +9,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:white_cloud_customer/core/config/app_config.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
+import 'package:white_cloud_customer/core/providers/core_providers.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
 import 'package:white_cloud_customer/core/widgets/brand_mark.dart';
 import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/core/widgets/error_view.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
+import 'package:white_cloud_customer/features/shopping/presentation/catalogue_pages.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/fiscal_document.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
@@ -72,136 +75,639 @@ class OrdersPage extends ConsumerStatefulWidget {
   ConsumerState<OrdersPage> createState() => _OrdersPageState();
 }
 
+// Keep operational orders available for support and invoicing.
+String _historyKey(String customer) => 'orders.hidden.v1.$customer';
+
+final _hiddenOrders = FutureProvider.autoDispose.family<Set<String>, String>((
+  ref,
+  customer,
+) async {
+  final raw = await ref
+      .watch(keyValueStoreProvider)
+      .getString(_historyKey(customer));
+  return raw == null
+      ? <String>{}
+      : (jsonDecode(raw) as List).cast<String>().toSet();
+}, retry: (_, _) => null);
+
+Future<void> _removeHistory(
+  BuildContext context,
+  WidgetRef ref,
+  List<OrderSummary> rows, {
+  bool clear = false,
+  bool close = false,
+}) async {
+  final customer = ref.read(customerIdProvider);
+  final closed = rows
+      .where((s) => _closedOrders.contains(s.order.status))
+      .toList();
+  if (customer == null || closed.isEmpty) return;
+  final l = context.l10n;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(clear ? l.clearOrderHistory : l.removeOrderHistory),
+      content: Text(
+        '${clear ? l.redesignItems(closed.length) : compactOrderReference(closed.single.order.reference)}\n\n${l.removeHistoryPrompt}',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l.shopRemove),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true ||
+      !context.mounted ||
+      ref.read(customerIdProvider) != customer) {
+    return;
+  }
+  final store = ref.read(keyValueStoreProvider);
+  final provider = _hiddenOrders(customer);
+  try {
+    final ids = await ref.read(provider.future);
+    if (!context.mounted || customer != ref.read(customerIdProvider)) return;
+    final saved = await store.setString(
+      _historyKey(customer),
+      jsonEncode({...ids, for (final s in closed) s.order.id}.toList()),
+    );
+    if (!saved) throw StateError('History write failed');
+    if (!context.mounted) return;
+    ref.invalidate(provider);
+    if (close && ModalRoute.isCurrentOf(context) == true) {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/orders');
+      }
+    }
+  } on Object {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l.saveItemsFailed)));
+    }
+  }
+}
+
+// Only read off-screen item names during search. Share reads with visible cards.
+final _orderNames = FutureProvider.autoDispose<Map<String, List<String>>>((
+  ref,
+) async {
+  final orders = await ref.watch(orderHistoryProvider.future);
+  final names = <String, List<String>>{};
+  for (final summary in orders) {
+    if (!ref.mounted) break;
+    final detail = await ref.watch(orderProvider(summary.order.id).future);
+    names[summary.order.id] = [
+      for (final item in detail.lines.shoppingLines) item.name,
+    ];
+  }
+  return names;
+}, retry: (_, _) => null);
+
 class _OrdersPageState extends ConsumerState<OrdersPage> {
   late _OrderFilter _filter = widget.invoices
       ? _OrderFilter.completed
       : _OrderFilter.all;
+  final _search = TextEditingController();
+  String _query = '';
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant OrdersPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.invoices != oldWidget.invoices) {
       _filter = widget.invoices ? _OrderFilter.completed : _OrderFilter.all;
+      _search.clear();
+      _query = '';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = context.l10n;
+    final l = context.l10n;
+    final history = ref.watch(orderHistoryProvider);
+    final customer = ref.watch(customerIdProvider);
+    final hidden =
+        customer == null || widget.invoices || history.value?.isNotEmpty != true
+        ? const AsyncData(<String>{})
+        : ref.watch(_hiddenOrders(customer));
+    final names = _query.isEmpty ? null : ref.watch(_orderNames);
+    final rows = [
+      for (final s in history.value ?? const <OrderSummary>[])
+        if (!_closedOrders.contains(s.order.status) ||
+            hidden.value?.contains(s.order.id) == false)
+          s,
+    ];
+    bool matches(OrderSummary s) {
+      final closed = _closedOrders.contains(s.order.status);
+      if (_filter == _OrderFilter.active && closed ||
+          _filter == _OrderFilter.completed && !closed) {
+        return false;
+      }
+      if (_query.isEmpty) return true;
+      return [
+        s.order.reference,
+        _trackingStatus(context, s.order.status),
+        dateLabel(context, s.createdAt),
+        compactMoney(s.payable),
+        for (final name in names?.value?[s.order.id] ?? const <String>[]) ...[
+          name,
+          l.productLabel(name),
+        ],
+      ].any((v) => v.toLowerCase().contains(_query));
+    }
+
+    final visible = rows.where(matches).toList();
     return ShopPage(
-      title: strings.redesignMyOrders,
-      showAppBar: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  strings.redesignMyOrders,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.headlineMedium?.copyWith(color: context.wcInk),
-                ),
-                const SizedBox(height: 12),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.wcTint,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
+      title: widget.invoices ? l.orderInvoice : l.redesignMyOrders,
+      appBar: AppBar(
+        backgroundColor: context.wcSurface,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          widget.invoices ? l.orderInvoice : l.redesignMyOrders,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/');
+            }
+          },
+        ),
+        actions: [
+          if (!widget.invoices &&
+              rows.any((s) => _closedOrders.contains(s.order.status)))
+            IconButton(
+              tooltip: l.clearOrderHistory,
+              icon: const Icon(Icons.delete_sweep_outlined),
+              onPressed: () => _removeHistory(context, ref, rows, clear: true),
+            ),
+        ],
+      ),
+      child: ShopAsync(
+        history,
+        retry: () => ref.invalidate(orderHistoryProvider),
+        builder: (_) => ShopAsync(
+          hidden,
+          retry: () {
+            if (customer != null) ref.invalidate(_hiddenOrders(customer));
+          },
+          builder: (_) {
+            return RefreshIndicator(
+              onRefresh: () async {
+                for (final s in rows) {
+                  ref.invalidate(orderProvider(s.order.id));
+                }
+                ref.invalidate(orderHistoryProvider);
+                try {
+                  await ref.read(orderHistoryProvider.future);
+                } on Failure {
+                  /* displayed by ShopAsync */
+                }
+              },
+              child: ListView.builder(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+                itemCount: 1 + (visible.isEmpty ? 1 : visible.length),
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final (tab, label) in [
-                          (_OrderFilter.all, strings.redesignAll),
-                          (_OrderFilter.active, strings.redesignActive),
-                          (_OrderFilter.completed, strings.redesignCompleted),
-                        ])
-                          Expanded(
-                            child: Semantics(
-                              selected: _filter == tab,
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(0, 48),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 8,
+                        TextField(
+                          controller: _search,
+                          onChanged: (s) =>
+                              setState(() => _query = s.trim().toLowerCase()),
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: context.wcSurface,
+                            hintText: l.searchOrders,
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _search.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    onPressed: () {
+                                      _search.clear();
+                                      setState(() => _query = '');
+                                    },
+                                    icon: const Icon(Icons.close),
                                   ),
-                                  foregroundColor: context.wcPrimary,
-                                  backgroundColor: _filter == tab
-                                      ? context.wcSurface
-                                      : Colors.transparent,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
+                          ),
+                        ),
+                        if (!widget.invoices)
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final (tab, label) in [
+                                (_OrderFilter.all, l.redesignAll),
+                                (_OrderFilter.active, l.redesignActive),
+                                (_OrderFilter.completed, l.redesignCompleted),
+                              ])
+                                ChoiceChip(
+                                  showCheckmark: false,
+                                  label: Text(label),
+                                  selected: _filter == tab,
+                                  onSelected: (_) =>
+                                      setState(() => _filter = tab),
                                 ),
-                                onPressed: () => setState(() => _filter = tab),
-                                child: Text(label, textAlign: TextAlign.center),
+                            ],
+                          ),
+                        if (names?.isLoading == true)
+                          const LinearProgressIndicator(),
+                        if (names?.hasError == true)
+                          TextButton(
+                            onPressed: () => ref.invalidate(_orderNames),
+                            child: Text(l.retry),
+                          ),
+                        const SizedBox(height: 12),
+                      ],
+                    );
+                  }
+                  if (visible.isEmpty) {
+                    return names?.isLoading == true
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 24),
+                            child: CloudEmpty(
+                              CloudArt.orders,
+                              _query.isEmpty
+                                  ? l.orderHistoryEmpty
+                                  : l.noOrdersFound,
+                              action: OutlinedButton(
+                                onPressed: () => context.go('/'),
+                                child: Text(l.shopBrowse),
                               ),
                             ),
+                          );
+                  }
+                  final summary = visible[i - 1];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _OrderSummaryCard(
+                      summary: summary,
+                      invoices: widget.invoices,
+                    ),
+                  );
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+typedef _Item = ({int? mrp, String? sku, String name, int quantity, int gross});
+List<_Item> _items(OrderDetail detail) {
+  final seen = <String>{};
+  final lines = [
+    for (final line in detail.lines)
+      if (line.pack == null || seen.add(line.pack!.id)) line,
+  ];
+  return [
+    for (final (i, item) in detail.lines.shoppingLines.indexed)
+      (
+        sku: lines[i].pack?.id ?? lines[i].skuId,
+        mrp: lines[i].pack == null && lines[i].mrp != null
+            ? lines[i].mrp! * item.quantity
+            : null,
+        name: item.name,
+        quantity: item.quantity,
+        gross: item.gross,
+      ),
+  ];
+}
+
+class _OrderPhoto extends ConsumerWidget {
+  const _OrderPhoto(this.item, {this.size = 68});
+  final double size;
+  final _Item item;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(resolvedDeliveryProvider).value?.service.storeId;
+    final product = item.sku == null || store == null
+        ? null
+        : ref.watch(productProvider((store, item.sku!))).value;
+    return Tooltip(
+      message: context.l10n.productLabel(item.name),
+      child: Container(
+        height: size,
+        width: size,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: context.wcCanvas,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: product == null
+            ? Icon(Icons.shopping_bag_outlined, color: context.wcMuted)
+            : ProductPicture(
+                store: store,
+                product: product,
+                height: size - 4,
+                resolution: 400,
+              ),
+      ),
+    );
+  }
+}
+
+void _buyAgain(BuildContext context, List<_Item> items) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (ctx) => FractionallySizedBox(
+      heightFactor: .78,
+      child: OrderShoppingList({
+        for (final item in items)
+          if (item.sku != null) item.sku!: item.name,
+      }),
+    ),
+  );
+}
+
+class _OrderSummaryCard extends ConsumerWidget {
+  const _OrderSummaryCard({required this.summary, required this.invoices});
+  final OrderSummary summary;
+  final bool invoices;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final order = summary.order;
+    final active = !_closedOrders.contains(order.status);
+    final delivered = order.status == 'DELIVERED';
+    final detail = ref.watch(orderProvider(order.id)).value;
+    final items = detail == null ? <_Item>[] : _items(detail);
+    final target = '/orders/${order.id}';
+    final accent = delivered
+        ? (Theme.of(context).brightness == Brightness.dark
+              ? Colors.greenAccent
+              : Colors.green.shade800)
+        : active
+        ? context.wcPrimary
+        : context.wcMuted;
+    final arrived = detail?.history
+        .where((e) => e.status == 'DELIVERED')
+        .lastOrNull
+        ?.at;
+    final elapsed = arrived?.difference(summary.createdAt).inMinutes;
+    final canBuy =
+        delivered &&
+        detail?.safetyBlocked == false &&
+        items.any((item) => item.sku != null);
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      color: context.wcSurface,
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => context.push(target),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 18, 6, 18),
+              child: Row(
+                children: [
+                  Container(
+                    height: 52,
+                    width: 52,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: .10),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      delivered
+                          ? Icons.check_rounded
+                          : active
+                          ? Icons.local_shipping_outlined
+                          : Icons.history,
+                      color: accent,
+                      size: 29,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          delivered &&
+                                  elapsed != null &&
+                                  elapsed > 0 &&
+                                  elapsed < 1440
+                              ? l.arrivalMinutes(elapsed)
+                              : _trackingStatus(context, order.status),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        Text(
+                          '${compactMoney(summary.payable)} · ${dateLabel(context, summary.createdAt)}',
+                          style: TextStyle(
+                            color: context.wcMuted,
+                            fontSize: 14,
                           ),
+                        ),
                       ],
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (action) {
+                      if (action == 'remove') {
+                        _removeHistory(context, ref, [summary]);
+                      } else {
+                        context.push(action);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: target, child: Text(l.orderTitle)),
+                      PopupMenuItem(
+                        value: '$target/support',
+                        child: Text(l.supportCreate),
+                      ),
+                      if (!active && !invoices)
+                        PopupMenuItem(
+                          value: 'remove',
+                          child: Text(l.removeOrderHistory),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (items.isNotEmpty) const Divider(height: 1, thickness: .4),
+            if (items.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: 68,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) => _OrderPhoto(items[i]),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      items
+                          .map((item) => l.productLabel(item.name))
+                          .join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: context.wcMuted),
+                    ),
+                  ],
+                ),
+              ),
+            const Divider(height: 1, thickness: .4),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => canBuy
+                        ? _buyAgain(context, items)
+                        : context.push(target),
+                    child: Text(
+                      canBuy
+                          ? l.buyAgain
+                          : active
+                          ? l.redesignTrackOrder
+                          : l.orderTitle,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                Container(width: 0.5, height: 42, color: context.wcBorder),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => context.push(
+                      delivered ? '$target/invoice' : '$target/support',
+                    ),
+                    child: Text(
+                      delivered ? l.redesignViewInvoice : l.supportCreate,
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummarySection extends StatelessWidget {
+  const _SummarySection(this.children, {this.title});
+  final List<Widget> children;
+  final String? title;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.wcSurface,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null) ...[
+            Text(
+              title!,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Divider(height: 28, thickness: .5),
+          ],
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+class _OrderedItem extends StatelessWidget {
+  const _OrderedItem(this.item);
+  final _Item item;
+  @override
+  Widget build(BuildContext context) {
+    final price = Wrap(
+      spacing: 6,
+      alignment: WrapAlignment.end,
+      children: [
+        if ((item.mrp ?? 0) > item.gross)
+          Text(
+            compactMoney(item.mrp!),
+            style: TextStyle(
+              decoration: TextDecoration.lineThrough,
+              color: context.wcMuted,
+              fontSize: 14,
+            ),
           ),
+        Text(
+          compactMoney(item.gross),
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Row(
+        children: [
+          _OrderPhoto(item, size: 76),
+          const SizedBox(width: 14),
           Expanded(
-            child: ShopAsync(
-              ref.watch(orderHistoryProvider),
-              retry: () => ref.invalidate(orderHistoryProvider),
-              builder: (orders) {
-                final visible = orders
-                    .where(
-                      (summary) => switch (_filter) {
-                        _OrderFilter.all => true,
-                        _OrderFilter.active => !_closedOrders.contains(
-                          summary.order.status,
-                        ),
-                        _OrderFilter.completed => _closedOrders.contains(
-                          summary.order.status,
-                        ),
-                      },
-                    )
-                    .toList();
-                return RefreshIndicator(
-                  onRefresh: () async {
-                    ref.invalidate(orderHistoryProvider);
-                    try {
-                      await ref.read(orderHistoryProvider.future);
-                    } on Failure {
-                      // The order list renders the failed request.
-                    }
-                  },
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                    children: [
-                      if (visible.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 32),
-                          child: CloudEmpty(
-                            CloudArt.orders,
-                            strings.orderHistoryEmpty,
-                            action: OutlinedButton(
-                              onPressed: () => context.go('/'),
-                              child: Text(strings.shopBrowse),
-                            ),
-                          ),
-                        ),
-                      for (final summary in visible)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _OrderSummaryCard(summary: summary),
-                        ),
-                    ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.l10n.productLabel(item.name),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Text(
+                      '× ${item.quantity}',
+                      style: TextStyle(color: context.wcMuted),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: price),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -210,116 +716,79 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   }
 }
 
-class _OrderSummaryCard extends ConsumerWidget {
-  const _OrderSummaryCard({required this.summary});
-  final OrderSummary summary;
-
+class _OrderBill extends StatelessWidget {
+  const _OrderBill(this.detail, this.items);
+  final OrderDetail detail;
+  final List<_Item> items;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.l10n;
-    final order = summary.order;
-    final active = !_closedOrders.contains(order.status);
-    final canViewInvoice = order.status == 'DELIVERED';
-    final detail = active ? ref.watch(orderProvider(order.id)).value : null;
-    final itemCount = detail?.lines.shoppingLines.fold(
-      0,
-      (sum, item) => sum + item.quantity,
-    );
-    final target = '/orders/${order.id}';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final mrp = items.fold<int>(0, (sum, i) => sum + (i.mrp ?? 0));
+    final showDiscount =
+        mrp > detail.merchandise &&
+        items.every((i) => (i.mrp ?? -1) >= i.gross) &&
+        items.fold<int>(0, (sum, i) => sum + i.gross) == detail.merchandise;
+    final added =
+        detail.summary.payable - detail.merchandise - detail.deliveryFee;
+    Widget line(String label, int amount, {bool strong = false, Color? color}) {
+      final style = TextStyle(
+        fontSize: strong ? 17 : 15,
+        fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+        color: color ?? context.wcInk,
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!active) ...[
-                  const CustomerBadge(Icons.inventory_2_outlined),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        compactOrderReference(order.reference),
-                        semanticsLabel: order.reference,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(
-                        '${itemCount == null ? dateLabel(context, summary.createdAt) : strings.redesignItems(itemCount)} · ${money(summary.payable)}',
-                        style: TextStyle(color: context.wcMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: StatusPill(
-                      _trackingStatus(context, order.status),
-                      warning: const {
-                        'CANCELLED',
-                        'PAYMENT_EXPIRED',
-                        'CLOSED_FAILED',
-                      }.contains(order.status),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (active) ...[
-              if (detail != null && detail.lines.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final item in detail.lines.shoppingLines.take(2))
-                      Chip(
-                        label: Text(
-                          context.l10n.productLabel(item.name),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 12),
-              CustomerPrimaryButton(
-                label: strings.redesignTrackOrder,
-                onPressed: () => context.push(target),
-              ),
-            ] else ...[
-              const SizedBox(height: 12),
-              const Divider(height: 1),
-              _OrderAction(
-                icon: Icons.inventory_2_outlined,
-                label: strings.orderTitle,
-                onTap: () => context.push(target),
-              ),
-              if (canViewInvoice)
-                _OrderAction(
-                  icon: Icons.receipt_long_outlined,
-                  label: strings.redesignViewInvoice,
-                  onTap: () => context.push('$target/invoice'),
-                ),
-              _OrderAction(
-                icon: Icons.support_agent_outlined,
-                label: strings.supportCreate,
-                onTap: () => context.push('$target/support'),
-              ),
-            ],
+            Expanded(child: Text(label, style: style)),
+            const SizedBox(width: 8),
+            Text(compactMoney(amount), style: style),
           ],
         ),
-      ),
-    );
+      );
+    }
+
+    return _SummarySection(title: l.redesignBill, [
+      if (showDiscount) ...[
+        line(l.productMrp, mrp),
+        line(
+          l.orderDiscount,
+          detail.merchandise - mrp,
+          color: context.wcPrimary,
+        ),
+      ],
+      line(l.checkoutSubtotal, detail.merchandise),
+      line(l.checkoutDelivery, detail.deliveryFee),
+      if (added > 0 && added <= detail.totalTax)
+        line(l.checkoutTaxAdded, added),
+      const Divider(height: 20, thickness: .5),
+      line(l.checkoutPayable, detail.summary.payable, strong: true),
+      if (detail.totalTax > 0)
+        Text(
+          '${l.checkoutTax} · ${compactMoney(detail.totalTax)}',
+          textAlign: TextAlign.end,
+          style: TextStyle(color: context.wcMuted, fontSize: 13),
+        ),
+    ]);
   }
+}
+
+class _DetailField extends StatelessWidget {
+  const _DetailField(this.label, this.value);
+  final String label;
+  final Widget value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(color: context.wcMuted, fontSize: 13)),
+        const SizedBox(height: 4),
+        value,
+      ],
+    ),
+  );
 }
 
 class _OrderAction extends StatelessWidget {
@@ -381,6 +850,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
   HostedPayment? _hosted;
   bool _dismissedConfirmation = false;
   bool _showDetails = false;
+  bool _timelineRequested = false;
 
   @override
   void initState() {
@@ -544,18 +1014,59 @@ class _OrderPageState extends ConsumerState<OrderPage>
       'PENDING_PAYMENT',
       'PAYMENT_EXPIRED',
     }.contains(loadedStatus);
+    final closed = _closedOrders.contains(loadedStatus);
+    final details = closed ? !_timelineRequested : _showDetails;
     final confirmation =
         widget.showConfirmation &&
         !_dismissedConfirmation &&
         orderRead.value?.safetyBlocked == false &&
         loadedStatus == 'CONFIRMED';
     return ShopPage(
-      title: paymentStage
+      title: paymentStage && !details
           ? strings.paymentTitle
-          : _showDetails
+          : details
           ? strings.orderTitle
           : strings.redesignTrackOrder,
       showAppBar: !confirmation,
+      appBar: details
+          ? AppBar(
+              backgroundColor: context.wcSurface,
+              surfaceTintColor: Colors.transparent,
+              leading: IconButton.outlined(
+                style: IconButton.styleFrom(
+                  side: BorderSide(color: context.wcBorder),
+                ),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/orders');
+                  }
+                },
+              ),
+              actions: [
+                IconButton(
+                  tooltip: strings.orderRefresh,
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+                if (closed)
+                  IconButton.outlined(
+                    style: IconButton.styleFrom(
+                      side: BorderSide(color: context.wcBorder),
+                    ),
+                    tooltip: strings.removeOrderHistory,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _removeHistory(context, ref, [
+                      orderRead.requireValue.summary,
+                    ], close: true),
+                  ),
+                const SizedBox(width: 10),
+              ],
+            )
+          : null,
       actions: [
         IconButton(
           tooltip: strings.orderRefresh,
@@ -583,7 +1094,7 @@ class _OrderPageState extends ConsumerState<OrderPage>
               onTrack: () => setState(() => _dismissedConfirmation = true),
             );
           }
-          if (paymentStage && !_showDetails) {
+          if (paymentStage && !details) {
             return ShopAsync(
               payment,
               retry: () => ref.invalidate(paymentProvider(widget.id)),
@@ -711,80 +1222,127 @@ class _OrderPageState extends ConsumerState<OrderPage>
               },
             );
           }
+          final items = _items(detail);
+          final fields = detail.address.fields;
+          final delivered = detail.history
+              .where((e) => e.status == 'DELIVERED')
+              .lastOrNull;
+          final canBuy =
+              order.status == 'DELIVERED' &&
+              !detail.safetyBlocked &&
+              items.any((i) => i.sku != null);
+          const gap = SizedBox(height: 12);
           return CustomerActionLayout(
-            raised: false,
+            raised: canBuy && details,
+            compactFooter: true,
+            bodyPadding: details ? EdgeInsets.zero : const EdgeInsets.all(14),
             body: [
-              OrderTrackingBanner(
-                status: order.status,
-                blocked: detail.safetyBlocked,
-                reference: order.reference,
-                window: detail.summary.window,
-              ),
+              if (!closed || !details || detail.safetyBlocked)
+                OrderTrackingBanner(
+                  status: order.status,
+                  blocked: detail.safetyBlocked,
+                  reference: order.reference,
+                  window: detail.summary.window,
+                ),
               if (_error != null) Text(failureText(context, _error)),
               if (_busy) const LinearProgressIndicator(),
-              const SizedBox(height: 14),
-              if (!_showDetails)
+              if (!details)
                 _OrderTimeline(detail: detail)
               else ...[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                _SummarySection([
+                  Text(
+                    strings.orderSummaryTitle,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (closed && !detail.safetyBlocked) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        _trackingStatus(context, order.status),
+                        if (delivered != null) dateLabel(context, delivered.at),
+                      ].join(' · '),
+                      style: TextStyle(color: context.wcMuted, fontSize: 16),
+                    ),
+                  ],
+                  if (order.status == 'DELIVERED')
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        onPressed: () =>
+                            context.push('/orders/${order.id}/invoice'),
+                        iconAlignment: IconAlignment.end,
+                        icon: const Icon(Icons.receipt_long_outlined, size: 19),
+                        label: Text(strings.redesignViewInvoice),
+                      ),
+                    ),
+                  gap,
+                  Text(
+                    strings.redesignItems(
+                      items.fold<int>(0, (n, i) => n + i.quantity),
+                    ),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                  for (final item in items) _OrderedItem(item),
+                ]),
+                gap,
+                _OrderBill(detail, items),
+                gap,
+                _SummarySection(title: strings.orderTitle, [
+                  _DetailField(
+                    strings.redesignOrderReference,
+                    Row(
                       children: [
-                        Text(
-                          order.reference,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${strings.shopDeliverTo} · ${detail.address.fields.building}, ${detail.address.fields.street}',
-                        ),
-                        const SizedBox(height: 8),
-                        for (final item in detail.lines.shoppingLines)
-                          AmountRow(
-                            '${context.l10n.productLabel(item.name)} × ${item.quantity}',
-                            item.gross,
+                        Flexible(
+                          child: Text(
+                            compactOrderReference(order.reference),
+                            semanticsLabel: order.reference,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                            ),
                           ),
-                        AmountRow(strings.checkoutSubtotal, detail.merchandise),
-                        AmountRow(strings.checkoutDelivery, detail.deliveryFee),
-                        AmountRow(strings.checkoutTax, detail.totalTax),
-                        const Divider(),
-                        AmountRow(
-                          strings.checkoutPayable,
-                          detail.summary.payable,
-                          strong: true,
+                        ),
+                        IconButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).copyButtonLabel,
+                          onPressed: () => Clipboard.setData(
+                            ClipboardData(text: order.reference),
+                          ),
+                          icon: const Icon(Icons.copy_outlined, size: 18),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                ShopAsync(
-                  payment,
-                  retry: () => ref.invalidate(paymentProvider(widget.id)),
-                  builder: (state) => Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
+                  ShopAsync(
+                    payment,
+                    retry: () => ref.invalidate(paymentProvider(widget.id)),
+                    builder: (state) => _DetailField(
+                      strings.paymentTitle,
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            strings.paymentTitle,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            state.doorPayment == null
-                                ? context.l10n.statusLabel(state.status)
-                                : '${context.l10n.statusLabel(state.status)} · ${context.l10n.statusLabel(state.doorPayment!.method)}',
+                            [
+                              strings.statusLabel(state.status),
+                              if (state.doorPayment != null)
+                                strings.statusLabel(state.doorPayment!.method),
+                            ].join(' · '),
                           ),
                           if (state.refunds.isNotEmpty ||
                               state.offlineRefunded > 0) ...[
                             const SizedBox(height: 8),
-                            Text(
-                              strings.paymentRefunds,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
+                            if (state.refunds.isNotEmpty)
+                              Text(
+                                strings.paymentRefunds,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             for (final refund in state.refunds)
                               AmountRow(
                                 context.l10n.statusLabel(refund.state),
@@ -800,36 +1358,118 @@ class _OrderPageState extends ConsumerState<OrderPage>
                       ),
                     ),
                   ),
-                ),
+                  _DetailField(
+                    strings.shopDeliverTo,
+                    Text(
+                      [
+                        fields.building,
+                        fields.street,
+                        fields.locality,
+                        fields.city,
+                        fields.state,
+                        fields.postalCode,
+                      ].where((s) => s.isNotEmpty).join(', '),
+                    ),
+                  ),
+                  Text(
+                    strings.orderPlacedAt,
+                    style: TextStyle(color: context.wcMuted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(dateLabel(context, detail.summary.createdAt)),
+                  if (closed)
+                    _OrderAction(
+                      icon: Icons.history,
+                      label: strings.orderTimeline,
+                      onTap: () => setState(() => _timelineRequested = true),
+                    ),
+                ]),
+                gap,
+                _SummarySection(title: strings.orderHelp, [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: context.wcCanvas,
+                      child: Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: context.wcInk,
+                      ),
+                    ),
+                    title: Text(strings.supportCreate),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/orders/${order.id}/support'),
+                  ),
+                ]),
                 if (canCancel)
                   TextButton(
                     onPressed: _busy ? null : () => _cancel(order),
                     child: Text(strings.orderCancel),
                   ),
               ],
-              if (order.status == 'DELIVERED')
+              if (!details && order.status == 'DELIVERED')
                 _OrderAction(
                   icon: Icons.receipt_long_outlined,
                   label: strings.redesignViewInvoice,
                   onTap: () => context.push('/orders/${order.id}/invoice'),
                 ),
-              _OrderAction(
-                icon: Icons.support_agent_outlined,
-                label: strings.supportCreate,
-                onTap: () => context.push('/orders/${order.id}/support'),
-              ),
+              if (!details)
+                _OrderAction(
+                  icon: Icons.support_agent_outlined,
+                  label: strings.supportCreate,
+                  onTap: () => context.push('/orders/${order.id}/support'),
+                ),
             ],
             footer: [
-              OutlinedButton(
-                onPressed: () => setState(() => _showDetails = !_showDetails),
-                child: Text(
-                  _showDetails
-                      ? paymentStage
-                            ? strings.paymentTitle
-                            : strings.redesignTrackOrder
-                      : strings.orderTitle,
+              if (canBuy && details)
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: () => _buyAgain(context, items),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        strings.orderRepeat,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        strings.orderRepeatHint,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (!closed || !details)
+                OutlinedButton(
+                  onPressed: () => setState(() {
+                    if (closed) {
+                      _timelineRequested = false;
+                    } else {
+                      _showDetails = !_showDetails;
+                    }
+                  }),
+                  child: Text(
+                    details
+                        ? (paymentStage
+                              ? strings.paymentTitle
+                              : strings.redesignTrackOrder)
+                        : strings.orderTitle,
+                  ),
                 ),
-              ),
             ],
           );
         },

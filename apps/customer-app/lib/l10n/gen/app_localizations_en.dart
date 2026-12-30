@@ -9,6 +9,24 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get productSwipeUp => 'Swipe up for details';
+
+  @override
+  String get productHighlights => 'Highlights';
+
+  @override
+  String get productViewDetails => 'View details';
+
+  @override
+  String get productKeyInfo => 'Key information';
+
+  @override
+  String get productBrand => 'Brand';
+
+  @override
+  String get productMoreFrom => 'More from';
+
+  @override
   String get language => 'Language';
 
   @override
@@ -474,6 +492,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shopRemove => 'Remove';
 
   @override
+  String get cartMoveFavourite => 'Move to favourites';
+
+  @override
   String get cartEmpty => 'Your cart is empty.';
 
   @override
@@ -537,6 +558,45 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'Order submission is uncertain. Retry this request or check your orders.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return 'Delivered in $n min';
+  }
+
+  @override
+  String get orderSummaryTitle => 'Order summary';
+
+  @override
+  String get orderDiscount => 'Product discount';
+
+  @override
+  String get orderPlacedAt => 'Order placed';
+
+  @override
+  String get orderHelp => 'Need help with your order?';
+
+  @override
+  String get orderRepeat => 'Repeat order';
+
+  @override
+  String get orderRepeatHint => 'Choose items and review cart';
+
+  @override
+  String get searchOrders => 'Search orders or products';
+
+  @override
+  String get removeOrderHistory => 'Remove from history';
+
+  @override
+  String get clearOrderHistory => 'Clear completed history';
+
+  @override
+  String get removeHistoryPrompt =>
+      'Remove from My orders on this device? Store records and invoices stay available.';
+
+  @override
+  String get noOrdersFound => 'No matching orders';
 
   @override
   String get orderHistoryEmpty => 'Your orders will appear here.';

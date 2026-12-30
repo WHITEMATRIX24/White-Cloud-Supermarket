@@ -9,6 +9,24 @@ class AppLocalizationsMl extends AppLocalizations {
   AppLocalizationsMl([String locale = 'ml']) : super(locale);
 
   @override
+  String get productSwipeUp => 'വിവരങ്ങൾക്ക് മുകളിലേക്ക് സ്വൈപ്പ് ചെയ്യുക';
+
+  @override
+  String get productHighlights => 'സവിശേഷതകൾ';
+
+  @override
+  String get productViewDetails => 'വിവരങ്ങൾ കാണുക';
+
+  @override
+  String get productKeyInfo => 'പ്രധാന വിവരങ്ങൾ';
+
+  @override
+  String get productBrand => 'ബ്രാൻഡ്';
+
+  @override
+  String get productMoreFrom => 'കൂടുതൽ ഉൽപ്പന്നങ്ങൾ';
+
+  @override
   String get language => 'ഭാഷ';
 
   @override
@@ -486,6 +504,9 @@ class AppLocalizationsMl extends AppLocalizations {
   String get shopRemove => 'നീക്കം ചെയ്യുക';
 
   @override
+  String get cartMoveFavourite => 'പ്രിയപ്പെട്ടവയിലേക്ക് മാറ്റുക';
+
+  @override
   String get cartEmpty => 'നിങ്ങളുടെ കാർട്ട് ശൂന്യമാണ്.';
 
   @override
@@ -548,6 +569,45 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ഓർഡർ സമർപ്പിക്കൽ അനിശ്ചിതത്വത്തിലാണ്. ഈ അഭ്യർത്ഥന വീണ്ടും പരീക്ഷിക്കുക അല്ലെങ്കിൽ നിങ്ങളുടെ ഓർഡറുകൾ പരിശോധിക്കുക.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n മിനിറ്റിൽ എത്തി';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ഓർഡർ സംഗ്രഹം';
+
+  @override
+  String get orderDiscount => 'ഉൽപ്പന്ന വിലക്കിഴിവ്';
+
+  @override
+  String get orderPlacedAt => 'ഓർഡർ നൽകിയ സമയം';
+
+  @override
+  String get orderHelp => 'ഓർഡറിന് സഹായം വേണോ?';
+
+  @override
+  String get orderRepeat => 'വീണ്ടും ഓർഡർ ചെയ്യുക';
+
+  @override
+  String get orderRepeatHint => 'സാധനങ്ങൾ തിരഞ്ഞെടുത്ത് കാർട്ട് പരിശോധിക്കുക';
+
+  @override
+  String get searchOrders => 'ഓർഡറുകളോ ഉൽപ്പന്നങ്ങളോ തിരയുക';
+
+  @override
+  String get removeOrderHistory => 'ചരിത്രത്തിൽ നിന്ന് നീക്കുക';
+
+  @override
+  String get clearOrderHistory => 'പൂർത്തിയായ ഓർഡറുകൾ നീക്കുക';
+
+  @override
+  String get removeHistoryPrompt =>
+      'ഈ ഉപകരണത്തിലെ എന്റെ ഓർഡറുകളിൽ നിന്ന് നീക്കണോ? കടയിലെ രേഖകളും ബില്ലുകളും ലഭ്യമാകും.';
+
+  @override
+  String get noOrdersFound => 'ഓർഡറുകളൊന്നും കണ്ടെത്തിയില്ല';
 
   @override
   String get orderHistoryEmpty => 'നിങ്ങളുടെ ഓർഡറുകൾ ഇവിടെ ദൃശ്യമാകും.';

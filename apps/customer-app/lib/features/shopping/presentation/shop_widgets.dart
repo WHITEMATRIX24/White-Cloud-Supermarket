@@ -75,6 +75,7 @@ class ShopPage extends StatelessWidget {
     this.actions,
     this.appBar,
     this.showAppBar = true,
+    this.floatingAction,
     super.key,
   });
   final String title;
@@ -82,9 +83,12 @@ class ShopPage extends StatelessWidget {
   final List<Widget>? actions;
   final PreferredSizeWidget? appBar;
   final bool showAppBar;
+  final Widget? floatingAction;
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    floatingActionButton: floatingAction,
+    floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     appBar: showAppBar
         ? appBar ??
               AppBar(
@@ -114,12 +118,18 @@ class CustomerActionLayout extends StatelessWidget {
   const CustomerActionLayout({
     required this.body,
     required this.footer,
+    this.bodyPadding = const EdgeInsets.all(20),
+    this.floating,
+    this.compactFooter = false,
     this.raised = true,
     super.key,
   });
 
   final List<Widget> body;
   final List<Widget> footer;
+  final EdgeInsets bodyPadding;
+  final Widget? floating;
+  final bool compactFooter;
   final bool raised;
 
   @override
@@ -133,8 +143,8 @@ class CustomerActionLayout extends StatelessWidget {
             ? const BoxDecoration()
             : BoxDecoration(
                 color: context.wcSurface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(26),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(compactFooter ? 8 : 26),
                 ),
                 boxShadow: const [
                   BoxShadow(
@@ -145,7 +155,9 @@ class CustomerActionLayout extends StatelessWidget {
                 ],
               ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+          padding: compactFooter
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
+              : const EdgeInsets.fromLTRB(20, 14, 20, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,9 +167,11 @@ class CustomerActionLayout extends StatelessWidget {
         ),
       );
       final scroll = ListView(
-        padding: const EdgeInsets.all(20),
+        padding: bodyPadding,
         children: [
           ...body,
+          if (floating != null && !inline) const SizedBox(height: 90),
+          if (inline) ?floating,
           if (inline) ...[const SizedBox(height: 16), actions],
         ],
       );
@@ -165,7 +179,21 @@ class CustomerActionLayout extends StatelessWidget {
           ? scroll
           : Column(
               children: [
-                Expanded(child: scroll),
+                Expanded(
+                  child: floating == null
+                      ? scroll
+                      : Stack(
+                          children: [
+                            Positioned.fill(child: scroll),
+                            Positioned(
+                              left: 12,
+                              right: 12,
+                              bottom: 10,
+                              child: floating!,
+                            ),
+                          ],
+                        ),
+                ),
                 actions,
               ],
             );

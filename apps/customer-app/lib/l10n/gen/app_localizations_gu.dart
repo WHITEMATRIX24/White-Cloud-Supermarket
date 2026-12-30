@@ -9,6 +9,24 @@ class AppLocalizationsGu extends AppLocalizations {
   AppLocalizationsGu([String locale = 'gu']) : super(locale);
 
   @override
+  String get productSwipeUp => 'વિગતો માટે ઉપર સ્વાઇપ કરો';
+
+  @override
+  String get productHighlights => 'મુખ્ય વિશેષતાઓ';
+
+  @override
+  String get productViewDetails => 'વિગતો જુઓ';
+
+  @override
+  String get productKeyInfo => 'મુખ્ય માહિતી';
+
+  @override
+  String get productBrand => 'બ્રાન્ડ';
+
+  @override
+  String get productMoreFrom => 'વધુ ઉત્પાદનો';
+
+  @override
   String get language => 'ભાષા';
 
   @override
@@ -480,6 +498,9 @@ class AppLocalizationsGu extends AppLocalizations {
   String get shopRemove => 'દૂર કરો';
 
   @override
+  String get cartMoveFavourite => 'મનપસંદમાં ખસેડો';
+
+  @override
   String get cartEmpty => 'તમારી કાર્ટ ખાલી છે.';
 
   @override
@@ -543,6 +564,45 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ઓર્ડર સબમિટ કરવાનું અનિશ્ચિત છે. આ વિનંતીનો ફરીથી પ્રયાસ કરો અથવા તમારા ઓર્ડર તપાસો.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n મિનિટમાં પહોંચ્યું';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ઓર્ડરનો સારાંશ';
+
+  @override
+  String get orderDiscount => 'વસ્તુ પર છૂટ';
+
+  @override
+  String get orderPlacedAt => 'ઓર્ડરનો સમય';
+
+  @override
+  String get orderHelp => 'ઓર્ડર માટે મદદ જોઈએ છે?';
+
+  @override
+  String get orderRepeat => 'ફરી ઓર્ડર કરો';
+
+  @override
+  String get orderRepeatHint => 'વસ્તુઓ પસંદ કરો અને કાર્ટ જુઓ';
+
+  @override
+  String get searchOrders => 'ઓર્ડર અથવા વસ્તુ શોધો';
+
+  @override
+  String get removeOrderHistory => 'ઇતિહાસમાંથી હટાવો';
+
+  @override
+  String get clearOrderHistory => 'પૂર્ણ થયેલા ઓર્ડર હટાવો';
+
+  @override
+  String get removeHistoryPrompt =>
+      'આ ઉપકરણ પર મારા ઓર્ડરમાંથી હટાવવા છે? સ્ટોરના રેકોર્ડ અને બિલ ઉપલબ્ધ રહેશે.';
+
+  @override
+  String get noOrdersFound => 'કોઈ ઓર્ડર મળ્યા નથી';
 
   @override
   String get orderHistoryEmpty => 'તમારા ઓર્ડર અહીં દેખાશે.';

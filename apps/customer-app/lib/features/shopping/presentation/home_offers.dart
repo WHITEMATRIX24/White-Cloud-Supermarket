@@ -85,6 +85,7 @@ class _CampaignsState extends State<_Campaigns> {
                       final tile = _OfferTile(
                         widget.items[i],
                         widget.store,
+                        neighbors: widget.items,
                         hero: true,
                         art: widget.art.isEmpty ? null : widget.art[i],
                         tone: i,
@@ -166,11 +167,13 @@ class _OfferTile extends StatelessWidget {
   const _OfferTile(
     this.p,
     this.store, {
+    required this.neighbors,
     required this.tone,
     this.art,
     this.hero = false,
   });
   final Product p;
+  final List<Product> neighbors;
   final String? store;
   final int tone;
   final bool hero;
@@ -178,6 +181,13 @@ class _OfferTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = store ?? p.storeId;
+    void open() {
+      if (active == null) {
+        context.push('/delivery');
+      } else {
+        _openQuickView(context, active, p, neighbors);
+      }
+    }
     final ink = hero ? Colors.white : CustomerColors.ink;
     final accent = hero ? CustomerColors.teal : CustomerColors.indigo;
     final price = compactMoney(p.price);
@@ -263,10 +273,10 @@ class _OfferTile extends StatelessWidget {
               filterQuality: FilterQuality.high,
               alignment: Alignment.centerRight,
               errorBuilder: (_, _, _) =>
-                  _OfferTile(p, store, tone: tone, hero: true),
+                  _OfferTile(p, store, neighbors: neighbors, tone: tone, hero: true),
               frameBuilder: (context, image, frame, sync) {
                 if (frame == null && !sync) {
-                  return _OfferTile(p, store, tone: tone, hero: true);
+                  return _OfferTile(p, store, neighbors: neighbors, tone: tone, hero: true);
                 }
                 return Stack(
                   fit: StackFit.expand,
@@ -347,9 +357,7 @@ class _OfferTile extends StatelessWidget {
             Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: () => context.push(
-                  active == null ? '/delivery' : '/products/$active/${p.id}',
-                ),
+                onTap: open,
               ),
             ),
           ],
@@ -375,9 +383,7 @@ class _OfferTile extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          onTap: () => context.push(
-            active == null ? '/delivery' : '/products/$active/${p.id}',
-          ),
+          onTap: open,
           child: Padding(
             padding: EdgeInsets.all(hero ? 14 : 8),
             child: !hero

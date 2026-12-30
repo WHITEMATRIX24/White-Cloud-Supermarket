@@ -102,6 +102,7 @@ extension CartSelection on Cart {
 typedef Tax = ({int cgst, int sgst, int igst, int cess, int gross});
 typedef OrderedPack = ({String id, String name, int quantity});
 typedef OrderLine = ({
+  int? mrp,
   OrderedPack? pack,
   String? skuId,
   String name,

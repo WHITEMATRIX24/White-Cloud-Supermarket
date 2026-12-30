@@ -2,18 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:white_cloud_customer/core/error/failure.dart';
 import 'package:white_cloud_customer/core/theme/app_theme.dart';
 import 'package:white_cloud_customer/core/theme/brand_tokens.dart';
+import 'package:white_cloud_customer/core/widgets/app_snack_bar.dart';
 import 'package:white_cloud_customer/core/widgets/customer_design.dart';
 import 'package:white_cloud_customer/core/widgets/empty_view.dart';
 import 'package:white_cloud_customer/features/shopping/domain/shop_models.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/address_pages.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/catalogue_pages.dart'
-    show ProductPicture, showCartAlternatives;
+    show CartSuggestions, cartPackLabel, ProductPicture, showCartAlternatives;
+import 'package:white_cloud_customer/features/shopping/presentation/saved_items.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_providers.dart';
 import 'package:white_cloud_customer/features/shopping/presentation/shop_widgets.dart';
 import 'package:white_cloud_customer/l10n/l10n.dart';
@@ -51,14 +54,137 @@ class _CartPageState extends ConsumerState<CartPage> {
     });
   }
 
+  Future<void> _move(Cart cart, CartLine line, String name) async {
+    final customer = ref.read(customerIdProvider);
+    if (customer == null || _busy) return;
+    setState(() => _busy = true);
+    final saved = await ref
+        .read(collectionsProvider(customer).notifier)
+        .setItem(favouritesKey, line.sku, name, saved: true);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (customer != ref.read(customerIdProvider)) return;
+    if (!saved) {
+      ScaffoldMessenger.of(
+        context,
+      ).showTransientMessage(Text(context.l10n.saveItemsFailed));
+      return;
+    }
+    await _quantity(cart, line, 0);
+  }
+
+  Future<void> _share(Cart cart) async {
+    final l = context.l10n;
+    final items = [
+      for (final line in cart.lines)
+        '${l.productLabel(ref.read(productProvider((cart.storeId, line.sku))).value?.name ?? line.savedName ?? l.cartUnknownProduct)} × ${line.quantity}',
+    ];
+    try {
+      await const MethodChannel(
+        'white_cloud/product',
+      ).invokeMethod<void>('share', items.join('\n'));
+    } on MissingPluginException {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showTransientMessage(Text(l.errorUnknown));
+      }
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showTransientMessage(Text(l.errorUnknown));
+      }
+    }
+  }
+
+  Future<void> _search() async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: TextField(
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: ctx.l10n.catalogueSearch,
+          ),
+          onSubmitted: (value) => Navigator.pop(ctx, value.trim()),
+        ),
+      ),
+    );
+    if (mounted && result != null && result.isNotEmpty) {
+      context.go(
+        Uri(path: '/', queryParameters: {'search': result}).toString(),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final reading = ref.watch(cartProvider);
+    final current = reading.value;
     return ShopPage(
-      title: strings.redesignMyCart,
-      showAppBar: false,
+      title: strings.checkoutTitle,
+      showAppBar: current != null && current.lines.isNotEmpty,
+      appBar: AppBar(
+        backgroundColor: context.wcSurface,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/');
+            }
+          },
+        ),
+        title: Text(
+          strings.checkoutTitle,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+        ),
+        actions: [
+          IconButton.outlined(
+            tooltip: strings.catalogueSearch,
+            onPressed: _search,
+            icon: const Icon(Icons.search),
+          ),
+          if (current != null &&
+              MediaQuery.sizeOf(context).width >= 375 &&
+              MediaQuery.textScalerOf(context).scale(14) < 17)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                foregroundColor: context.wcInk,
+                side: BorderSide(color: context.wcBorder),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => _share(current),
+              icon: const Icon(Icons.ios_share_outlined, size: 18),
+              label: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 78),
+                child: Text(
+                  MaterialLocalizations.of(context).shareButtonLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            )
+          else if (current != null)
+            IconButton.outlined(
+              tooltip: MaterialLocalizations.of(context).shareButtonLabel,
+              onPressed: () => _share(current),
+              icon: const Icon(Icons.share_outlined, size: 20),
+            ),
+          const SizedBox(width: 10),
+        ],
+      ),
       child: ShopAsync(
-        ref.watch(cartProvider),
+        reading,
+        keepOnRefresh: true,
         retry: () => ref.invalidate(cartProvider),
         builder: (cart) {
           if (cart == null || cart.lines.isEmpty) {
@@ -108,12 +234,10 @@ class _CartPageState extends ConsumerState<CartPage> {
             (sum, line) => sum + line.quantity,
           );
           final selected = ref.watch(resolvedDeliveryProvider).value?.address;
-          final fee = units > 0 && selected?.id == cart.addressId
-              ? ref
-                    .watch(_workloadProvider((cart.addressId, units)))
-                    .value
-                    ?.feePaise
+          final service = units > 0 && selected?.id == cart.addressId
+              ? ref.watch(_workloadProvider((cart.addressId, units))).value
               : null;
+          final fee = service?.feePaise;
           final saving = included.fold(0, (sum, line) {
             final product = ref
                 .watch(productProvider((cart.storeId, line.sku)))
@@ -124,22 +248,69 @@ class _CartPageState extends ConsumerState<CartPage> {
                     ? (product.mrp - price) * line.quantity
                     : 0);
           });
-          return CustomerActionLayout(
-            body: [
-              MarketHeading(
-                strings.redesignMyCart,
-                LucideIcons.shoppingBag,
-                action: StatusPill(strings.redesignItems(units)),
+          final address = selected?.id == cart.addressId ? selected : null;
+          final suggestions = pending == null && address != null && units > 0;
+          final window =
+              service?.serviceable == true &&
+                  service!.isOpen &&
+                  service.hasCapacity
+              ? service.window
+              : null;
+          final heading = Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          );
+          final busy = _busy || pending != null || reading.isLoading;
+          final total = subtotal + (fee ?? 0);
+          final label = fee == null
+              ? strings.cartEstSubtotal
+              : strings.redesignEstimatedTotal;
+          final action = pending != null
+              ? strings.cartResumeOrder
+              : partial && units > 0
+              ? strings.cartCheckoutAvailable
+              : strings.redesignCheckout;
+          void proceed() {
+            context.push(pending != null ? '/orders/$pending' : '/checkout');
+          }
+
+          Widget billLine(
+            IconData icon,
+            String title,
+            int amount, {
+            int? original,
+            bool strong = false,
+          }) {
+            final style = TextStyle(
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+              fontSize: strong ? 17 : 14,
+            );
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              child: Row(
+                children: [
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text(title, style: style)),
+                  if (original != null)
+                    Text(
+                      '${compactMoney(original)} ',
+                      style: TextStyle(
+                        decoration: TextDecoration.lineThrough,
+                        color: context.wcMuted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  Text(compactMoney(amount), style: style),
+                ],
               ),
-              if (saving > 0) ...[
-                const SizedBox(height: 12),
-                CustomerNote(
-                  icon: LucideIcons.badgePercent,
-                  title: strings.redesignSave(compactMoney(saving)),
-                  mint: true,
-                ),
-              ],
-              const SizedBox(height: 14),
+            );
+          }
+
+          return CustomerActionLayout(
+            compactFooter: true,
+            bodyPadding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+            body: [
               if (partial) ...[
                 CustomerNote(
                   icon: Icons.info_outline,
@@ -156,95 +327,246 @@ class _CartPageState extends ConsumerState<CartPage> {
                 ),
                 const SizedBox(height: 12),
               ],
-              Card(
-                child: Column(
-                  children: [
-                    for (final (index, line) in cart.lines.indexed) ...[
-                      if (index > 0) const Divider(indent: 14, endIndent: 14),
-                      _CartItem(
-                        cart: cart,
-                        line: line,
-                        busy: _busy || pending != null,
-                        onQuantity: (count) => _quantity(cart, line, count),
-                      ),
-                    ],
-                  ],
+              if (suggestions)
+                AbsorbPointer(
+                  absorbing: busy,
+                  child: CartSuggestions(cart, deals: true),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  leading: const CustomerBadge(LucideIcons.mapPin, mint: true),
-                  title: Text(
-                    selected?.id == cart.addressId
-                        ? '${strings.shopDeliverTo} ${selected!.fields.label}'
-                        : strings.shopAddress,
-                  ),
-                  subtitle: Text(
-                    selected?.id == cart.addressId
-                        ? '${selected!.fields.locality} · ${selected.fields.postalCode}'
-                        : strings.chooseCartAddress,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: pending == null
-                      ? () => context.push('/delivery')
-                      : null,
-                ),
-              ),
-              if (_error != null) Text(failureText(context, _error)),
-              const SizedBox(height: 12),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              _CartPanel([
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+                  child: Row(
                     children: [
-                      MarketHeading(
-                        strings.redesignBill,
-                        LucideIcons.receiptText,
-                      ),
-                      const SizedBox(height: 6),
-                      AmountRow(strings.cartEstSubtotal, subtotal),
-                      if (fee != null) ...[
-                        AmountRow(strings.feeEstimate, fee),
-                        const Divider(),
-                        AmountRow(
-                          strings.redesignEstimatedTotal,
-                          subtotal + fee,
-                          strong: true,
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: context.wcCanvas,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                      ],
-                      const SizedBox(height: 6),
-                      Text(
-                        strings.cartAvailability,
-                        style: TextStyle(color: context.wcMuted),
+                        child: Icon(
+                          LucideIcons.clock,
+                          color: context.wcMintInk,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              window == null
+                                  ? strings.redesignMyCart
+                                  : strings.deliveryWindow,
+                              style: heading,
+                            ),
+                            if (window != null)
+                              Text(
+                                windowLabel(context, window),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            Text(
+                              strings.redesignItems(units),
+                              style: TextStyle(
+                                color: context.wcMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                for (final line in cart.lines) ...[
+                  const Divider(height: 1, thickness: .5),
+                  _CartItem(
+                    cart: cart,
+                    line: line,
+                    busy: busy,
+                    onQuantity: (count) => _quantity(cart, line, count),
+                    onMove: (name) => _move(cart, line, name),
+                  ),
+                ],
+              ]),
+              if (suggestions)
+                AbsorbPointer(absorbing: busy, child: CartSuggestions(cart)),
+              _CartPanel([
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
+                  child: Text(strings.redesignBill, style: heading),
+                ),
+                billLine(
+                  LucideIcons.receiptText,
+                  strings.cartEstSubtotal,
+                  subtotal,
+                  original: saving > 0 ? subtotal + saving : null,
+                ),
+                if (fee != null) ...[
+                  billLine(LucideIcons.truck, strings.feeEstimate, fee),
+                  const Divider(thickness: .5),
+                  billLine(
+                    LucideIcons.shoppingBag,
+                    strings.redesignEstimatedTotal,
+                    total,
+                    strong: true,
+                  ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                  child: Text(
+                    strings.cartAvailability,
+                    style: TextStyle(color: context.wcMuted, fontSize: 12),
+                  ),
+                ),
+                if (saving > 0)
+                  ColoredBox(
+                    color: context.wcTint,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(
+                            LucideIcons.badgePercent,
+                            color: context.wcPrimary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              strings.redesignSave(compactMoney(saving)),
+                              style: TextStyle(
+                                color: context.wcPrimary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ]),
+              if (address != null && pending == null)
+                _CartPanel([
+                  ListTile(
+                    leading: const Icon(LucideIcons.notebookPen),
+                    title: Text(strings.cloudNotes, style: heading),
+                    subtitle: Text(
+                      address.fields.instructions?.trim().isNotEmpty == true
+                          ? address.fields.instructions!
+                          : strings.cloudNotesHint,
+                    ),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: busy
+                        ? null
+                        : () => context.push('/addresses/${address.id}'),
+                  ),
+                ]),
             ],
             footer: [
-              if (pending == null && units > 0)
-                AmountRow(
-                  fee == null
-                      ? strings.cartEstSubtotal
-                      : strings.redesignEstimatedTotal,
-                  subtotal + (fee ?? 0),
-                  strong: true,
+              if (_error != null) Text(failureText(context, _error)),
+              if (pending == null)
+                InkWell(
+                  onTap: busy ? null : () => context.push('/delivery'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        Icon(LucideIcons.house, color: context.wcPrimary),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                address == null
+                                    ? strings.shopAddress
+                                    : '${strings.shopDeliverTo} ${address.fields.label}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                address == null
+                                    ? strings.chooseCartAddress
+                                    : [
+                                        address.fields.building,
+                                        address.fields.street,
+                                        address.fields.locality,
+                                        address.fields.postalCode,
+                                      ].where((s) => s.isNotEmpty).join(', '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: context.wcMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                  ),
                 ),
-              CustomerPrimaryButton(
-                label: pending != null
-                    ? strings.cartResumeOrder
-                    : partial && units > 0
-                    ? strings.cartCheckoutAvailable
-                    : strings.redesignCheckout,
-                onPressed: pending != null
-                    ? () => context.push('/orders/$pending')
-                    : _busy || units == 0
-                    ? null
-                    : () => context.push('/checkout'),
-              ),
+              if (pending != null || units == 0 || partial)
+                CustomerPrimaryButton(
+                  label: action,
+                  onPressed: pending != null || (!busy && units > 0)
+                      ? proceed
+                      : null,
+                )
+              else
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: busy ? null : proceed,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              compactMoney(total),
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(label, style: const TextStyle(fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          action,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
+                ),
             ],
           );
         },
@@ -253,17 +575,37 @@ class _CartPageState extends ConsumerState<CartPage> {
   }
 }
 
+class _CartPanel extends StatelessWidget {
+  const _CartPanel(this.children);
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: context.wcSurface,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
+}
+
 class _CartItem extends ConsumerWidget {
   const _CartItem({
     required this.cart,
     required this.line,
     required this.busy,
     required this.onQuantity,
+    required this.onMove,
   });
   final Cart cart;
   final CartLine line;
   final bool busy;
   final ValueChanged<int> onQuantity;
+  final ValueChanged<String> onMove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -366,104 +708,168 @@ class _CartItem extends ConsumerWidget {
     }
     final product = ref.watch(productProvider((cart.storeId, line.sku))).value;
     final price = line.currentPrice ?? line.advisoryPrice;
-    return Padding(
-      padding: const EdgeInsets.all(13),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 74,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: ColoredBox(
-                color: Colors.white,
-                child: product == null
-                    ? const SizedBox(
-                        height: 74,
-                        child: Icon(Icons.inventory_2_outlined),
-                      )
-                    : ProductPicture(
-                        store: cart.storeId,
-                        product: product,
-                        height: 74,
-                        resolution: 200,
-                      ),
+    final name = product?.name ?? line.savedName;
+    final quantity = line.quantity;
+    final controls = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: context.wcPrimary,
+          borderRadius: BorderRadius.circular(10),
+          child: IconButtonTheme(
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                foregroundColor: context.wcOnPrimary,
+                disabledForegroundColor: context.wcOnPrimary.withValues(
+                  alpha: .54,
+                ),
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(34, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  product == null ? strings.cartUnknownProduct : strings.productLabel(product.name),
-                  style: Theme.of(context).textTheme.titleMedium,
+                IconButton(
+                  tooltip: quantity == 1
+                      ? strings.shopRemove
+                      : strings.productDecrease,
+                  onPressed: busy ? null : () => onQuantity(quantity - 1),
+                  icon: const Icon(Icons.remove, size: 17),
                 ),
-                if (product != null)
-                  Text(
-                    '${product.netQuantity} ${context.l10n.unitLabel(product.unit)}',
-                    style: TextStyle(color: context.wcMuted),
+                Text(
+                  '$quantity',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: context.wcOnPrimary,
                   ),
-                if (cart.pendingOrderId == null && line.status != 'AVAILABLE')
-                  StatusPill(
-                    line.status == 'PRICE_CHANGED'
-                        ? strings.priceChanged
-                        : strings.productUnavailable,
-                    warning: true,
-                  ),
-                Wrap(
-                  spacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      compactMoney(price),
-                      style: CustomerType.price.copyWith(
-                        fontSize: 20,
-                        color: context.wcInk,
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: context.wcTint,
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: line.quantity == 1
-                                ? strings.shopRemove
-                                : strings.productDecrease,
-                            onPressed: busy
-                                ? null
-                                : () => onQuantity(line.quantity - 1),
-                            icon: const Icon(Icons.remove, size: 17),
-                          ),
-                          Text(
-                            '${line.quantity}',
-                            style: TextStyle(
-                              color: context.wcPrimary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: strings.productIncrease,
-                            onPressed: busy || line.quantity >= line.available
-                                ? null
-                                : () => onQuantity(line.quantity + 1),
-                            icon: const Icon(Icons.add, size: 17),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                ),
+                IconButton(
+                  tooltip: strings.productIncrease,
+                  onPressed: busy || quantity >= line.available
+                      ? null
+                      : () => onQuantity(quantity + 1),
+                  icon: const Icon(Icons.add, size: 17),
                 ),
               ],
             ),
           ),
-        ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 4,
+          alignment: WrapAlignment.center,
+          children: [
+            if (product != null && product.mrp > price)
+              Text(
+                compactMoney(product.mrp * quantity),
+                style: TextStyle(
+                  color: context.wcMuted,
+                  fontSize: 12,
+                  decoration: TextDecoration.lineThrough,
+                ),
+              ),
+            Text(
+              compactMoney(price * quantity),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final stacked =
+              c.maxWidth < 296 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: product == null
+                    ? null
+                    : () =>
+                          context.push('/products/${cart.storeId}/${line.sku}'),
+                child: Container(
+                  width: 74,
+                  height: 80,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: product == null
+                      ? const Icon(
+                          Icons.inventory_2_outlined,
+                          color: Colors.grey,
+                        )
+                      : ProductPicture(
+                          store: cart.storeId,
+                          product: product,
+                          height: 80,
+                          resolution: 200,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name == null
+                          ? strings.cartUnknownProduct
+                          : strings.productLabel(name),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.25,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (product != null)
+                      Text(
+                        cartPackLabel(context, product),
+                        style: TextStyle(color: context.wcMuted, fontSize: 13),
+                      ),
+                    if (cart.pendingOrderId == null &&
+                        line.status != 'AVAILABLE')
+                      StatusPill(
+                        line.status == 'PRICE_CHANGED'
+                            ? strings.priceChanged
+                            : strings.productUnavailable,
+                        warning: true,
+                      ),
+                    if (cart.pendingOrderId == null && name != null)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 34),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          foregroundColor: context.wcMuted,
+                        ),
+                        onPressed: busy ? null : () => onMove(name),
+                        child: Text(
+                          strings.cartMoveFavourite,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    if (stacked) controls,
+                  ],
+                ),
+              ),
+              if (!stacked) ...[
+                const SizedBox(width: 6),
+                SizedBox(width: 104, child: controls),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

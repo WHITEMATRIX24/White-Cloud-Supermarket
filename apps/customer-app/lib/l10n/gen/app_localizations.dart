@@ -120,6 +120,42 @@ abstract class AppLocalizations {
     Locale('te'),
   ];
 
+  /// No description provided for @productSwipeUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe up for details'**
+  String get productSwipeUp;
+
+  /// No description provided for @productHighlights.
+  ///
+  /// In en, this message translates to:
+  /// **'Highlights'**
+  String get productHighlights;
+
+  /// No description provided for @productViewDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'View details'**
+  String get productViewDetails;
+
+  /// No description provided for @productKeyInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Key information'**
+  String get productKeyInfo;
+
+  /// No description provided for @productBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'Brand'**
+  String get productBrand;
+
+  /// No description provided for @productMoreFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'More from'**
+  String get productMoreFrom;
+
   /// No description provided for @language.
   ///
   /// In en, this message translates to:
@@ -1014,6 +1050,12 @@ abstract class AppLocalizations {
   /// **'Remove'**
   String get shopRemove;
 
+  /// No description provided for @cartMoveFavourite.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to favourites'**
+  String get cartMoveFavourite;
+
   /// No description provided for @cartEmpty.
   ///
   /// In en, this message translates to:
@@ -1133,6 +1175,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Order submission is uncertain. Retry this request or check your orders.'**
   String get checkoutUnknown;
+
+  /// No description provided for @arrivalMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered in {n} min'**
+  String arrivalMinutes(int n);
+
+  /// No description provided for @orderSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Order summary'**
+  String get orderSummaryTitle;
+
+  /// No description provided for @orderDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Product discount'**
+  String get orderDiscount;
+
+  /// No description provided for @orderPlacedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Order placed'**
+  String get orderPlacedAt;
+
+  /// No description provided for @orderHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Need help with your order?'**
+  String get orderHelp;
+
+  /// No description provided for @orderRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat order'**
+  String get orderRepeat;
+
+  /// No description provided for @orderRepeatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose items and review cart'**
+  String get orderRepeatHint;
+
+  /// No description provided for @searchOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Search orders or products'**
+  String get searchOrders;
+
+  /// No description provided for @removeOrderHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from history'**
+  String get removeOrderHistory;
+
+  /// No description provided for @clearOrderHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear completed history'**
+  String get clearOrderHistory;
+
+  /// No description provided for @removeHistoryPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from My orders on this device? Store records and invoices stay available.'**
+  String get removeHistoryPrompt;
+
+  /// No description provided for @noOrdersFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching orders'**
+  String get noOrdersFound;
 
   /// No description provided for @orderHistoryEmpty.
   ///

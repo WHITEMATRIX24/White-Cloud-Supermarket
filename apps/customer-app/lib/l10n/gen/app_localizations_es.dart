@@ -9,6 +9,24 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get productSwipeUp => 'Desliza hacia arriba para ver detalles';
+
+  @override
+  String get productHighlights => 'Destacados';
+
+  @override
+  String get productViewDetails => 'Ver detalles';
+
+  @override
+  String get productKeyInfo => 'Información clave';
+
+  @override
+  String get productBrand => 'Marca';
+
+  @override
+  String get productMoreFrom => 'Más de';
+
+  @override
   String get language => 'Idioma';
 
   @override
@@ -482,6 +500,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shopRemove => 'Quitar';
 
   @override
+  String get cartMoveFavourite => 'Mover a favoritos';
+
+  @override
   String get cartEmpty => 'Tu carrito está vacío.';
 
   @override
@@ -545,6 +566,45 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'No se sabe si se envió el pedido. Reintenta esta solicitud o revisa tus pedidos.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return 'Entregado en $n min';
+  }
+
+  @override
+  String get orderSummaryTitle => 'Resumen del pedido';
+
+  @override
+  String get orderDiscount => 'Descuento en productos';
+
+  @override
+  String get orderPlacedAt => 'Pedido realizado';
+
+  @override
+  String get orderHelp => '¿Necesitas ayuda con tu pedido?';
+
+  @override
+  String get orderRepeat => 'Repetir pedido';
+
+  @override
+  String get orderRepeatHint => 'Elige productos y revisa el carrito';
+
+  @override
+  String get searchOrders => 'Buscar pedidos o productos';
+
+  @override
+  String get removeOrderHistory => 'Quitar del historial';
+
+  @override
+  String get clearOrderHistory => 'Borrar pedidos finalizados';
+
+  @override
+  String get removeHistoryPrompt =>
+      '¿Quitar de Mis pedidos en este dispositivo? Los registros de la tienda y las facturas seguirán disponibles.';
+
+  @override
+  String get noOrdersFound => 'No hay pedidos coincidentes';
 
   @override
   String get orderHistoryEmpty => 'Tus pedidos aparecerán aquí.';

@@ -141,7 +141,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             restorationScopeId: 'home',
             routes: [
-              GoRoute(path: '/', builder: (_, _) => const CataloguePage()),
+              GoRoute(
+                path: '/',
+                builder: (_, state) => CataloguePage(
+                  initialSearch: state.uri.queryParameters['search'] ?? '',
+                ),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -362,6 +367,7 @@ class _NavigationState extends ConsumerState<_Navigation>
     final count = lines.fold<int>(0, (sum, item) => sum + item.quantity);
     final path = GoRouterState.of(context).uri.path;
     final showTabs =
+        (path != '/cart' || lines.isEmpty) &&
         !path.startsWith('/orders/') && !path.startsWith('/account/');
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final items = [

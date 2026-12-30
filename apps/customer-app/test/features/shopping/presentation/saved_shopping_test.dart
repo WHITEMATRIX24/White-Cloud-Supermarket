@@ -68,6 +68,7 @@ void main() {
         pack: null,
         name: id,
         skuId: id,
+        mrp: null,
         fulfilled: fulfilled,
         cancelled: cancelled,
         quantity: 2,

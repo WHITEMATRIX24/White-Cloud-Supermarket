@@ -9,6 +9,24 @@ class AppLocalizationsMr extends AppLocalizations {
   AppLocalizationsMr([String locale = 'mr']) : super(locale);
 
   @override
+  String get productSwipeUp => 'तपशीलांसाठी वर स्वाइप करा';
+
+  @override
+  String get productHighlights => 'वैशिष्ट्ये';
+
+  @override
+  String get productViewDetails => 'तपशील पहा';
+
+  @override
+  String get productKeyInfo => 'मुख्य माहिती';
+
+  @override
+  String get productBrand => 'ब्रँड';
+
+  @override
+  String get productMoreFrom => 'आणखी उत्पादने';
+
+  @override
   String get language => 'भाषा';
 
   @override
@@ -480,6 +498,9 @@ class AppLocalizationsMr extends AppLocalizations {
   String get shopRemove => 'काढून टाका';
 
   @override
+  String get cartMoveFavourite => 'आवडीत हलवा';
+
+  @override
   String get cartEmpty => 'तुमची गाडी रिकामी आहे.';
 
   @override
@@ -542,6 +563,45 @@ class AppLocalizationsMr extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ऑर्डर सादर करणे अनिश्चित आहे. ही विनंती पुन्हा करा किंवा तुमच्या ऑर्डर तपासा.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n मिनिटांत पोहोचले';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ऑर्डरचा सारांश';
+
+  @override
+  String get orderDiscount => 'उत्पादनावरील सूट';
+
+  @override
+  String get orderPlacedAt => 'ऑर्डरची वेळ';
+
+  @override
+  String get orderHelp => 'ऑर्डरसाठी मदत हवी आहे का?';
+
+  @override
+  String get orderRepeat => 'पुन्हा ऑर्डर करा';
+
+  @override
+  String get orderRepeatHint => 'वस्तू निवडा आणि कार्ट तपासा';
+
+  @override
+  String get searchOrders => 'ऑर्डर किंवा उत्पादने शोधा';
+
+  @override
+  String get removeOrderHistory => 'इतिहासातून काढा';
+
+  @override
+  String get clearOrderHistory => 'पूर्ण झालेल्या ऑर्डर काढा';
+
+  @override
+  String get removeHistoryPrompt =>
+      'या डिव्हाइसवरील माझ्या ऑर्डरमधून काढायचे? दुकानाच्या नोंदी आणि बिले उपलब्ध राहतील.';
+
+  @override
+  String get noOrdersFound => 'ऑर्डर सापडली नाही';
 
   @override
   String get orderHistoryEmpty => 'तुमच्या ऑर्डर्स इथे दिसतील.';

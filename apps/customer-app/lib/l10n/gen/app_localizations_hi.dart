@@ -9,6 +9,24 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get productSwipeUp => 'विवरण के लिए ऊपर स्वाइप करें';
+
+  @override
+  String get productHighlights => 'खास बातें';
+
+  @override
+  String get productViewDetails => 'विवरण देखें';
+
+  @override
+  String get productKeyInfo => 'मुख्य जानकारी';
+
+  @override
+  String get productBrand => 'ब्रांड';
+
+  @override
+  String get productMoreFrom => 'अन्य उत्पाद';
+
+  @override
   String get language => 'भाषा';
 
   @override
@@ -481,6 +499,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get shopRemove => 'हटाएँ';
 
   @override
+  String get cartMoveFavourite => 'पसंदीदा में भेजें';
+
+  @override
   String get cartEmpty => 'आपका कार्ट खाली है।';
 
   @override
@@ -543,6 +564,45 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ऑर्डर जमा करना अनिश्चित है। इस अनुरोध को फिर से आज़माएँ या अपने ऑर्डर की जाँच करें।';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n मिनट में पहुँचा';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ऑर्डर का सारांश';
+
+  @override
+  String get orderDiscount => 'उत्पाद पर छूट';
+
+  @override
+  String get orderPlacedAt => 'ऑर्डर किया गया';
+
+  @override
+  String get orderHelp => 'ऑर्डर में मदद चाहिए?';
+
+  @override
+  String get orderRepeat => 'फिर से ऑर्डर करें';
+
+  @override
+  String get orderRepeatHint => 'सामान चुनें और कार्ट देखें';
+
+  @override
+  String get searchOrders => 'ऑर्डर या उत्पाद खोजें';
+
+  @override
+  String get removeOrderHistory => 'इतिहास से हटाएँ';
+
+  @override
+  String get clearOrderHistory => 'पूरे हो चुके ऑर्डर हटाएँ';
+
+  @override
+  String get removeHistoryPrompt =>
+      'इस डिवाइस पर मेरे ऑर्डर से हटाएँ? स्टोर के रिकॉर्ड और बिल उपलब्ध रहेंगे।';
+
+  @override
+  String get noOrdersFound => 'कोई ऑर्डर नहीं मिला';
 
   @override
   String get orderHistoryEmpty => 'आपके ऑर्डर यहाँ दिखाई देंगे।';

@@ -15,6 +15,7 @@ void main() {
             'name': sku,
             'quantity': 4,
             'unit_price_paise': 100,
+            if (sku == 'loose') 'mrp_paise': 125,
             if (sku != 'loose') 'combo_sku_id': 'p',
             'tax': {
               'cgst_paise': 0,
@@ -27,6 +28,8 @@ void main() {
       ],
     }, 'items');
     expect(lines.length, 3);
+    expect(lines.first.mrp, isNull);
+    expect(lines.last.mrp, 125);
     expect(lines.shoppingLines, [
       (name: 'Weekend', quantity: 2, gross: 800),
       (name: 'loose', quantity: 4, gross: 400),

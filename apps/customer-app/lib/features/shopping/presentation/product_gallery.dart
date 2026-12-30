@@ -1,16 +1,20 @@
 part of 'catalogue_pages.dart';
 
+const _studio = Color(0xffefeafa);
+
 class _ProductPhoto extends StatelessWidget {
   const _ProductPhoto({
     required this.media,
     required this.height,
     required this.resolution,
     this.isLoading = false,
+    this.fullWidth = false,
   });
   final ProductMedia? media;
   final double height;
   final int resolution;
   final bool isLoading;
+  final bool fullWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -28,41 +32,51 @@ class _ProductPhoto extends StatelessWidget {
         size: height * .28,
       ),
     );
+    final image = media == null
+        ? (isLoading ? loading : placeholder)
+        : Image.network(
+            media.url
+                .replace(
+                  queryParameters: {
+                    ...media.url.queryParameters,
+                    'size': resolution.toString(),
+                  },
+                )
+                .toString(),
+            semanticLabel: context.l10n.photoLabel(media.alt),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            frameBuilder: (_, child, frame, synchronous) =>
+                synchronous || frame != null ? child : loading,
+            errorBuilder: (_, _, _) => placeholder,
+          );
     return SizedBox(
       height: height,
       width: double.infinity,
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
+          color: fullWidth ? _studio : Colors.white,
+          borderRadius: BorderRadius.circular(fullWidth ? 0 : 14),
         ),
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: media == null
-                  ? (isLoading ? loading : placeholder)
-                  : Image.network(
-                      media.url
-                          .replace(
-                            queryParameters: {
-                              ...media.url.queryParameters,
-                              'size': resolution.toString(),
-                            },
-                          )
-                          .toString(),
-                      semanticLabel: context.l10n.photoLabel(media.alt),
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      frameBuilder: (_, child, frame, synchronous) =>
-                          synchronous || frame != null ? child : loading,
-                      errorBuilder: (_, _, _) => placeholder,
-                    ),
-            ),
-          ),
-        ),
+        child: fullWidth
+            ? ColorFiltered(
+                // Blend white studio backdrops into the gallery. Zoom retains original colors.
+                colorFilter: const ColorFilter.mode(
+                  _studio,
+                  BlendMode.modulate,
+                ),
+                child: ColoredBox(color: Colors.white, child: image),
+              )
+            : Center(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: image,
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -74,12 +88,18 @@ class ProductGallery extends ConsumerStatefulWidget {
     required this.version,
     required this.name,
     this.controls = const [],
+    this.highlights,
+    this.initialPhoto = 0,
+    this.onPhotoChanged,
     super.key,
   });
   final String store;
   final String version;
   final String name;
   final List<Widget> controls;
+  final Widget? highlights;
+  final int initialPhoto;
+  final ValueChanged<int>? onPhotoChanged;
 
   @override
   ConsumerState<ProductGallery> createState() => _ProductGalleryState();
@@ -103,37 +123,80 @@ class _ProductGalleryState extends ConsumerState<ProductGallery> {
     final provider = mediaProvider((widget.store, widget.version));
     final reading = ref.watch(provider);
     final photos = reading.value ?? const <ProductMedia>[];
-    final height =
-        MediaQuery.sizeOf(context).width.clamp(200.0, 280.0).toDouble() * .85;
-    if (photos.isEmpty) {
-      return Stack(
-        children: [
-          _ProductPhoto(
-            media: null,
-            height: height,
-            resolution: 1200,
-            isLoading: reading.isLoading,
-          ),
-          ...widget.controls,
-          if (reading.hasError)
-            PositionedDirectional(
-              bottom: 6,
-              end: 6,
-              child: TextButton.icon(
-                onPressed: () => ref.invalidate(provider),
-                icon: const Icon(Icons.refresh),
-                label: Text(context.l10n.retry),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final height = box.hasBoundedHeight && widget.highlights == null
+            ? box.maxHeight
+            : (MediaQuery.sizeOf(context).height * .40)
+                  .clamp(210.0, 510.0)
+                  .toDouble();
+        final highlights = widget.highlights;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [_studio, _studio, _studio, context.wcCanvas],
+                    stops: const [0, .72, .82, 1],
+                  ),
+                ),
               ),
             ),
-        ],
-      );
-    }
-    return _PhotoPages(
-      key: ValueKey(photos.map((photo) => photo.url).join('|')),
-      photos: photos,
-      height: height,
-      name: widget.name,
-      controls: widget.controls,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (photos.isEmpty)
+                  SizedBox(
+                    height: height,
+                    child: Stack(
+                      children: [
+                        _ProductPhoto(
+                          media: null,
+                          height: height,
+                          fullWidth: true,
+                          resolution: 1200,
+                          isLoading: reading.isLoading,
+                        ),
+                        ...widget.controls,
+                        if (reading.hasError)
+                          PositionedDirectional(
+                            bottom: 6,
+                            end: 6,
+                            child: TextButton.icon(
+                              onPressed: () => ref.invalidate(provider),
+                              icon: const Icon(Icons.refresh),
+                              label: Text(context.l10n.retry),
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                else
+                  _PhotoPages(
+                    key: ValueKey(photos.map((photo) => photo.url).join('|')),
+                    photos: photos,
+                    height: height,
+                    name: widget.name,
+                    controls: widget.controls,
+                    initialPhoto: widget.initialPhoto.clamp(
+                      0,
+                      photos.length - 1,
+                    ),
+                    onPhotoChanged: widget.onPhotoChanged,
+                  ),
+                if (highlights != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: highlights,
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -144,9 +207,13 @@ class _PhotoPages extends StatefulWidget {
     required this.height,
     required this.name,
     required this.controls,
+    required this.initialPhoto,
+    required this.onPhotoChanged,
     super.key,
   });
   final List<ProductMedia> photos;
+  final int initialPhoto;
+  final ValueChanged<int>? onPhotoChanged;
   final double height;
   final String name;
   final List<Widget> controls;
@@ -155,8 +222,11 @@ class _PhotoPages extends StatefulWidget {
 }
 
 class _PhotoPagesState extends State<_PhotoPages> {
-  final _pages = PageController(keepPage: false);
-  int _selected = 0;
+  late final _pages = PageController(
+    keepPage: false,
+    initialPage: widget.initialPhoto,
+  );
+  late int _selected = widget.initialPhoto;
 
   @override
   void dispose() {
@@ -252,67 +322,125 @@ class _PhotoPagesState extends State<_PhotoPages> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: ColoredBox(
-              color: Colors.white,
-              child: SizedBox(
-                height: widget.height,
-                child: PageView.builder(
-                  controller: _pages,
-                  itemCount: widget.photos.length,
-                  onPageChanged: (value) => setState(() => _selected = value),
-                  itemBuilder: (context, index) => _ProductPhoto(
-                    media: widget.photos[index],
-                    height: widget.height,
-                    resolution: 1200,
-                  ),
+  Widget build(BuildContext context) => SizedBox(
+    height: widget.height,
+    child: Stack(
+      children: [
+        Positioned.fill(
+          top: 24,
+          bottom: 26,
+          child: PageView.builder(
+            controller: _pages,
+            itemCount: widget.photos.length,
+            onPageChanged: (value) {
+              setState(() => _selected = value);
+              widget.onPhotoChanged?.call(value);
+            },
+            itemBuilder: (_, index) => Tooltip(
+              message: context.l10n.zoomPhoto,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _zoom,
+                child: _ProductPhoto(
+                  media: widget.photos[index],
+                  height: widget.height - 50,
+                  resolution: 1200,
+                  fullWidth: true,
                 ),
               ),
             ),
           ),
-          ...widget.controls,
-          PositionedDirectional(
-            end: 9,
-            bottom: 9,
-            child: IconButton.filledTonal(
-              tooltip: context.l10n.zoomPhoto,
-              icon: const Icon(LucideIcons.zoomIn),
-              onPressed: _zoom,
+        ),
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0, .1),
+                  radius: .77,
+                  colors: [
+                    Color(0x00a188e0),
+                    Color(0x00a188e0),
+                    Color(0x1aa188e0),
+                  ],
+                  stops: [0, .45, 1],
+                ),
+              ),
             ),
           ),
-          if (widget.photos.length > 1)
-            PositionedDirectional(
-              start: 12,
-              bottom: 12,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.wcTint,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  child: Text(
-                    '${_selected + 1} / ${widget.photos.length}',
-                    style: TextStyle(
-                      color: context.wcPrimary,
-                      fontWeight: FontWeight.w700,
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 128,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 29),
+                decoration: const BoxDecoration(
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x442e155d),
+                      blurRadius: 20,
+                      spreadRadius: 3,
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
-        ],
-      ),
-      if (widget.photos.length > 1)
-        _thumbnails(context, _selected, _pages.jumpToPage),
-    ],
+          ),
+        ),
+        ...widget.controls,
+        if (widget.photos.length > 1)
+          Positioned(
+            left: 62,
+            right: 62,
+            bottom: 0,
+            child: Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (index, photo) in widget.photos.indexed)
+                      Semantics(
+                        selected: _selected == index,
+                        button: true,
+                        label: context.l10n.photoLabel(photo.alt),
+                        child: GestureDetector(
+                          key: ValueKey('photo-dot-$index'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _pages.jumpToPage(index),
+                          child: SizedBox(
+                            width: 16,
+                            height: 36,
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 160),
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: index == _selected
+                                      ? CustomerColors.indigo
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
   );
 }

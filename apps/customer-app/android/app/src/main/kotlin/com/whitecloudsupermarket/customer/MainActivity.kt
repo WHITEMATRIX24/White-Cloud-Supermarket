@@ -42,6 +42,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "white_cloud/product").setMethodCallHandler { call, result ->
+            val text = call.arguments as? String
+            if (call.method != "share" || text.isNullOrBlank()) {
+                result.notImplemented()
+            } else {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                try {
+                    startActivity(Intent.createChooser(send, null))
+                    result.success(null)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    result.error("UNAVAILABLE", null, null)
+                }
+            }
+        }
         createChannel()
         bridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, bridgeName)
         bridge?.setMethodCallHandler { call, result ->

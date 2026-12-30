@@ -9,6 +9,24 @@ class AppLocalizationsTa extends AppLocalizations {
   AppLocalizationsTa([String locale = 'ta']) : super(locale);
 
   @override
+  String get productSwipeUp => 'விவரங்களுக்கு மேலே ஸ்வைப் செய்யவும்';
+
+  @override
+  String get productHighlights => 'சிறப்பம்சங்கள்';
+
+  @override
+  String get productViewDetails => 'விவரங்கள்';
+
+  @override
+  String get productKeyInfo => 'முக்கிய தகவல்';
+
+  @override
+  String get productBrand => 'பிராண்ட்';
+
+  @override
+  String get productMoreFrom => 'மேலும் பொருட்கள்';
+
+  @override
   String get language => 'மொழி';
 
   @override
@@ -491,6 +509,9 @@ class AppLocalizationsTa extends AppLocalizations {
   String get shopRemove => 'அகற்றவும்';
 
   @override
+  String get cartMoveFavourite => 'விருப்பங்களுக்கு நகர்த்து';
+
+  @override
   String get cartEmpty => 'உங்கள் கூடை காலியாக உள்ளது.';
 
   @override
@@ -554,6 +575,46 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get checkoutUnknown =>
       'ஆர்டர் சமர்ப்பிப்பு நிச்சயமற்றது. இந்த கோரிக்கையை மீண்டும் முயற்சிக்கவும் அல்லது உங்கள் ஆர்டர்களை சரிபார்க்கவும்.';
+
+  @override
+  String arrivalMinutes(int n) {
+    return '$n நிமிடங்களில் வந்தது';
+  }
+
+  @override
+  String get orderSummaryTitle => 'ஆர்டர் சுருக்கம்';
+
+  @override
+  String get orderDiscount => 'பொருள் தள்ளுபடி';
+
+  @override
+  String get orderPlacedAt => 'ஆர்டர் செய்த நேரம்';
+
+  @override
+  String get orderHelp => 'ஆர்டருக்கு உதவி வேண்டுமா?';
+
+  @override
+  String get orderRepeat => 'மீண்டும் ஆர்டர் செய்';
+
+  @override
+  String get orderRepeatHint =>
+      'பொருட்களைத் தேர்ந்தெடுத்து கார்ட்டைப் பார்க்கவும்';
+
+  @override
+  String get searchOrders => 'ஆர்டர் அல்லது பொருளைத் தேடவும்';
+
+  @override
+  String get removeOrderHistory => 'வரலாற்றிலிருந்து நீக்கு';
+
+  @override
+  String get clearOrderHistory => 'முடிந்த ஆர்டர்களை நீக்கு';
+
+  @override
+  String get removeHistoryPrompt =>
+      'இந்தச் சாதனத்தில் என் ஆர்டர்களிலிருந்து நீக்கவா? கடைப் பதிவுகளும் பில்களும் கிடைக்கும்.';
+
+  @override
+  String get noOrdersFound => 'ஆர்டர்கள் எதுவும் இல்லை';
 
   @override
   String get orderHistoryEmpty => 'உங்கள் ஆர்டர்கள் இங்கே தோன்றும்.';
